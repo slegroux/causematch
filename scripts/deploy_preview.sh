@@ -6,9 +6,10 @@
 # Settings come from the environment (defaults in brackets): PROJECT [causematch-la],
 # REGION [us-west1], SERVICE [causematch-preview], SERVICE_ACCOUNT [causematch-preview@
 # the project], SEED_SRC [the real-orgs folder in ~/.omc/reports: orgs.json, logos-raw/,
-# photos-raw/], CONTACT_EMAIL [the privacy page's address], MIN_INSTANCES [1: keeps one
-# instance warm so a demo never waits for a cold start and the data survives between visits;
-# about $10-15 a month, and MIN_INSTANCES=0 scripts/deploy_preview.sh turns it back off],
+# photos-raw/], CONTACT_EMAIL [the privacy page's address], MIN_INSTANCES [0: scales to
+# zero when idle, so the first visit after a quiet spell waits for a cold start of about 50 s
+# while it reseeds; MIN_INSTANCES=1 scripts/deploy_preview.sh keeps one instance warm for a
+# demo, about $13 a month],
 # ADMIN_EMAILS [none: comma-separated addresses the preview makes admins at startup and at
 # each reset; they sign in at /org/login, by email when the preview sends real email],
 # STAGING_REAL_EMAIL [1: real email when the mail secrets below exist; 0 keeps the preview
@@ -46,7 +47,7 @@ SERVICE="${SERVICE:-causematch-preview}"
 SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-causematch-preview@$PROJECT.iam.gserviceaccount.com}"
 SEED_SRC="${SEED_SRC:-$HOME/.omc/reports/2026-10-15-causematch-design/real-orgs}"
 CONTACT_EMAIL="${CONTACT_EMAIL:-hello@causematch.test}"
-MIN_INSTANCES="${MIN_INSTANCES:-1}"
+MIN_INSTANCES="${MIN_INSTANCES:-0}"
 STAGING_REAL_EMAIL="${STAGING_REAL_EMAIL:-1}"
 CPU_ALWAYS_ALLOCATED="${CPU_ALWAYS_ALLOCATED:-0}"
 ADMIN_EMAILS="${ADMIN_EMAILS:-}"
