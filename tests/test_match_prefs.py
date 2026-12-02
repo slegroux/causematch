@@ -1094,10 +1094,16 @@ def test_migrations_skip_a_malformed_row(tmp_path):
 
 def test_free_today_cards_can_be_swiped_under_the_when_dealbreaker(bare):
     """The 48-hour deck ignores the volunteer's times; liking its card must count."""
-    t = ahead(hours=3)
-    elsewhere = (
-        "mon_morning" if match.availability_slot(t) != "mon_morning" else "tue_evening"
-    )
+    t, t4 = ahead(hours=3), ahead(hours=4)
+    # a time that fits neither opening, compared as the weekday/weekend buckets the
+    # match uses (Sunday 8 pm: 3 hours on is Sunday evening, 4 hours on is Monday morning)
+    busy = set(match.general_buckets([match.availability_slot(s) for s in (t, t4)]))
+    elsewhere = next(
+        s
+        for s in ("mon_morning", "mon_afternoon", "mon_evening",
+                  "sat_morning", "sat_afternoon", "sat_evening")
+        if not set(match.general_buckets([s])) & busy
+    )  # fmt: skip
     save(bare, work_form(only_when="only", availability=[elsewhere]))
     oid = add("in 3 hours", DOWNTOWN, starts_at=t)
     add("in 5 hours", DOWNTOWN, starts_at=ahead(hours=5))
@@ -1107,8 +1113,7 @@ def test_free_today_cards_can_be_swiped_under_the_when_dealbreaker(bare):
     assert data.my_matches(uid_of(bare))[0]["title"] == "in 3 hours"
     assert "in 5 hours" in r.text and "isn't available" not in r.text
     with pytest.raises(LookupError):  # outside today mode it stays hidden
-        data.swipe(uid_of(bare), add("in 4 hours", DOWNTOWN,
-                                     starts_at=ahead(hours=4)), True)  # fmt: skip
+        data.swipe(uid_of(bare), add("in 4 hours", DOWNTOWN, starts_at=t4), True)
 
 
 def test_a_swipe_that_does_not_count_says_so(bare):
