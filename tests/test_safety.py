@@ -252,7 +252,9 @@ def test_a_blocked_volunteers_like_gets_the_same_notice_and_survey(w):
     org = data.org_name_of(third.id)
     seen = []
     for who in (w.vol, w.other):
-        profiles.update(id=who.uid, heard_from="")  # the first like asks the survey
+        profiles.update(
+            id=who.uid, heard_from="", volunteered_last_year=""
+        )  # the first like asks the card
         r = who.post("/swipe", data={"opening_id": third.id, "liked": "1"},
                      follow_redirects=False)  # fmt: skip
         survey = who.get(r.headers["location"]).text

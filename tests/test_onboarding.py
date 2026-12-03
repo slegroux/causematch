@@ -414,16 +414,32 @@ def test_the_after_first_like_card_shows_once_and_can_be_skipped(new_user):
     like = {"opening_id": two_cards(new_user)[0], "liked": "1"}
     r = new_user.post("/swipe", data=like, follow_redirects=False)
     assert r.headers["location"] == f"/onboarding/more?liked={like['opening_id']}"
-    assert "How did you hear" in new_user.get(r.headers["location"]).text
+    card = new_user.get(r.headers["location"]).text
+    assert "volunteered in the last 12 months" in card
+    assert 'name="heard_from"' not in card and "How did you hear" not in card
     r = new_user.post("/onboarding/more", data={"skip": "1"}, follow_redirects=False)
     assert r.headers["location"] == "/deck"
-    assert profile_of(new_user).heard_from == "skipped"
+    p = profile_of(new_user)
+    assert (p.volunteered_last_year, p.heard_from) == ("skipped", "")
     r = new_user.post(
         "/swipe",
         data={**like, "opening_id": two_cards(new_user)[1]},
         follow_redirects=False,
     )
     assert r.headers["location"] == "/deck"  # not asked again
+    assert new_user.get("/onboarding/more", follow_redirects=False).status_code == 303
+    assert profile_of(new_user).heard_from == ""  # still free for the sign-up link
+
+
+def test_a_profile_that_answered_the_old_card_is_not_asked(new_user):
+    new_user.post("/onboarding", data=FORM)
+    profiles.update(id=profile_of(new_user).id, heard_from="public")
+    r = new_user.post(
+        "/swipe",
+        data={"opening_id": two_cards(new_user)[0], "liked": "1"},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == "/deck"
     assert new_user.get("/onboarding/more", follow_redirects=False).status_code == 303
 
 
@@ -436,12 +452,16 @@ def test_the_after_first_like_card_confirms_the_like_by_the_orgs_name(new_user):
     page = new_user.get(f"/onboarding/more?liked={liked}").text
     assert f"When {data.org_name_of(liked)} says yes" in page, page
     # junk, an id they didn't like, or markup: no notice, nothing echoed
-    assert profile_of(new_user).heard_from == "skipped"  # asked once it showed (L6)
+    assert (
+        profile_of(new_user).volunteered_last_year == "skipped"
+    )  # asked once it showed
     for junk in ("x1", str(other), "<b>1</b>", "9" * 30):
-        profiles.update(id=profile_of(new_user).id, heard_from="")
+        profiles.update(id=profile_of(new_user).id, volunteered_last_year="")
         page = new_user.get("/onboarding/more", params={"liked": junk}).text
         assert (
-            "says yes" not in page and "<b>1" not in page and "How did you hear" in page
+            "says yes" not in page
+            and "<b>1" not in page
+            and "volunteered in the last 12 months" in page
         )
 
 
@@ -450,12 +470,15 @@ def test_the_after_first_like_card_saves_its_answers(new_user):
     new_user.post("/swipe", data={"opening_id": two_cards(new_user)[1], "liked": "1"})
     new_user.post(
         "/onboarding/more",
-        data={"heard_from": "public", "volunteered_last_year": "yes"},
+        data={"volunteered_last_year": "yes"},
     )
     p = profile_of(new_user)
-    assert (p.heard_from, p.volunteered_last_year) == ("public", "yes")
+    assert (p.heard_from, p.volunteered_last_year) == ("", "yes")
     assert (
-        new_user.post("/onboarding/more", data={"heard_from": "x"}).status_code == 200
+        new_user.post(
+            "/onboarding/more", data={"volunteered_last_year": "x"}
+        ).status_code
+        == 200
     )
 
 
