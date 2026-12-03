@@ -627,6 +627,24 @@ def test_still_coming_yes_is_recorded_and_the_coordinator_sees_confirmed(
     assert "Confirmed" in accepted.org0.get("/org/shifts").text
 
 
+def test_a_volunteers_upcoming_shift_offers_the_calendar_outside_any_fold(accepted):
+    [s] = shifts_of(accepted.match)
+    ics = f'href="/shifts/{s.id}.ics"'
+    for path in (
+        "/matches",
+        f"/chat/{accepted.match.id}",
+        "/history",
+        f"/shifts/{s.id}/confirm",
+    ):
+        page = accepted.a.get(path).text
+        unfolded = re.sub(r"<details.*?</details>", "", page, flags=re.DOTALL)
+        assert ics in unfolded, path
+        assert "calendar.google.com" in unfolded and "(opens in a new tab)" in unfolded
+    # the coordinator's chat and shift list stay as they were
+    assert ".ics" not in accepted.org0.get(f"/org/chat/{accepted.match.id}").text
+    assert ".ics" not in accepted.org0.get("/org/shifts").text
+
+
 def test_a_pending_withdrawal_emails_no_one(world):
     world.a.post(f"/matches/{world.match.id}/withdraw")
     assert matches[world.match.id].status == "withdrawn"

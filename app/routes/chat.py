@@ -24,6 +24,7 @@ from app.forms import bad_request, query, str_form
 from app.ui import (
     SEND,
     SMALL_LINK,
+    AddToCalendar,
     BackLink,
     Icon,
     OrgFace,
@@ -172,6 +173,9 @@ def ChatPage(uid, match_id, role, notice=""):
                 cls=TextPresets.muted_sm,
             ),
             P(shift_line(head), id="chat-shift", cls="text-sm font-bold text-ink"),
+            AddToCalendar(head["shift"])
+            if role == "volunteer" and head["shift"]
+            else None,
             P(
                 "Available: "
                 + ", ".join(dict(AVAILABILITY).get(a, a) for a in head["availability"]),
