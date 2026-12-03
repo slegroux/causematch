@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import (
+    FORM,
     ROOT,
     add_number,
     adder,
@@ -54,6 +55,7 @@ from app.config import (
 from app.db import (
     Match,
     Profile,
+    causes,
     certificates,
     claim_requests,
     db,
@@ -1057,7 +1059,8 @@ def test_seed_preview_loads_the_seed_dir_and_the_demos_people(
     assert pantry.name == "Invented Pantry" and pantry.logo_key and pantry.photo_key
     assert pantry.verified_at and shelter.verified_at
     titles = {o.title for o in openings()}
-    # the invented coordinator's org brings five openings of its own, samples too
+    # the invented coordinator's org brings five openings of its own, samples too, and
+    # one from-home opening per cause
     lunch = "Sample: Play a set at the Sunday community lunch"
     flagged = "Sample: Help with Sunday food pickups"
     assert titles == {
@@ -1068,6 +1071,7 @@ def test_seed_preview_loads_the_seed_dir_and_the_demos_people(
         "Sample: Prep vegetables for the evening meal",
         "Sample: Restock the pantry shelves",
         flagged,
+        *_first_deck_titles("Sample: "),
     }
     (call,) = urgent_calls()
     assert openings[call.opening_id].title == lunch and call.status == "open"
@@ -1129,6 +1133,82 @@ def test_invented_seed_confirms_hours_at_the_coordinators_org_and_the_confirming
     }
 
 
+def _first_deck_titles(prefix=""):
+    return {prefix + title for title, _ in demo_seed.FIRST_DECK.values()}
+
+
+def test_a_new_testers_first_deck_is_never_empty_whatever_they_pick(preview):
+    """On a preview, a volunteer with one cause, the shortest travel time from a far corner
+    of the county, one free slot, this week only, proof of hours, no separate orientation
+    and the strictest kind of work still has a card: the seed's from-home openings."""
+    _empty()
+    demo_seed.seed_preview(None)
+    for cause in (row.slug for row in causes() if row.active):
+        for commitment in ("one_time", "recurring"):
+            c = TestClient(app, headers={"Authorization": basic()})
+            sign_in(c)
+            form = {
+                **FORM,
+                "place1_where": "93534",
+                "place1_minutes": "15",
+            }  # Lancaster
+            form = {k: v for k, v in form.items() if not k.startswith("cause_")}
+            r = c.post("/onboarding", data={**form, f"cause_{cause}": "love"})
+            assert r.status_code in (200, 303), r.text
+            uid = uid_of(c)
+            profiles.update(id=uid, last_name="Rivera")
+            (home,) = places(where="user_id = ?", where_args=[uid])
+            assert home.max_minutes == 15  # the shortest travel time
+            data.save_preferences(
+                uid,
+                causes={cause: "love"},
+                availability=["wed_morning"],
+                skills=[],
+                frequency="once",
+                places=[
+                    {
+                        k: getattr(home, k)
+                        for k in ("label", "lat", "lon", "area", "mode", "max_minutes")
+                    }
+                ],
+                horizon_days=7,
+                commitment=commitment,
+                setting="outdoor",
+                effort="light",
+                group_size="solo",
+                orientation_ok=False,
+                dealbreakers=["causes", "distance", "when", "work"],
+                verified_hours="only",
+            )
+            title = demo_seed.FIRST_DECK[cause][0]
+            assert title in [x["title"] for x in data.deck(uid, 50)], (
+                cause,
+                commitment,
+            )
+            assert "data-swipe-card" in c.get("/deck").text, (cause, commitment)
+
+
+@pytest.mark.parametrize("with_file", [False, True])
+def test_the_seed_gives_every_cause_a_from_home_opening_at_the_confirming_org(
+    preview, seed_dir, with_file
+):
+    """With a seed file ("Sample: " titles) and without; "Reset demo data" brings them
+    back. The nonprofit takes the causes of its openings."""
+    seed, prefix = (str(seed_dir), "Sample: ") if with_file else (None, "")
+    _empty()
+    demo_seed.seed_preview(seed)
+    (org,) = [o for o in orgs() if o.name == demo_seed.CONFIRMING_ORG]
+    mine = openings(where="org_id = ? AND remote = 1", where_args=[org.id])
+    assert {o.title for o in mine} == _first_deck_titles(prefix)
+    assert {json.loads(o.causes)[0] for o in mine} == set(demo_seed.FIRST_DECK)
+    assert set(demo_seed.FIRST_DECK) <= set(json.loads(org.causes))
+    assert all(o.status == "open" and o.orientation_required == "no" for o in mine)
+    openings.delete_where("remote = 1")
+    demo_seed.reset_preview(seed)
+    after = openings(where="remote = 1")
+    assert {o.title for o in after} == _first_deck_titles(prefix)
+
+
 def test_seed_file_demo_nonprofit_is_invented_and_the_only_one_to_confirm_hours(
     preview, seed_dir
 ):
@@ -1144,7 +1224,7 @@ def test_seed_preview_runs_in_a_preview_only(seed_dir):
     _empty()
     with pytest.raises(RuntimeError, match="preview only"):
         demo_seed.seed_preview(str(seed_dir))
-    assert not orgs.count
+    assert not orgs.count and not openings.count  # no sample opening either
 
 
 def test_no_route_imports_the_demo_seed():
@@ -1252,7 +1332,8 @@ def test_a_demo_visitor_gets_hours_and_a_certificate_in_one_visit(
     # "I need proof of my volunteer hours"
     profiles.update(id=uid, verified_hours="only")
     hours_deck = data.deck(uid, 50)
-    assert len(hours_deck) == 4 and hours_deck[0]["urgent"]  # the call, 3 more openings
+    # the call, 3 more openings, and the seed's one from-home opening per cause
+    assert len(hours_deck) == 4 + len(demo_seed.FIRST_DECK) and hours_deck[0]["urgent"]
     profiles.update(id=uid, verified_hours=None)
     history = browser.get("/history").text
     assert demo_seed.CONFIRMING_ORG in history and "hours" in history
