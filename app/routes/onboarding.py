@@ -59,12 +59,6 @@ NO_PLACE = (
 VOLUNTEERED = [("yes", "Yes"), ("no", "No")]
 # Longest accepted value per free-text field.
 LIMITS = {"first_name": 80}
-HEARD_FROM = [
-    ("personal", "I know the founders personally"),
-    ("second_degree", "A friend sent it to me"),
-    ("public", "Social media, a group or a flyer"),
-    ("other", "Other"),
-]
 INTRO = (
     "Tell us what you care about, where and when, then swipe through openings near "
     "you. When you like one and the nonprofit says yes too, you're matched. Your free "
@@ -259,7 +253,9 @@ def _sync_onboarding_save(req, form, sess):
 
 # --- the one optional card after the first Like ---------------------------------------------
 
-SKIPPED = "skipped"  # asked and passed on: metrics count it as unknown, and we don't ask again
+# Written to volunteered_last_year once the card has been shown, so it isn't asked twice.
+# Nothing reads that column, and heard_from is left untouched.
+SKIPPED = "skipped"
 
 
 def MoreCard(uid, org=None, error=None):
@@ -267,9 +263,9 @@ def MoreCard(uid, org=None, error=None):
     return VolunteerShell(
         "openings",
         Alert(like_sent(org), cls=AlertT.success + " mb-4") if org else None,
-        H1("Liked! Two quick questions", cls=TITLE),
+        H1("Liked! One quick question", cls=TITLE),
         P(
-            "Both optional. They help us see who Causematch reaches.",
+            "Optional. It helps us see who Causematch reaches.",
             cls="-mt-2 text-sm text-ink-muted",
         ),
         Alert(error, cls=AlertT.error + " mb-4") if error else None,
@@ -277,9 +273,6 @@ def MoreCard(uid, org=None, error=None):
             Field(
                 "Have you volunteered in the last 12 months?",
                 Choice("volunteered_last_year", VOLUNTEERED),
-            ),
-            Field(
-                "How did you hear about Causematch?", Choice("heard_from", HEARD_FROM)
             ),
             BigButton("Save"),
             Button("Skip", name="skip", value="1", cls=ButtonT.ghost + " w-full"),
@@ -294,7 +287,7 @@ def MoreCard(uid, org=None, error=None):
 @ar("/onboarding/more", methods=["GET"])
 def more_page(req):
     uid = req.scope["uid"]
-    if data.get_profile(uid).heard_from:
+    if data.about_asked(uid):
         return Redirect("/deck")
     liked = query(req, "liked")
     org = (
@@ -315,15 +308,8 @@ async def more_save(req):
 
 
 def _sync_more_save(uid, form):
-    heard, volunteered = (
-        form.get("heard_from", ""),
-        form.get("volunteered_last_year", ""),
-    )
-    if form.get("skip"):
-        heard = volunteered = ""
-    elif heard not in {v for v, _ in HEARD_FROM} | {""} or volunteered not in {
-        v for v, _ in VOLUNTEERED
-    } | {""}:
+    volunteered = "" if form.get("skip") else form.get("volunteered_last_year", "")
+    if volunteered not in {v for v, _ in VOLUNTEERED} | {""}:
         return MoreCard(uid, error=prefs.UNRECOGNIZED)
-    data.save_about(uid, heard or SKIPPED, volunteered)
+    data.save_about(uid, volunteered or SKIPPED)
     return Redirect("/deck")
