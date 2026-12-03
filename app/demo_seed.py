@@ -698,17 +698,19 @@ FIRST_DECK = {
         ),
     ),
     "environment-parks": (
-        "Tag trail photos sent in by hikers",
+        "Plan the kitchen garden's composting schedule",
         (
-            "Sort the photos hikers send in: add the trail's name and what you see (litter, "
-            "erosion, wildflowers) and flag any a ranger should look at. No outdoor work."
+            "Help us cut food waste: from the kitchen's weekly scrap log, build a simple "
+            "schedule of what goes to the compost bins and what feeds the community garden, "
+            "in a shared spreadsheet. No outdoor work."
         ),
     ),
     "animal-shelters": (
-        "Write adoption profiles for shelter pets",
+        "Make the pet-food shelf's weekly wish list",
         (
-            "Turn the staff's notes about each dog or cat into a short, friendly profile for "
-            "the adoption page. Photos and notes come in a shared folder."
+            "We stock a pet-food shelf with a neighborhood animal shelter for guests who "
+            "can't afford to feed their pets. Check the shelf's inventory sheet and write "
+            "the weekly wish list we share with donors."
         ),
     ),
     "homelessness-services": (
