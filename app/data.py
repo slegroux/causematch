@@ -1844,7 +1844,7 @@ _SHIFT_SELECT = (
     "SELECT s.id, s.match_id, s.starts_at, s.duration_minutes, s.confirmed_minutes, "
     "s.status, s.marked_at, "
     "s.corrected_at, s.confirmed_at, o.title, o.recurrence, o.org_id, g.name AS org, "
-    "p.display_name, "
+    "o.neighborhood, p.display_name, "
     "p.last_name, p.photo_key, "
     "m.status AS match_status, " + _BLOCKED + " AS blocked, "
     "g.logo_key AS org_logo, coalesce(o.photo_key, g.photo_key) AS opening_photo, "
@@ -1860,7 +1860,7 @@ def my_shifts(uid):
 
     Upcoming: scheduled, soonest first. Past: everything else but cancelled, latest first;
     a past shift nobody marked yet has status "scheduled". Rows carry the org's face
-    (_face's keys).
+    (_face's keys) and what ui.AddToCalendar reads (neighborhood, and shift_event's keys).
     """
     now = _local_now()
     out = {"upcoming": [], "past": []}
@@ -1881,6 +1881,8 @@ def my_shifts(uid):
                 "title",
                 "org",
                 "org_id",
+                "neighborhood",
+                "confirmed_at",
             )
         }
         row["logo"], row["photo"] = r["org_logo"], r["opening_photo"]
