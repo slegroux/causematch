@@ -428,7 +428,7 @@ def test_the_after_first_like_card_shows_once_and_can_be_skipped(new_user):
     )
     assert r.headers["location"] == "/deck"  # not asked again
     assert new_user.get("/onboarding/more", follow_redirects=False).status_code == 303
-    assert profile_of(new_user).heard_from == ""  # still free for the sign-up link
+    assert profile_of(new_user).heard_from == ""  # the card never writes it
 
 
 def test_a_profile_that_answered_the_old_card_is_not_asked(new_user):

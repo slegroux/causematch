@@ -254,7 +254,7 @@ def _sync_onboarding_save(req, form, sess):
 # --- the one optional card after the first Like ---------------------------------------------
 
 # Written to volunteered_last_year once the card has been shown, so it isn't asked twice.
-# Nothing reads that column, and heard_from stays empty for the sign-up link to fill.
+# Nothing reads that column, and heard_from is left untouched.
 SKIPPED = "skipped"
 
 
