@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from app import data, notify, security
+from app.choices import ORIENTATION_SHORT
 from app.forms import bad_request, query, str_form
 from app.routes.deck import DeckArea, MatchSheet, MomentSlot, deck_view
 from app.ui import (
@@ -178,6 +179,13 @@ def MatchRow(m):
             cls="space-y-1.5",
         )
         if m["screening_pending"]
+        # matched but not booked: the last shift is over or was cancelled. The opening's
+        # own date here would read as a promise to come
+        else Div(
+            P("No shift booked", cls="text-sm font-semibold text-ink"),
+            P("Ask in the chat about another time.", cls=TextPresets.muted_sm),
+        )
+        if accepted and shift is None
         else Div(
             Meta(
                 CALENDAR,
@@ -185,6 +193,10 @@ def MatchRow(m):
             ),
             cls="space-y-1.5",
         ),
+        P(ORIENTATION_SHORT[m["orientation"]], cls="text-sm font-semibold text-ink")
+        if m["status"] in ("pending", "accepted")
+        and m["orientation"] in ORIENTATION_SHORT
+        else None,
         # the date's own line: add it without opening anything
         AddToCalendar(shift) if shift else None,
         A(  # the card's one job: right under the title block, before anything to read

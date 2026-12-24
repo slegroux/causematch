@@ -490,7 +490,8 @@ def privacy():
             "your last name, pronouns, a short bio, your interests and a photo; the "
             "neighborhood you show nonprofits; the other "
             "causes you type and whether you volunteered last year; how you heard of "
-            "Causematch; and your confirmation that you are 18 or over.",
+            "Causematch, or which kind of link you signed up from (a campus's, say); and "
+            "your confirmation that you are 18 or over.",
             "Your match preferences: up to two places you help from (each a neighborhood "
             "or ZIP area, or your device's location rounded to about 1 km: never an "
             "address), how you get there and how far you'd go; how much you care about "

@@ -31,6 +31,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import demo  # scripts/demo.py: refuse_production
 
+from app import totp  # demo put the repo on sys.path
+
 BASE, LOG = sys.argv[1], Path(sys.argv[2])
 # The app's own origin must stay the local one (it refuses posts from any other), so the
 # check link's origin is swapped in the page's text as the page is built (PUBLIC_TEXT), and
@@ -269,6 +271,11 @@ def story(vol, org, adm, gst):
     adm.get_by_role("button", name="Email me a link").click()
     adm.goto(link_after(before, "a***@d"))
     adm.get_by_role("button", name="Sign in").click()
+    adm.wait_for_url("**/admin/second-step")
+    key = adm.locator("code").inner_text().replace(" ", "")
+    adm.get_by_label("Code").fill(totp.code_at(key, int(time.time()) // totp.STEP))
+    adm.get_by_role("button", name="Turn it on").click()
+    adm.get_by_role("link", name="I've saved them").click()
     adm.wait_for_url("**/admin")
     adm.goto("/admin/claims")
     org.goto("/org/claim")
@@ -279,15 +286,13 @@ def story(vol, org, adm, gst):
     # 1. Jordan asks for access
     beat("claim")
     hold(0.6)
-    type_in(org, org.get_by_label("Organization's EIN"), "99-0000001", 60)
-    type_in(
-        org, org.get_by_label("Organization name"), "Silver Lake Garden Friends", 25
-    )
+    type_in(org, org.get_by_label("EIN (its nine-digit tax number)"), "99-0000001", 60)
+    type_in(org, org.get_by_label("Nonprofit's name"), "Silver Lake Garden Friends", 25)
     fill_in(org, org.get_by_label("Your name"), "Jordan Reyes")
     fill_in(org, org.get_by_label("Your email"), "jordan@silverlake.example")
     tap(org, org.get_by_text("I'm authorized to represent this organization"))
     tap(org, org.get_by_role("button", name="Request access"))
-    org.get_by_text("We'll review your request").wait_for()
+    org.get_by_text("What happens next").wait_for()
     hold(0.5)
     adm.reload()  # off camera: the admin's list now holds Jordan's request
 

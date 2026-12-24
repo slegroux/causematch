@@ -330,3 +330,52 @@ def test_the_preview_reuses_only_productions_mail_secrets(tmp_path):
     ):
         rc, err, calls = deploy_preview(tmp_path, **env)
         assert rc == 1 and calls == [], env
+
+
+ALERTS_GCLOUD = """#!/bin/sh
+printf '%s\\n' "$*" >> "$LOG"
+case "$*" in
+"projects describe"*) echo "$NAME" ;;
+"run services describe"*) echo https://causematch-x-uw.a.run.app ;;
+*"channels create"*) echo projects/p/notificationChannels/1 ;;
+*"uptime create"*) echo projects/p/uptimeCheckConfigs/login-1 ;;
+*"policies list"*) printf '%s\\n' "$POLICIES" ;;
+esac
+"""
+
+
+def alerts(tmp_path, *args, email="ops@example.org", name="Causematch", policies=""):
+    """Run setup_alerts.sh against a fake gcloud; (returncode, its create commands)."""
+    gcloud, log = tmp_path / "gcloud", tmp_path / "calls.log"
+    gcloud.write_text(ALERTS_GCLOUD)
+    gcloud.chmod(0o755)
+    log.write_text("")
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "LOG": str(log), "NAME": name}
+    r = subprocess.run(
+        [str(ROOT / "scripts" / "setup_alerts.sh"), *args],
+        check=False,
+        env=env | {"ALERT_EMAIL": email, "POLICIES": policies},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return r.returncode, [c for c in log.read_text().splitlines() if " create" in c]
+
+
+def test_alerts_are_only_made_with_apply_and_only_when_missing(tmp_path):
+    assert alerts(tmp_path) == (0, [])
+    assert alerts(tmp_path, "--apply", name="Someone else's") == (1, [])
+    assert alerts(tmp_path, "--apply", email="")[0] == 1
+
+    rc, made = alerts(tmp_path, "--apply", policies="Causematch: site down")
+    policies = [
+        json.loads(c.split("--policy ", 1)[1]) for c in made if "policies create" in c
+    ]
+    assert rc == 0 and len(made) == 5  # the channel, the check and three alerts
+    assert [p["displayName"] for p in policies] == [
+        "Causematch: email limit reached",
+        "Causematch: Gmail refused to send",
+        "Causematch: server errors",
+    ]
+    for p in policies:
+        assert p["notificationChannels"] == ["projects/p/notificationChannels/1"]

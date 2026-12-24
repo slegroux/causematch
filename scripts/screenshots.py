@@ -19,7 +19,7 @@ from pathlib import Path
 
 import demo  # scripts/demo.py: this script's folder is first on sys.path
 
-from app import demo_seed  # demo put the repo on sys.path
+from app import demo_seed, totp  # demo put the repo on sys.path
 
 
 def start_server(port):
@@ -185,7 +185,13 @@ def main():
             viewport={"width": 1280, "height": 860}, base_url=url
         )
         ad = admin.new_page()
-        staff_sign_in(ad, demo_seed.ADMIN[0], "/admin")
+        staff_sign_in(ad, demo_seed.ADMIN[0], "/admin/second-step")
+        shot(ad, "a00-second-step")
+        key = ad.locator("code").inner_text().replace(" ", "")
+        ad.get_by_label("Code").fill(totp.code_at(key, int(time.time()) // totp.STEP))
+        ad.get_by_role("button", name="Turn it on").click()
+        ad.get_by_role("link", name="I've saved them").click()
+        ad.wait_for_url("**/admin")
         shot(ad, "a01-admin")
         ad.goto("/admin/orgs")
         shot(ad, "a02-admin-orgs")

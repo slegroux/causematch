@@ -49,12 +49,13 @@ class SameOriginClient(starlette.testclient.TestClient):
 starlette.testclient.TestClient = SameOriginClient
 TestClient = SameOriginClient
 
-from app import data, notify, security
+from app import data, notify, security, totp
 from app.auth import normalize_phone
 from app.choices import ANY_DISTANCE_KM
 from app.db import (
     Identity,
     Opening,
+    admin_factors,
     blocks,
     causes,
     certificates,
@@ -116,6 +117,7 @@ def fresh_db():
         urgent_calls,
         certificates,
         screenings,
+        admin_factors,
     ):
         table.delete_where()
     security.reset_buckets()
@@ -379,10 +381,27 @@ def org_sign_in(client, email, lands="/org"):
     return token
 
 
+def second_step_code(secret, ahead=0):
+    """What the authenticator app shows now, or `ahead` steps later."""
+    return totp.code_at(secret, int(time.time()) // totp.STEP + ahead)
+
+
+def set_up_second_step(client):
+    """An admin's first sign-in, past the emailed link: read the key off the page and type
+    the app's code. (secret, recovery codes)"""
+    page = client.get("/admin/second-step").text
+    secret = re.search(r"<code[^>]*>([A-Z2-7 ]+)</code>", page)[1].replace(" ", "")
+    r = client.post("/admin/second-step", data={"code": second_step_code(secret)})
+    assert r.status_code == 200 and "Save your recovery codes" in r.text
+    return secret, re.findall(r"<code>([A-Z2-7-]{19})</code>", r.text)
+
+
 def admin_client(email="boss@example.org"):
+    """An admin signed in through the emailed link and the second step."""
     data.add_admin(email, "Boss Person")
     c = TestClient(app)
     org_sign_in(c, email, lands="/admin")
+    c.secret, c.recovery = set_up_second_step(c)
     return c
 
 
