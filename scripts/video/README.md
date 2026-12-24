@@ -191,7 +191,7 @@ for a timer that isn't set up yet, so the tours say they start at launch: change
 ## Timing
 
 The result of one run (2026-12-24): the full video 3:14 (193.6 s), 1920x1080, 8.6 MB; the
-short cut 1:11 (71.1 s), 2.8 MB. The tours: volunteer 7:47, nonprofit 7:56, admin 3:50. Recording
+short cut 1:11 (71.1 s), 2.8 MB. The tours: volunteer 8:01, nonprofit 8:00, admin 3:50. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
 about 40 seconds. The volunteer appears at about 1:05 in the full video. When the length
 changes, change it in `site/index.html` too (four places).
