@@ -549,7 +549,8 @@ def privacy():
         ),
         Section(
             "Hours certificates",
-            "When you get a certificate on Hours, we keep a signed copy of it: your "
+            "If you send your own hours for a shift, that nonprofit's coordinators see "
+            "them. When you get a certificate on Hours, we keep a signed copy of it: your "
             "full name, the nonprofit's name, EIN and website, each confirmed shift (date, "
             "role and hours), the coordinators who confirmed them, the period, the total, "
             "the issue date and a signature code.",
@@ -631,7 +632,7 @@ def privacy():
             "them, skills, when you're usually free, how often, the other preferences "
             "above except your places, and how you heard of us), your likes and your "
             "match and shift history "
-            "including attendance, kept for the pilot's statistics. The nonprofit keeps its "
+            "including attendance and hours, kept for the pilot's statistics. The nonprofit keeps its "
             "own messages to you. Reports you filed stay with the details you wrote, and "
             "reports about you stay.",
             (

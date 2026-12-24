@@ -27,7 +27,7 @@ from app.certificate import (
     month_name,
     pdf_filename,
 )
-from app.choices import MAX_NAME, minutes_label
+from app.choices import MAX_NAME, SHIFT_HOURS, minutes_label
 from app.config import public_base_url
 from app.forms import query, str_form
 from app.routes.prefs import last_name_error
@@ -66,6 +66,12 @@ NOTICE = {
         f"Keep your last name to {MAX_NAME} characters, without hidden or special ones."
     ),
     "withdrawn": "Certificate withdrawn. Its check link now says so.",
+    "sent": "Hours sent. They count once the nonprofit confirms them.",
+    "unsent": (
+        "Those hours weren't sent. Pick them from the list, after the shift has ended "
+        "and before the nonprofit marks it."
+    ),
+    "toomany": "That's more hours than have passed since the shift began.",
 }
 
 
@@ -180,6 +186,62 @@ def OrgHoursCard(o, issued, last_name):
     )
 
 
+def SendHoursForm(s):
+    """On an ended shift the nonprofit hasn't marked: the volunteer's own hours, the
+    shift's length preselected, changeable until it is marked."""
+    sent = s["claimed_minutes"]
+    select = Choice(
+        "minutes",
+        SHIFT_HOURS,
+        str(sent or s["duration_minutes"] or ""),
+        placeholder="Hours?",
+        required=True,
+    )
+    select.attrs["aria-label"] = f"Hours at {s['title']}, {when(s['starts_at'])}"
+    return Div(
+        P(
+            f"Sent: {minutes_label(sent)}, waiting for {s['org']}",
+            cls="text-sm font-bold text-ink",
+        )
+        if sent
+        else None,
+        PlainForm(
+            Div(select, cls="w-36"),
+            Button(
+                "Change" if sent else "Send my hours",
+                cls=ButtonT.default if sent else ButtonT.primary,
+            ),
+            action=f"/shifts/{s['id']}/hours",
+            method="post",
+            cls="flex flex-wrap items-center gap-3",
+        ),
+        cls="space-y-2",
+    )
+
+
+def ToSendCard(rows):
+    return Div(
+        H2("Hours to send", cls=ORG_SECTION),
+        P(
+            "Say how long you stayed. They count once the nonprofit confirms them.",
+            cls=TextPresets.muted_sm,
+        ),
+        *(
+            Div(
+                P(s["title"], cls="font-bold leading-snug text-ink"),
+                P(
+                    f"{when(s['starts_at'], s['duration_minutes'])} · {s['org']}",
+                    cls=TextPresets.muted_sm,
+                ),
+                SendHoursForm(s),
+                cls="space-y-2 border-t border-line pt-3",
+            )
+            for s in rows
+        ),
+        cls="w-full space-y-3 p-4 " + CARD,
+    )
+
+
 def ProofLine(on):
     return Div(
         Span(
@@ -217,12 +279,18 @@ def my_hours_page(req):
     ]
     p = data.get_profile(uid)
     left = mine["unconfirmed"]
+    to_send = [s for s in data.my_shifts(uid)["past"] if s["can_send"]]
     total = sum(m["minutes"] for m in mine["months"])
     return VolunteerShell(
         "me",
         H1("Hours", cls=TITLE),
         Div(
-            Alert(NOTICE[notice], cls=AlertT.warning) if notice in NOTICE else None,
+            Alert(
+                NOTICE[notice],
+                cls=AlertT.success if notice == "sent" else AlertT.warning,
+            )
+            if notice in NOTICE
+            else None,
             Div(
                 P(
                     minutes_label(total) if total else "No confirmed hours yet",
@@ -235,6 +303,7 @@ def my_hours_page(req):
                 ProofLine(p.verified_hours == "only"),
                 cls="space-y-1 p-4 " + CARD,
             ),
+            ToSendCard(to_send) if to_send else None,
             *(
                 OrgHoursCard(
                     o, issued.get(o["org_id"], []), (p.last_name or "").strip()
