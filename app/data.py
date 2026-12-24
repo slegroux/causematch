@@ -2039,14 +2039,39 @@ def _full_name(p):
     )
 
 
-def issue_certificate(uid, org_id, period):
+def my_certificates(uid):
+    """The certificates this volunteer issued and hasn't withdrawn, newest first: [{"id",
+    "org_id", "org", "period", "minutes", "issued"}], as each one says. One whose signature
+    no longer matches is left out: its page is a 404."""
+    out = []
+    for c in _db.certificates(
+        where="volunteer_id = ? AND withdrawn_at IS NULL",
+        where_args=[uid],
+        order_by="issued_at DESC, id",
+    ):
+        if snapshot := _verified_snapshot(c):
+            out.append(
+                {
+                    "id": c.id,
+                    "org_id": c.org_id,
+                    "org": snapshot["org"]["name"],
+                    "period": snapshot["period"],
+                    "minutes": snapshot["minutes"],
+                    "issued": snapshot["issued"],
+                }
+            )
+    return out
+
+
+def issue_certificate(uid, org_id, period, last_name=""):
     """The certificate of this volunteer's hours at one nonprofit for a period ("2026-10" or
     "all"), as {"id", "created"}: created is False when the same content was already issued
     and not withdrawn, so that one comes back.
 
     Lists only hours that nonprofit confirmed for this volunteer. LookupError when there
     are none in the period or no such nonprofit; ValueError for a bad period; NameRequired
-    without a last name; NameChanged when any of the hours were confirmed before the last
+    without a last name (last_name, checked by the caller, fills in a missing one in the
+    same transaction and never replaces one); NameChanged when any of the hours were confirmed before the last
     change of the volunteer's name (one person's hours never appear under two names);
     CertificateLimit after CERTIFICATES_PER_DAY issued in 24 hours. The snapshot stores the
     names and shifts as they are now, so the document never changes with a profile. A new
@@ -2064,7 +2089,12 @@ def issue_certificate(uid, org_id, period):
         if not rows:
             raise LookupError("no confirmed hours there in that period")
         if not (p.last_name or "").strip():
-            raise NameRequired("a certificate needs your last name")
+            if not last_name:
+                raise NameRequired("a certificate needs your last name")
+            _db.db.execute(
+                "UPDATE profile SET last_name = ? WHERE id = ?", [last_name, uid]
+            )
+            p.last_name = last_name
         # both are _now() strings (UTC, same format), so they compare as text; hours
         # confirmed in the second of the rename, or with no time recorded, are refused
         if p.name_changed_at and any(

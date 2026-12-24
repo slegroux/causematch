@@ -558,14 +558,14 @@ def story(vol, org, adm, gst):
     side.wait_for_url("**notice=details**")
     side.close()
 
-    # 14. Riley's hours, at the foot of Shifts and hours
+    # 14. Riley's hours, on their own page
     beat("hours")
     hold(0.4)
     tap(vol, vol.get_by_role("link", name="Me").last)
     vol.wait_for_url("**/profile")
     hold(0.4)
-    tap(vol, vol.get_by_role("link", name="Shifts and hours").first)
-    vol.wait_for_url("**/history")
+    tap(vol, vol.get_by_role("link", name="Hours").first)
+    vol.wait_for_url("**/me/hours")
     vol.get_by_text("Confirmed by").first.wait_for()
     hold(0.6)
     smooth_to(vol, vol.get_by_text("Confirmed by").first)
@@ -574,8 +574,6 @@ def story(vol, org, adm, gst):
     # 15. a certificate for Silver Lake Garden Friends: every confirmed shift, the total,
     # a signature code
     beat("certificate")
-    certificates = vol.get_by_role("heading", name="Certificates")
-    smooth_to(vol, certificates)
     period = vol.locator("select[name=period]").first
     smooth_to(vol, period)
     period.select_option("all")

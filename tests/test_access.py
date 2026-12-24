@@ -156,6 +156,7 @@ ROUTES = {
     ("POST", "/admin/orgs/{org_id}/verify"): ("admin", "own-record"),
     ("GET", "/history"): ("volunteer", "own-record"),
     ("GET", "/hours"): ("volunteer", "own-record"),
+    ("GET", "/me/hours"): ("volunteer", "own-record"),
     ("POST", "/hours/orgs/{org_id}/certificate"): ("volunteer", "own-record"),
     ("GET", "/hours/certificate/{cert_id}"): ("volunteer", "own-record"),
     ("GET", "/hours/certificate/{cert_id}.pdf"): ("volunteer", "own-record"),
@@ -1286,11 +1287,13 @@ def test_another_orgs_coordinator_sees_none_of_this_orgs_shifts(world):
 
 def test_a_volunteer_sees_none_of_another_volunteers_shifts(world):
     past_shift_world(world)
-    mine = world.a.get("/history")
-    assert PANTRY in mine.text  # the data really is there
-    r = world.b.get("/history")
-    assert r.status_code == 200
-    no_secrets(r)
+    (s,) = shifts(where="status = 'scheduled' AND starts_at < '2021'")
+    shifts.update(id=s.id, status="completed", confirmed_minutes=180)
+    for page in ("/history", "/me/hours"):
+        assert PANTRY in world.a.get(page).text, page  # the data really is there
+        r = world.b.get(page)
+        assert r.status_code == 200
+        no_secrets(r)
 
 
 def test_a_volunteer_sees_none_of_another_volunteers_matches(world):
