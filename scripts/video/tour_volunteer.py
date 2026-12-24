@@ -93,8 +93,8 @@ def form_causes(t):
     "The one short form",
     "phone",
     "Need proof of hours? One box. Then a consent, and that's it.",
-    "Some people need proof of their hours, for school, a court or a work program. One box "
-    "takes care of it: from then on, Riley sees only nonprofits that confirm hours. It asks "
+    "Some people need proof of their hours, for school, a job, a court, or benefits such as "
+    "CalFresh and Medi-Cal. One box takes care of it: from then on, Riley sees only nonprofits that confirm hours. It asks "
     "for a last name, because a certificate carries a full name. Last, Riley confirms "
     "being eighteen or older and agrees to the privacy policy. That's the whole sign-up.",
 )
@@ -488,11 +488,14 @@ def certificate_pdf(t):
 @beat(
     "Hours that count",
     "phone",
-    "Send your hours: what to do next, step by step.",
+    "Send your hours: for school, a job, CalFresh or Medi-Cal.",
     "New on this page: send your hours. It walks Riley through handing them in, to a school, "
-    "a job, or a benefits office. Download the PDF. Ask the nonprofit to sign it, with a "
-    "message that's already written. Then upload it, or hand it in. Causematch never sends "
-    "anything on Riley's behalf, and never asks what the hours are for.",
+    "a job, or for benefits such as CalFresh and Medi-Cal. Download the PDF. Ask the "
+    "nonprofit to sign it, with a message that's already written: CalFresh asks for a "
+    "signature, and so do many schools. For CalFresh or Medi-Cal, upload a photo of it on the "
+    "BenefitsCal website, or take it to the county office. The school or the county decides "
+    "what it accepts, so ask first. Causematch never sends anything on Riley's behalf, and "
+    "never asks what the hours are for.",
 )
 def send_steps(t):
     p = t.phone
@@ -511,8 +514,8 @@ def open_check(t):
 @beat(
     "Hours that count",
     "guest",
-    "What a school or an office sees when it opens the check link.",
-    "Here is what the school or the office sees when it opens the check link, without "
+    "What a school or a county office sees when it opens the check link.",
+    "Here is what the school or the county sees when it opens the check link, without "
     "signing in. A genuine certificate: the name, the nonprofit, the dates and the total. If "
     "Riley withdraws the certificate, the page says so.",
 )

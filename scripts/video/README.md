@@ -87,8 +87,8 @@ scripts/video/make_demo_video.sh voice record compose install
 because every beat is paced by its line's length (about 3 minutes). A line of
 `beats-short.json` needs only `voice compose install`: the short cut takes its footage from
 the same recording and lasts as long as its lines. Keep the words about hours to "hours a
-nonprofit confirms" and the one example the preference page gives, school: the
-video says nothing more about why anyone needs them.
+nonprofit confirms". Name only what the "Send your hours" page names (a school, a job,
+CalFresh, Medi-Cal), and never say that an office will accept them.
 
 To change only a caption, the colours or a card, run `compose install`: the recordings
 are reused. To change what happens on screen, edit `record.py` and run
@@ -190,7 +190,7 @@ for a timer that isn't set up yet, so the tours say they start at launch: change
 
 ## Timing
 
-The result of one run (2026-12-24): the full video 3:12 (192.1 s), 1920x1080, 8.5 MB; the
+The result of one run (2026-12-24): the full video 3:14 (193.6 s), 1920x1080, 8.6 MB; the
 short cut 1:11 (71.1 s), 2.8 MB. The tours: volunteer 7:47, nonprofit 7:56, admin 3:50. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
 about 40 seconds. The volunteer appears at about 1:05 in the full video. When the length
