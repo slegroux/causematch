@@ -36,7 +36,7 @@ VOICE, TAKE, OUT = Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 ART, SEG = TAKE / f"art-{OUT.stem}", TAKE / f"seg-{OUT.stem}"
 ART.mkdir(exist_ok=True)
 SEG.mkdir(exist_ok=True)
-for old in SEG.glob("*.mp4"):  # a shorter take must not leave segments behind
+for old in SEG.glob("*.m[pk][4v]"):  # a shorter take must not leave segments behind
     old.unlink()
 W, H = 1920, 1080
 CREAM, INK, MUTED, LINE, SAND = "#FFF8F0", "#2D1E17", "#6E5A4E", "#EADCCD", "#F5E9DC"
@@ -53,7 +53,7 @@ TONES = {
 # screen rectangles (x, y, w, h) per layout
 BOTH_PHONE, BOTH_LAPTOP = (110, 136, 476, 810), (648, 172, 1216, 760)
 BIG_LAPTOP = (256, 92, 1408, 880)
-BIG_PHONE = (300, 120, 476, 810)
+BIG_PHONE = (260, 60, 562, 957)
 
 
 def font(size):
@@ -153,7 +153,7 @@ def frame_art(b, n):
         caption_bar(d, n, role, b["caption"])
         wordmark(d, 1660, 1012, 26)
     elif lay == "phone":
-        wordmark(d, 96, 40, 34)
+        wordmark(d, 1660, 1012, 26)
         phone_frame(d, BIG_PHONE)
         x0 = 900
         d.ellipse((x0, 300, x0 + 64, 364), fill=TONES[role][0])
@@ -202,23 +202,126 @@ def frame_art(b, n):
     return path
 
 
-def card_art(name, lines):
+def card_art(name, lines, upto=99):
+    """The card with the lines its first `upto` sentences bring up, each in its place."""
     im = Image.new("RGB", (W, H), CREAM)
     d = ImageDraw.Draw(im)
     size = 64
     total = size * 1.45 + d.textlength("causematch", font=font(size))
     wordmark(d, (W - total) / 2, 330, size)
     y = 470
-    for text, size, color in lines:
+    for text, size, color, *at in lines:
         f = font(size)
         rows = wrap(d, text, f, W - 2 * 200)  # a line too wide for the margins wraps
         for row in rows:
-            d.text(((W - d.textlength(row, font=f)) / 2, y), row, font=f, fill=color)
+            if not at or at[0] <= upto:
+                x = (W - d.textlength(row, font=f)) / 2
+                d.text((x, y), row, font=f, fill=color)
             y += size * 1.25
         y += size * 0.45
-    path = ART / f"{name}.png"
+    path = ART / f"{name}-{upto}.png"
     im.save(path)
     return path
+
+
+def said_at(b, n):
+    """Seconds into the beat when the voice starts its nth sentence (from 1)."""
+    parts = re.findall(r"[^.!?]+[.!?]+|[^.!?]+$", b["say"])
+    before = sum(len(p) for p in parts[: n - 1]) / sum(len(p) for p in parts)
+    return 0.25 + voice_len[b["id"]] * before
+
+
+CLOSEST, EASE = 1.6, 0.8  # how close the camera may go, and how long it takes
+
+
+def camera(src):
+    """When the camera moves and where to: [(t, from, to)], each view (zoom, x, y). It goes
+    as close as the width of the page's content lets it, at the height of what the hand goes
+    to, follows when that leaves the middle of the picture, and steps back when a new page
+    comes up and nothing on it is pointed at right away."""
+    seen = tl.get("looks", {}).get(src, [])
+    far, moves = (1.0, 0.5, 0.5), []
+    to = far
+    for i, (t, y, wide) in enumerate(seen):
+        if y is None:
+            after = seen[i + 1] if i + 1 < len(seen) else None
+            if after and after[1] is not None and after[0] - t < 1.2:
+                continue
+            new = far
+        else:
+            left, right = wide
+            z = min(CLOSEST, max(1.0, 0.96 / (right - left)))
+            edge = 0.5 / z
+            x, y = (min(max(v, edge), 1 - edge) for v in ((left + right) / 2, y))
+            if abs(z - to[0]) < 0.1 and abs(x - to[1]) < 0.05 and abs(y - to[2]) < 0.2:
+                continue
+            new = (z, x, y)
+        if new != to:
+            moves.append((t, view(moves, t), new))
+            to = new
+    return moves
+
+
+def view(moves, t):
+    """Where the camera is at the take's moment t."""
+    now = (1.0, 0.5, 0.5)
+    for began, a, b in moves:
+        if t < began:
+            break
+        k = min((t - began) / EASE, 1.0)
+        k = k * k * (3 - 2 * k)
+        now = tuple(p + (q - p) * k for p, q in zip(a, b, strict=True))
+    return now
+
+
+def film(bid, src, start, dur, speed, rect):
+    """The beat's footage from one laptop window, as the camera sees it."""
+    out = SEG / f"cam-{bid}-{src}.mkv"
+    w, h = rect[2:]
+    fw, fh = (
+        int(v)
+        for v in subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"]
+            + ["stream=width,height", "-of", "csv=p=0:s=x", str(TAKE / f"{src}.webm")],
+            text=True,
+        )
+        .strip()
+        .split("x")
+    )
+    raw = ["-f", "rawvideo", "-pix_fmt", "rgb24"]
+    ss = max(0.0, start - offsets[src])
+    reader = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-ss", f"{ss:.3f}", "-t", f"{dur * speed + 0.5:.3f}"]
+        + ["-i", str(TAKE / f"{src}.webm")]
+        + ["-vf", f"setpts=(PTS-STARTPTS)/{speed},fps=30"]
+        + ["-frames:v", str(int(dur * 30) + 2), *raw, "-"],
+        stdout=subprocess.PIPE,
+    )
+    writer = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-y", *raw, "-s", f"{w}x{h}", "-r", "30", "-i", "-"]
+        + ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", str(out)],
+        stdin=subprocess.PIPE,
+    )
+    moves, seen, picture, last = camera(src), b"", None, None
+    for k in range(int(dur * 30) + 2):
+        data = reader.stdout.read(fw * fh * 3)
+        if len(data) == fw * fh * 3 and data != seen:
+            seen = data
+            picture, last = Image.frombytes("RGB", (fw, fh), data), None
+        z, x, y = view(moves, start + k / 30 * speed)
+        if last is None or last[0] != (z, x, y):
+            half_w, half_h = fw / z / 2, fh / z / 2
+            box = (x * fw - half_w, y * fh - half_h, x * fw + half_w, y * fh + half_h)
+            box = (max(box[0], 0), max(box[1], 0), min(box[2], fw), min(box[3], fh))
+            shot = picture.resize((w, h), Image.Resampling.BICUBIC, box=box)
+            last = ((z, x, y), shot.tobytes())
+        writer.stdin.write(last[1])
+    writer.stdin.close()
+    reader.stdout.close()
+    reader.wait()
+    if writer.wait():
+        raise SystemExit(f"{bid}: the camera's film failed")
+    return out
 
 
 tl = json.loads((TAKE / "timeline.json").read_text())
@@ -228,29 +331,22 @@ marks = tl.get("marks", {})
 order = [b["id"] for b in tl["beats"] if b["id"] != "end"]
 offsets = tl["offsets"]
 voice_len = json.loads((VOICE / "durations.json").read_text())
-CARDS = {
+CARDS = {  # each line, and the sentence of the narration that brings it up
     "title": [
-        ("Swipe Right for Good", 56, INK),
-        ("Volunteers and LA County nonprofits, matched.", 28, MUTED),
-    ],
-    "why": [
-        ("Plenty of people want to help. Nonprofits need them.", 56, INK),
-        ("They rarely find each other. Causematch fixes that.", 28, MUTED),
+        ("A garden needs four people on Saturday.", 56, INK, 1),
+        ("Riley is free on Saturday.", 56, INK, 2),
+        ("They've never met. Yet.", 56, BRAND, 3),
     ],
     "intro": [
-        ("Post once. Volunteers swipe. You say yes.", 56, INK),
-        (
-            "Volunteers nearby who care about your cause swipe right. After the shift, one tap confirms their hours.",
-            28,
-            MUTED,
-        ),
-        ("Recorded live in the app, on invented demo data", 22, MUTED),
+        ("Nonprofits post what they need.", 56, INK, 2),
+        ("Volunteers swipe right.", 56, BRAND, 3),
+        ("The real app, with invented people and nonprofits", 22, MUTED, 1),
     ],
     "outro": [
-        ("Join the Los Angeles County pilot.", 56, INK),
-        ("Nonprofits post and say yes. Volunteers swipe.", 28, MUTED),
-        ("https://slegroux.github.io/causematch/", 40, BRAND),
-        ("Open source: github.com/slegroux/causematch", 22, MUTED),
+        ("One garden. One Saturday. One match.", 56, INK, 1),
+        ("Yours could be next.", 56, BRAND, 4),
+        ("https://slegroux.github.io/causematch/", 40, INK, 4),
+        ("Open source: github.com/slegroux/causematch", 22, MUTED, 4),
     ],
 }
 
@@ -277,6 +373,10 @@ for i, b in enumerate(BEATS):
         dur = ends[bid] - start
     else:
         dur = starts[order[order.index(bid) + 1]] - start
+        if b["layout"] != "card":  # hands slower than the voice are sped up a little
+            speed = min(max(dur / (voice_len[bid] + 1.0), 1.0), 1.35)
+            dur /= speed
+            took[bid] = (start, speed)
     if short and b["layout"] != "card":
         # the footage must stay inside the recorded beat it is taken from
         end = starts[order[order.index(src_id) + 1]]
@@ -286,10 +386,20 @@ for i, b in enumerate(BEATS):
                 f"of the recorded beat {src_id} ({end:.1f}s)"
             )
     if b["layout"] == "card":
-        art = card_art(bid, b.get("lines") or CARDS[bid])
-        inputs = ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", str(art)]
-        graph = "[0:v]format=yuv420p[v]"
-        voice_idx = 1
+        lines = b.get("lines") or CARDS[bid]
+        steps = sorted({line[3] if len(line) > 3 else 1 for line in lines} | {1})
+        inputs, graph, last = [], [], "0:v"
+        for k, step in enumerate(steps):  # each sentence fades its own line in
+            art = str(card_art(bid, lines, step))
+            inputs += ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", art]
+            if k:
+                at = said_at(b, step)
+                graph.append(
+                    f"[{last}][{k}:v]xfade=transition=fade:duration=0.4:offset={at:.3f}[c{k}]"
+                )
+                last = f"c{k}"
+        graph = ";".join([*graph, f"[{last}]format=yuv420p[v]"])
+        voice_idx = len(steps)
     else:
         n = b.get("n", n + 1)
         art = frame_art(b, n)
@@ -309,17 +419,17 @@ for i, b in enumerate(BEATS):
             layers += [("phone", BOTH_PHONE, None), (b["src"], BOTH_LAPTOP, None)]
         graph, last = [], "0:v"
         for k, (src, (x, y, w, h), enable) in enumerate(layers, start=1):
-            ss = max(0.0, start - offsets[src])
-            inputs += [
-                "-ss",
-                f"{ss:.3f}",
-                "-t",
-                f"{dur * speed + 0.5:.3f}",
-                "-i",
-                str(TAKE / f"{src}.webm"),
-            ]
+            if src == "phone":
+                ss = max(0.0, start - offsets[src])
+                inputs += ["-ss", f"{ss:.3f}", "-t", f"{dur * speed + 0.5:.3f}"]
+                inputs += ["-i", str(TAKE / f"{src}.webm")]
+                pace = speed
+            else:
+                shot = film(bid, src, start, dur, speed, (x, y, w, h))
+                inputs += ["-i", str(shot)]
+                pace = 1
             graph.append(
-                f"[{k}:v]setpts=(PTS-STARTPTS)/{speed},fps=30,"
+                f"[{k}:v]setpts=(PTS-STARTPTS)/{pace},fps=30,"
                 f"scale={w}:{h}:flags=lanczos,setsar=1,"
                 f"tpad=stop_mode=clone:stop_duration=5[s{k}]"
             )
@@ -481,7 +591,9 @@ subprocess.run(
     check=True,
 )
 
-# the poster: a still from just after the beat's "poster" mark, both screens on show
+# the poster: a still from just after the beat's "poster" mark, both screens on show. A tour
+# has no such mark: its poster is taken 3 seconds into one of these beats
+TOUR_POSTERS = {"card_", "home", "check"}
 poster_at = 0.0
 cum = 0.0
 for p, b in zip(segments, BEATS, strict=True):
@@ -505,6 +617,9 @@ for p, b in zip(segments, BEATS, strict=True):
     if "poster" in b:
         began, speed = took[b["id"]]
         poster_at = cum + (marks[b["poster"]] - began) / speed + 0.8
+        break
+    if "chapter" in b and b["id"] in TOUR_POSTERS:
+        poster_at = cum + 3.0
         break
     cum += seg_len
 subprocess.run(

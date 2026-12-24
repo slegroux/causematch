@@ -1,4 +1,4 @@
-"""The narrated tours: one long video per role, every feature shown and explained, for
+"""The narrated tours: one video per role, a short story through its features, for
 someone to watch alone. The words and the actions are in tour_volunteer.py,
 tour_nonprofit.py and tour_admin.py; this file plays and records them.
 
@@ -59,10 +59,11 @@ class Tour:
         self.chapters = []
 
     def card(self, bid, chapter, lines, say):
-        """A still card: lines are (text, size, "ink" | "muted" | "brand")."""
+        """A still card: lines are (text, size, "ink" | "muted" | "brand"), and optionally
+        the sentence of the narration that brings the line up."""
         tones = {"ink": "#2D1E17", "muted": "#6E5A4E", "brand": "#C0452A"}
         b = {"id": bid, "layout": "card", "role": "", "caption": "", "say": say}
-        b["lines"] = [(text, size, tones[tone]) for text, size, tone in lines]
+        b["lines"] = [(text, size, tones[tone], *at) for text, size, tone, *at in lines]
         b["chapter"] = chapter
         self.steps.append(("card", b, None))
 
@@ -118,11 +119,11 @@ class Player:
         return time.monotonic() - self.t0
 
     def hold(self, seconds):
-        time.sleep(0.1 if self.fast else seconds)
+        stage.hold(0.1 if self.fast else seconds)
 
     def until(self, moment):
         if not self.fast and self.now() < moment:
-            time.sleep(moment - self.now())
+            stage.hold(moment - self.now())
 
     def line(self, n):
         """Wait until the voice starts the beat's nth sentence (from 1)."""
@@ -279,7 +280,9 @@ def play(tour, t, pages, durations, stills):
         page = pages[b["src"]]
         if "127.0.0.1" in page.locator("body").inner_text():
             stage.problems.append(f"{b['id']}: a local address on screen")
-        wide = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        wide = page.evaluate(
+            "(e => e.scrollWidth - e.clientWidth)(document.documentElement)"
+        )
         if wide > 0:
             stage.problems.append(f"{b['id']}: {page.url} scrolls sideways")
         if stills:
@@ -312,7 +315,7 @@ def record(tour, work, fast):
             public = stage.public_text("https://causematch.example")
             contexts, pages, offsets = [], {}, {}
             for name in ("phone", "org", "admin", "guest"):
-                size = {"width": 1280, "height": 800}
+                size = stage.LAPTOP
                 kw = {"viewport": size, "record_video_size": size}
                 if name == "phone":
                     kw = dict(pw.devices["iPhone 13"])
@@ -323,6 +326,8 @@ def record(tour, work, fast):
                 c.set_default_timeout(8000)
                 c.add_init_script(stage.CURSOR)
                 c.add_init_script(public)
+                if name != "phone":
+                    c.add_init_script(stage.MAGNIFY)
                 contexts.append(c)
                 pages[name] = c.new_page()
                 offsets[name] = round(t.now(), 3)
@@ -357,7 +362,15 @@ def record(tour, work, fast):
                 f"{name}'s film stops at {film_length(film):.0f}s, before its last beat"
             )
     (take / "timeline.json").write_text(
-        json.dumps({"offsets": offsets, "beats": timeline, "marks": {}}, indent=1)
+        json.dumps(
+            {
+                "offsets": offsets,
+                "beats": timeline,
+                "marks": {},
+                "looks": stage.looks_of(pages, t.t0),
+            },
+            indent=1,
+        )
     )
     problems = stage.problems + stage.server_errors(log)
     if failure:

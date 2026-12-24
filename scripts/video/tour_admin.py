@@ -7,17 +7,17 @@ from tours import ADA, PAT, Tour
 tour = Tour()
 beat, off = tour.beat, tour.off
 
+
 tour.card(
     "title",
-    "Welcome",
+    "The job",
     [
-        ("The admin's tour", 60, "ink"),
-        ("Who gets in, what goes wrong, and how the pilot is doing.", 30, "muted"),
-        ("Recorded in the real app, with invented people and nonprofits", 22, "muted"),
+        ("Anyone can say they run a nonprofit.", 56, "ink", 1),
+        ("Somebody has to check.", 56, "ink", 2),
+        ("That's you.", 56, "brand", 3),
+        ("The real app, with invented people and nonprofits", 22, "muted", 1),
     ],
-    "Welcome to Causematch. This is the admin's tour, for the people who run it. An admin "
-    "decides which nonprofits get in, handles reports, and follows how the pilot is doing. "
-    "The people and nonprofits you'll see are invented.",
+    "Anyone can say they run a nonprofit. Somebody has to check. That's you, the admin.",
 )
 
 
@@ -45,37 +45,24 @@ def before(t):
 
 
 @beat(
-    "Signing in",
+    "Two keys to get in",
     "admin",
-    "Admins sign in on the nonprofit page, with an emailed link.",
-    "Admins use the same sign-in page as nonprofits. Ada types an email address, and opens "
-    "the link we send. For most people that's all.",
+    "Two keys: an emailed link, then a code from your phone.",
+    "Admins see more than anyone, so they need two keys. First, a link by email. Second, "
+    "six digits from an app on Ada's phone.",
 )
 def signin(t):
+    from app import totp
+
     p = t.admin
-    t.line(2)
-    t.type_in(p, p.get_by_label("Email"), ADA, 35)
+    t.fill_in(p, p.get_by_label("Email"), ADA)
     ask = p.get_by_role("button", name="Email me a link")
     t.emailed(ADA, lambda: t.tap(p, ask), p)
     t.tap(p, p.get_by_role("button", name="Sign in"))
     p.wait_for_url("**/admin/second-step")
-
-
-@beat(
-    "Signing in",
-    "admin",
-    "A second step for admins: a code from a phone app.",
-    "Admins can see more than anyone else, so they have a second step: a code from an "
-    "authenticator app on their phone. The first time, Ada scans this square with the app, and "
-    "types the six digits it shows. After that, it's just the six digits.",
-)
-def second(t):
-    from app import totp
-
-    p = t.admin
+    t.line(3)
     t.point(p, p.locator("img[alt^='QR code']"))
-    t.line(2)
-    t.hold(3)
+    t.hold(1)
     key = p.locator("code").inner_text().replace(" ", "")
     code = totp.code_at(key, int(time.time()) // totp.STEP)
     t.type_in(p, p.get_by_label("Code"), code, 120)
@@ -84,92 +71,71 @@ def second(t):
 
 
 @beat(
-    "Signing in",
+    "Two keys to get in",
     "admin",
-    "Recovery codes, for the day the phone is lost.",
-    "Then come recovery codes, shown only once. Each one gets Ada in a single time if the "
-    "phone is lost, so they belong in a password manager or a safe place.",
+    "Recovery codes: shown once. Save them now.",
+    "Then recovery codes, shown once. Save them now, and a lost phone is only a lost "
+    "phone.",
 )
 def recovery(t):
     p = t.admin
-    t.hold(1)
     t.point(p, p.locator("code").first)
     t.line(2)
-    t.hold(4)
+    t.hold(2.5)
     t.tap(p, p.get_by_role("link", name="I've saved them"))
     p.wait_for_url("**/admin")
 
 
 @beat(
-    "The admin home",
+    "Who gets in",
     "admin",
-    "Five places, one line each.",
-    "The admin home has a line for each job: the pilot's numbers, reports, nonprofits, "
-    "requests to join, and who the admins are. The same pages are in the tabs at the top.",
-)
-def home(t):
-    p = t.admin
-    for name in ("Pilot metrics", "Reports", "Organizations", "Claims", "Admins"):
-        t.point(p, p.get_by_text(name, exact=True).last)
-        t.hold(0.9)
-
-
-@beat(
-    "Letting nonprofits in",
-    "admin",
-    "Claims: each request to join, waiting for a person.",
-    "The most common job is here, under Claims. A claim is someone asking to manage a "
-    "nonprofit. The card shows the nonprofit, its tax ID, the person, and their email "
-    "address.",
+    "The main job: requests from nonprofits.",
+    "Here's the main job. Dana says: I run Silver Lake Garden Friends. Is that true?",
 )
 def claims(t):
     p = t.admin
     t.tap(p, p.get_by_role("link", name="Claims").first)
     p.wait_for_url("**/admin/claims")
-    t.line(3)
-    t.point(p, p.get_by_text("Silver Lake Garden Friends").first)
-    t.hold(1.2)
+    t.line(2)
     t.point(p, p.get_by_text("Dana Cole").first)
 
 
 @beat(
-    "Letting nonprofits in",
+    "Who gets in",
     "admin",
-    "Before a yes: does this person really work there?",
-    "Before saying yes, take a minute to check that the person really works there. Does the "
-    "email address match the nonprofit's website? If in doubt, call the number on their site. "
-    "The app warns you when something looks off, for example, when the name they typed "
-    "isn't the one in the tax records.",
+    "Take a minute: does this person really work there?",
+    "Play detective for a minute. Does the email match the nonprofit's website? Not sure? "
+    "Call the number on their site. If the name isn't the one in the tax records, the app "
+    "warns you.",
 )
 def check(t):
     p = t.admin
     t.line(2)
     t.point(p, p.get_by_text("dana@silverlake.example").first)
-    t.line(4)
+    t.line(5)
     t.point(p, p.get_by_text("Silver Lake Garden Friends").first)
 
 
 @beat(
-    "Letting nonprofits in",
+    "Who gets in",
     "admin",
     "Approve: they're in, and an email tells them.",
-    "Approve does everything in one tap. The nonprofit is verified, Dana can sign in and "
-    "post, and an email tells them so. Decline also sends an email. Until a nonprofit is "
-    "verified, volunteers never see its openings.",
+    "It checks out. Approve! Dana can post, and an email says so. Until that click, "
+    "volunteers never see a thing.",
 )
 def approve(t):
     p = t.admin
-    t.hold(0.8)
+    t.line(2)
     t.tap(p, p.get_by_role("button", name="Approve").first)
     p.get_by_text("Approved").first.wait_for()
 
 
 @beat(
-    "Letting nonprofits in",
+    "Who gets in",
     "admin",
-    "Organizations: every nonprofit, verified or not.",
-    "Organizations lists every nonprofit, and whether it's verified. Look up checks a tax ID "
-    "against public records, for a nonprofit that was added without a claim.",
+    "Every nonprofit, verified or not.",
+    "Every nonprofit is on one list, verified or not. Look up checks a tax ID against "
+    "public records.",
 )
 def orgs(t):
     p = t.admin
@@ -182,9 +148,8 @@ def orgs(t):
 @beat(
     "When something goes wrong",
     "admin",
-    "Reports: who said what about whom.",
-    "Reports come from volunteers and from nonprofits. Each says who reported whom, the "
-    "reason, and what they wrote.",
+    "Reports: who, about whom, and why.",
+    "Now and then, someone reports someone. You see who, about whom, and what they wrote.",
 )
 def reports(t):
     p = t.admin
@@ -197,85 +162,78 @@ def reports(t):
 @beat(
     "When something goes wrong",
     "admin",
-    "Dismiss, remove a photo, or suspend.",
-    "Then Ada decides. Dismiss, if there's nothing to do. Remove photo, if that's the only "
-    "problem. Or suspend the person, which stops them from using Causematch. When the report "
-    "is about a nonprofit, the choice is to deactivate it. This one is harmless, so: "
-    "dismiss.",
+    "Your call: dismiss, remove a photo, or suspend.",
+    "Your call. Remove a photo. Suspend the person. Or, like this one, a false alarm: "
+    "dismiss it.",
 )
 def decide(t):
     p = t.admin
     t.line(2)
-    t.point(p, p.get_by_role("button", name="Dismiss").first)
-    t.line(3)
     t.point(p, p.get_by_role("button", name="Remove photo").first)
-    t.line(4)
+    t.line(3)
     t.point(p, p.get_by_role("button", name="Suspend user").first)
-    t.line(6)
-    t.hold(1.5)
+    t.line(4)
+    t.hold(1.8)
     t.tap(p, p.get_by_role("button", name="Dismiss").first)
 
 
 @beat(
     "When something goes wrong",
     "admin",
-    "Blocks, and how to undo one made by mistake.",
-    "Volunteers and nonprofits can block each other, on their own. If one of them asks, "
-    "because it was a mistake, Ada can undo it here.",
+    "A block made by mistake? Undo it.",
+    "People can also block each other. Made by mistake? Undo it here.",
 )
 def blocks(t):
     p = t.admin
     t.tap(p, p.get_by_role("link", name="Blocks").first)
     p.wait_for_url("**/admin/blocks")
     t.point(p, p.get_by_text("blocked").first)
-    t.line(2)
-    t.hold(1.8)
+    t.line(3)
     t.tap(p, p.get_by_role("button", name="Unblock").first)
 
 
 @beat(
-    "How the pilot is doing",
+    "Is it working?",
     "admin",
-    "Pilot metrics: totals and rates, never names.",
-    "Metrics shows how the pilot is doing. How many volunteers there are, how often a like "
-    "gets a yes, how fast nonprofits reply, how many first shifts really happen, and how many "
-    "people come back. These are totals only, never names.",
+    "Is it working? Totals, never names.",
+    "So, is it working? How often does a like get a yes? How fast do nonprofits answer? "
+    "How many first shifts really happen? Totals only, never names.",
 )
 def metrics(t):
     p = t.admin
     t.tap(p, p.get_by_role("link", name="Metrics").first)
     p.wait_for_url("**/admin/metrics")
-    t.line(2)
-    t.hold(1.2)
-    for head in ("Accept rate", "Org replied < 48h", "First shift done"):
+    for n, head in (
+        (2, "Accept rate"),
+        (3, "Org replied < 48h"),
+        (4, "First shift done"),
+    ):
+        t.line(n)
         t.show(p, p.get_by_text(head).first)
-        t.hold(1.3)
 
 
 @beat(
-    "How the pilot is doing",
+    "Is it working?",
     "admin",
-    "By cause, and by how people heard about us.",
-    "Further down, the same numbers by cause, by how a nonprofit was introduced, and by how "
-    "volunteers heard about us. With very few people, a rate reads, too few, instead of a "
-    "number that would mislead. Everything downloads as a spreadsheet file.",
+    "By cause, and as a spreadsheet.",
+    "The same numbers, cause by cause. With only a few people it says, too few, instead "
+    "of guessing. And it all downloads as a spreadsheet.",
 )
 def groups(t):
     p = t.admin
     t.show(p, p.get_by_text("By cause").first)
-    t.hold(1.5)
+    t.line(2)
     t.show(p, p.get_by_text("By how the volunteer heard of us").first)
     t.line(3)
     t.show(p, p.get_by_role("link", name="Download CSV").first)
 
 
 @beat(
-    "Looking after admins",
+    "Never alone",
     "admin",
-    "Admins: reset a second step for a colleague.",
-    "Last, the admins themselves. If a colleague loses both their phone and their recovery "
-    "codes, another admin resets their second step here, after checking it's really them "
-    "asking. That's why there should always be two admins.",
+    "Always two admins.",
+    "One last rule: always have two admins. If one loses the phone and the codes, the "
+    "other lets them back in.",
 )
 def admins(t):
     p = t.admin
@@ -287,25 +245,25 @@ def admins(t):
 
 tour.card(
     "limits",
-    "Looking after admins",
+    "Never alone",
     [
-        ("What an admin doesn't do", 56, "ink"),
-        ("Pick volunteers for a nonprofit", 32, "muted"),
-        ("Confirm anyone's hours", 32, "muted"),
-        ("Run or see background checks", 32, "muted"),
+        ("Not your job:", 40, "muted", 1),
+        ("Picking volunteers", 50, "ink", 2),
+        ("Confirming hours", 50, "ink", 3),
+        ("Background checks", 50, "ink", 4),
     ],
-    "It helps to know what an admin doesn't do. Admins don't choose volunteers: nonprofits do. "
-    "They don't confirm hours: only the nonprofit that was there can. And background checks "
-    "stay between each nonprofit and its volunteers.",
+    "And here's what you can skip. Picking volunteers. Confirming hours. Background "
+    "checks. The nonprofits do all three.",
 )
+
 
 tour.card(
     "outro",
     "In short",
     [
-        ("Check who gets in. Answer reports. Watch the numbers.", 52, "ink"),
-        ("The rest is up to the nonprofits.", 28, "muted"),
+        ("Guard the door.", 56, "ink", 1),
+        ("Answer reports.", 56, "ink", 2),
+        ("Watch the numbers.", 56, "brand", 3),
     ],
-    "That's the admin's side: check who gets in, answer reports, and watch the numbers. "
-    "Thanks for watching.",
+    "Guard the door. Answer reports. Watch the numbers. That's the job.",
 )

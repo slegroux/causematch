@@ -48,9 +48,9 @@ Nothing is installed into the repo's virtualenv except what `uv sync` already in
 | `compose` | `compose.py` builds one segment per beat (layout, caption, voice), joins them, normalises the loudness to -16 LUFS (two-pass `loudnorm`), encodes H.264 (crf 23, faststart) and takes the poster and writes `demo.vtt`: one caption cue per sentence of the narration, timed from the beat's start. Fails if a voice line doesn't fit its beat. It runs twice, on the same recording: `beats.json` makes `demo.mp4`, `beats-short.json` makes `demo-short.mp4` (see "The short cut"). |
 | `install` | Copies `demo.mp4`, `demo-poster.jpg`, `demo.vtt` and the three `demo-short` files into `site/assets/`. |
 
-The title card (both videos) and the "why" card (the full video only) open the videos. They
-are composed, never recorded: a card with no recorded beat in `record.py` lasts as long as
-its voice line plus a tail, so changing their lines needs only `voice compose install`.
+The title card opens both videos. It is
+composed, never recorded: a card with no recorded beat in `record.py` lasts as long as
+its voice line plus a tail, so changing its line needs only `voice compose install`.
 
 Files that matter: `beats.json` (each beat: `id`, `layout` of card, laptop, phone or
 both, `src` and `role` for the caption chip, `caption`, and the spoken `say`), `beats-short.json`
@@ -130,6 +130,16 @@ that no page's visible text holds the local address, and the run fails if one do
 The certificate page itself shows the code and the link; the QR code is in the PDF, which
 the video names but does not open.
 
+## Keeping people watching
+
+- Open with a problem, not a welcome. Say each thing once, in short sentences, and say what
+  it does for the viewer.
+- Something should happen on screen at least every few seconds. The laptop windows are filmed
+  magnified (`SHARP` in `stage.py`), and `compose.py` moves a camera close to whatever the hand
+  goes to (`camera()`), then steps back when a new page comes up. There is nothing to place by
+  hand: point at the thing being talked about.
+- A card's lines come up one by one: each may carry the number of the sentence that brings it up.
+
 ## Invented data only
 
 The repo is public. The video uses the demo seed (`app/demo_seed.py`) and made-up people
@@ -155,11 +165,11 @@ recorded beat it comes from: lengthen the line less, raise `speed`, or move `pre
 new `record`, check the short cut's stills: the marks move by a second or so from take to
 take, and the narration is lined up with them (the heart is tapped as the line says so).
 
-## The tours: one long video per role
+## The tours: one video per role
 
 `tours.py` makes three more videos, for someone who watches alone instead of being shown
-the app: every feature of the volunteer's side (on a phone), the nonprofit's and the
-admin's (on a laptop), each shown and explained, in chapters.
+the app: a short story that walks through the volunteer's side (on a phone), the nonprofit's and the
+admin's (on a laptop), in chapters.
 
 ```
 scripts/video/make_tours.sh                      # all three, at the same time
@@ -167,8 +177,12 @@ scripts/video/make_tours.sh nonprofit            # one
 ```
 
 It needs `make_demo_video.sh setup` once. The videos, their captions (`.vtt`), posters and
-chapter times (`.chapters.json`) land in `$CAUSEMATCH_VIDEO_WORK/tours/<role>/`; nothing is
-copied into the repo.
+chapter times (`.chapters.json`) land in `$CAUSEMATCH_VIDEO_WORK/tours/<role>/`. The website
+shows smaller copies, `site/assets/tour-<role>.mp4`, made by hand from them:
+
+```
+ffmpeg -i volunteer.mp4 -vf scale=1280:-2 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 80k -ac 1 -movflags +faststart tour-volunteer.mp4
+```
 
 The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
 `tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence
@@ -186,10 +200,10 @@ for a timer that isn't set up yet, so the tours say they start at launch: change
 
 ## Timing
 
-The result of one run (2026-12-24): the full video 3:14 (193.6 s), 1920x1080, 8.6 MB; the
-short cut 1:11 (71.1 s), 2.8 MB. The tours: volunteer 7:47, nonprofit 7:56, admin 3:50. Recording
+The result of one run (2026-12-24): the full video 2:37, 1920x1080, 8.8 MB; the
+short cut 1:02, 2.8 MB. The tours: volunteer 4:00, nonprofit 3:52, admin 2:01. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
-about 40 seconds. The volunteer appears at about 1:05 in the full video. When the length
+about 40 seconds. The volunteer appears at about 1:00 in the full video. When the length
 changes, change it in `site/index.html` too (four places).
 
 The README's picture, `docs/assets/demo-video.jpg`, is `demo-poster.jpg` with a play button
