@@ -271,14 +271,7 @@ def OpeningRow(o, counts, urgent=None, screening=0):
             else None,
             cls="flex flex-wrap items-center gap-2 pt-1",
         ),
-        Details(  # the rarely wanted actions, behind one tap (no script)
-            Summary(
-                "More",
-                Icon(NEXT, size=16, cls="rotate-90"),
-                cls="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 "
-                "text-sm font-semibold text-ink-muted underline underline-offset-4 "
-                "hover:text-ink [&::-webkit-details-marker]:hidden",
-            ),
+        More(
             Div(
                 A(
                     "Photo and event link",
@@ -297,6 +290,20 @@ def OpeningRow(o, counts, urgent=None, screening=0):
             ),
         ),
         cls="w-full space-y-2 p-4 " + CARD,
+    )
+
+
+def More(*content):
+    """The rarely wanted parts of a card, behind one tap (no script)."""
+    return Details(
+        Summary(
+            "More",
+            Icon(NEXT, size=16, cls="rotate-90"),
+            cls="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 "
+            "text-sm font-semibold text-ink-muted underline underline-offset-4 "
+            "hover:text-ink [&::-webkit-details-marker]:hidden",
+        ),
+        *content,
     )
 
 
@@ -1374,34 +1381,9 @@ def Declined(m):
     )
 
 
-def InboxRow(m):
-    accept = (
-        P(
-            "This opening is closed. Reopen it to accept."
-            if m["reopenable"]
-            else "This opening is closed.",
-            cls="text-sm text-ink-muted",
-        )
-        if m["closed"]
-        else Pill("Full", "off")
-        if m["full"]
-        else Button("Accept", name="decision", value="accept", cls=ButtonT.primary)
-    )
+def VolunteerFacts(m):
+    """What the volunteer agreed to share: their words, then the facts."""
     return Div(
-        Div(
-            Div(
-                VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
-                P(f"Interested in: {m['opening']}", cls=TextPresets.muted_sm + " mt-1"),
-                ShiftFacts(m) if m["status"] == "pending" else None,
-                cls="min-w-0 flex-1",
-            ),
-            Div(
-                status_pill(MATCH_STATUS, m["status"], "org"),
-                Pill("Screening pending", "wait") if m["screening_pending"] else None,
-                cls="flex flex-col items-end gap-1.5",
-            ),
-            cls="flex items-start gap-3",
-        ),
         P(m["bio"], cls="whitespace-pre-line text-sm text-ink") if m["bio"] else None,
         Div(
             Fact("Interests", ", ".join(m["interests"])) if m["interests"] else None,
@@ -1416,6 +1398,41 @@ def InboxRow(m):
             Fact("Wants to help", label_of(FREQUENCY, m["frequency"]) or "not given"),
             cls="space-y-1 rounded-2xl bg-cream p-3",
         ),
+        cls="space-y-3",
+    )
+
+
+def ReportBlock(m, *first):
+    # links in a flex row with a gap: never run together ("shiftReport")
+    return Div(
+        *first,
+        A("Report", href=f"/org/matches/{m['id']}/report", cls=SMALL_LINK),
+        A("Block", href=f"/org/matches/{m['id']}/block", cls=SMALL_LINK),
+        cls="flex flex-wrap gap-x-5 text-sm",
+    )
+
+
+def WaitingRow(m):
+    """A like to answer: who, for what, what they shared, Accept or Decline."""
+    accept = (
+        P(
+            "This opening is closed. Reopen it to accept."
+            if m["reopenable"]
+            else "This opening is closed.",
+            cls="text-sm text-ink-muted",
+        )
+        if m["closed"]
+        else Pill("Full", "off")
+        if m["full"]
+        else Button("Accept", name="decision", value="accept", cls=ButtonT.primary)
+    )
+    return Div(
+        Div(
+            VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
+            P(f"Interested in: {m['opening']}", cls=TextPresets.muted_sm + " mt-1"),
+            ShiftFacts(m),
+        ),
+        VolunteerFacts(m),
         PlainForm(
             accept,
             # plain text, apart from Accept: a mis-tap costs one Undo, not a lost volunteer
@@ -1429,9 +1446,29 @@ def InboxRow(m):
             action=f"/org/matches/{m['id']}/decide",
             method="post",
             cls="flex flex-wrap items-center gap-3",
-        )
-        if m["status"] == "pending"
-        else None,
+        ),
+        More(ReportBlock(m)),
+        cls="w-full space-y-3 p-4 " + CARD,
+    )
+
+
+def DecidedRow(m):
+    """An answered like, kept short: who, for what, the chat. The rest is under More."""
+    going = m["status"] == "accepted" and not m["screening_pending"]
+    return Div(
+        Div(
+            Div(
+                VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
+                P(m["opening"], cls=TextPresets.muted_sm + " mt-1"),
+                cls="min-w-0 flex-1",
+            ),
+            Div(
+                status_pill(MATCH_STATUS, m["status"], "org"),
+                Pill("Screening pending", "wait") if m["screening_pending"] else None,
+                cls="flex flex-col items-end gap-1.5",
+            ),
+            cls="flex items-start gap-3",
+        ),
         # the first shift waits for this: the nonprofit ran its own screening off the app;
         # the page it opens asks first (screening_page)
         A(
@@ -1441,26 +1478,30 @@ def InboxRow(m):
         )
         if m["screening_pending"]
         else None,
-        RepeatForm(m["id"])
-        if m["status"] == "accepted" and m["weekly"] and not m["screening_pending"]
-        else None,
-        # links in a flex row with a gap: never run together ("shiftReport")
         Div(
-            A("Chat", href=f"/org/chat/{m['id']}", cls=SMALL_LINK)
+            A("Chat", href=f"/org/chat/{m['id']}", cls=SMALL_LINK + " text-sm")
             if m["status"] in ("accepted", "withdrawn")
             else None,
-            A(
-                "Schedule another shift",
-                href=f"/org/matches/{m['id']}/shifts/new",
-                cls=SMALL_LINK,
-            )
-            if m["status"] == "accepted" and not m["screening_pending"]
-            else None,
-            A("Report", href=f"/org/matches/{m['id']}/report", cls=SMALL_LINK),
-            A("Block", href=f"/org/matches/{m['id']}/block", cls=SMALL_LINK),
-            cls="flex flex-wrap gap-x-5 border-t border-line pt-1 text-sm",
+            More(
+                Div(
+                    VolunteerFacts(m),
+                    RepeatForm(m["id"]) if going and m["weekly"] else None,
+                    ReportBlock(
+                        m,
+                        A(
+                            "Schedule another shift",
+                            href=f"/org/matches/{m['id']}/shifts/new",
+                            cls=SMALL_LINK,
+                        )
+                        if going
+                        else None,
+                    ),
+                    cls="space-y-3",
+                )
+            ),
+            cls="flex flex-wrap items-start gap-x-5",
         ),
-        cls="w-full space-y-3 p-4 " + CARD,
+        cls="w-full space-y-1 p-4 " + CARD,
     )
 
 
@@ -1526,14 +1567,14 @@ def inbox(req):
         Div(
             InboxSection(
                 "Waiting for you",
-                [*map(Declined, undo), *map(InboxRow, box["pending"])],
+                [*map(Declined, undo), *map(WaitingRow, box["pending"])],
                 "No one is waiting.",
             ),
             Div(
                 InboxSection(
-                    "Decided", [InboxRow(m) for m in box["decided"]], "Nothing yet."
+                    "Decided", [DecidedRow(m) for m in box["decided"]], "Nothing yet."
                 ),
-                InboxSection("Past matches", [InboxRow(m) for m in box["past"]]),
+                InboxSection("Past matches", [DecidedRow(m) for m in box["past"]]),
                 cls="flex flex-col gap-8",
             ),
             cls="grid items-start gap-8 lg:grid-cols-2",

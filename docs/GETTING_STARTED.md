@@ -138,7 +138,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 
 - **Did they come?** lists shifts that have started. Check the hours (the list starts at the shift's length; pick another if they stayed longer or left early), then tap **Attended** or **No-show**. You can correct a mark once, within 7 days.
 - **Upcoming** lists booked shifts, each with **Chat** and **Cancel this shift**.
-- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
+- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **More**, then **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
 
 ### Adding a second coordinator
 
