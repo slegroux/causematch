@@ -395,6 +395,13 @@ body:has(#a2hs:not([hidden])) .cm-about {
 .alert.alert-warning a {
   color: inherit;
 }
+/* the front page's headline: grows with the screen */
+.cm-headline {
+  font-size: clamp(2.5rem, 5.2vw, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
 ol.cm-steps {
   list-style: decimal;
   padding-left: 1.25rem;
