@@ -29,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, photos
 from app.forms import (
+    EMAIL,
     HIDDEN_CHARS_MESSAGE,
     bad_request,
     hidden_chars,
@@ -56,6 +57,8 @@ ar = Router()
 
 MAX_ABOUT = 1000
 BAD_LINK = "Enter a full https:// address, like https://example.org/volunteer."
+MAX_ADDRESS = 200
+BAD_EMAIL = "Enter an email address, like hours@example.org."
 CONFIRMS_HOURS = "We can confirm volunteer hours"
 NOTICE = {
     "saved": "Saved. Volunteers see it on your cards now.",
@@ -110,6 +113,8 @@ def OrgSection(org, f=None, error=None):
         "about": org.about or "",
         "website": org.website or "",
         "confirms_hours": bool(org.confirms_hours),
+        "street_address": org.street_address or "",
+        "hours_email": org.hours_email or "",
     }
     base = f"/org/organization/{org.id}"
     return Div(
@@ -164,6 +169,30 @@ def OrgSection(org, f=None, error=None):
                 ),
                 cls="space-y-1",
             ),
+            P(
+                "Hours certificates print the address and email below, so a school or a "
+                "benefits office knows whom to ask. The app shows them nowhere else.",
+                cls=TextPresets.muted_sm,
+            ),
+            Field(
+                "Street address (optional)",
+                TextInput(
+                    name="street_address",
+                    value=f["street_address"],
+                    maxlength=str(MAX_ADDRESS),
+                    placeholder="123 Example St, Los Angeles, CA 90000",
+                ),
+            ),
+            Field(
+                "Contact email for questions about hours (optional)",
+                TextInput(
+                    name="hours_email",
+                    type="email",
+                    value=f["hours_email"],
+                    maxlength="254",
+                    placeholder="hours@example.org",
+                ),
+            ),
             Button("Save details", cls=ButtonT.primary),
             action=base,
             method="post",
@@ -215,6 +244,8 @@ def _sync_save_details(uid, org_id, form):
         "about": form.get("about", "").strip(),
         "website": form.get("website", "").strip(),
         "confirms_hours": form.get("confirms_hours") == "1",
+        "street_address": form.get("street_address", "").strip(),
+        "hours_email": form.get("hours_email", "").strip(),
     }
     website = https_url(f["website"]) if f["website"] else None
     error = None
@@ -224,6 +255,14 @@ def _sync_save_details(uid, org_id, form):
         error = HIDDEN_CHARS_MESSAGE
     elif f["website"] and not website:
         error = BAD_LINK
+    elif len(f["street_address"]) > MAX_ADDRESS:
+        error = f"Keep the street address to {MAX_ADDRESS} characters."
+    elif hidden_chars(f["street_address"]):
+        error = HIDDEN_CHARS_MESSAGE
+    elif f["hours_email"] and not (
+        len(f["hours_email"]) <= 254 and EMAIL.fullmatch(f["hours_email"])
+    ):
+        error = BAD_EMAIL
     try:
         if error:
             if org_id not in data.coordinator_org_ids(uid):
@@ -231,7 +270,15 @@ def _sync_save_details(uid, org_id, form):
             return FtResponse(
                 OrganizationPage(uid, errors={org_id: (f, error)}), status_code=400
             )
-        data.set_org_details(uid, org_id, f["about"], website, f["confirms_hours"])
+        data.set_org_details(
+            uid,
+            org_id,
+            f["about"],
+            website,
+            f["confirms_hours"],
+            f["street_address"],
+            f["hours_email"],
+        )
     except PermissionError:
         return Refusal(403)
     return Redirect("/org/organization?notice=saved")

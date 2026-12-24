@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timedelta
 
+import pytest
 from conftest import (
     close_all_openings,
     coordinator_for,
@@ -112,6 +113,12 @@ def test_root_redirects_to_deck(user):
     assert r.headers["location"] == "/deck"
 
 
+def test_a_signed_out_first_visit_offers_both_ways_in(anon):
+    page = anon.get("/")  # to /welcome
+    assert page.status_code == 200 and "I want to volunteer" in page.text
+    assert 'href="/login"' in page.text and 'href="/org/login"' in page.text
+
+
 def test_card_clamps_about_and_its_sheet_holds_the_rest(user):
     close_all_openings()
     add_opening(
@@ -129,6 +136,27 @@ def test_card_clamps_about_and_its_sheet_holds_the_rest(user):
     )  # the count under Pass and Like
     assert "<dialog" in html and "Bring closed shoes." in html
     assert "Orientation: done the same day" in html
+
+
+@pytest.mark.parametrize(
+    "kind, words",
+    [
+        ("separate", "Orientation first"),
+        ("same_day", "Orientation same day"),
+        ("no", None),
+    ],
+)
+def test_an_orientation_is_said_on_the_card_the_match_and_the_chat(user, kind, words):
+    close_all_openings()
+    o = add_opening("Greet guests", ["food-insecurity"], orientation_required=kind)
+    face = user.get("/deck").text.split("<dialog")[0]
+    m = data.swipe(uid_of(user), o.id, True)
+    waiting = user.get("/matches").text
+    data.decide(coordinator_for(0)[0], m.id, True)
+    chat, matched = user.get(f"/chat/{m.id}").text, user.get("/matches").text
+    for page in (face, waiting, matched):
+        assert (words in page) if words else ("Orientation" not in page)
+    assert ("There is an orientation" in chat) == bool(words)
 
 
 def test_a_like_says_where_it_went_and_does_not_light_the_matches_badge(user):

@@ -3,12 +3,23 @@ import hmac
 import logging
 import time
 
-from fasthtml.common import H2, A, Button, Div, Form, Hidden, HttpHeader, P, Redirect
+from fasthtml.common import (
+    H1,
+    A,
+    Button,
+    Div,
+    Form,
+    Hidden,
+    HttpHeader,
+    P,
+    Redirect,
+)
 from monsterui.all import Alert, AlertT, TextPresets
 from starlette.concurrency import run_in_threadpool
 
 from app import data, notify, oauth, security
 from app.auth import sign_in
+from app.choices import CHANNELS
 from app.config import (
     DEMO_PHONE,
     demo_address,
@@ -18,14 +29,17 @@ from app.config import (
 )
 from app.forms import EMAIL, abuse_key, bad_request, query, str_form
 from app.ui import (
+    CARD,
     BigButton,
     CauseChip,
     DemoSignIn,
     Field,
+    PrivacyFooter,
     Refusal,
     Router,
     SignInPage,
     TextInput,
+    Wordmark,
 )
 
 ar = Router()
@@ -47,6 +61,8 @@ TOKEN_KEY = "volunteer_token"  # the link's token, between its GET and the butto
 # The mailbox this browser last asked for a link to (both pages), as [keyed digest, unix
 # time]: the session is signed, not encrypted, so the address itself is never kept in it
 LINK_FOR = "link_for"
+# Where this browser's visitor came from: the last valid /login?from= (choices.CHANNELS)
+CHANNEL = "from"
 NOT_ASKED = (
     "Did you ask for this link on another device? Then carry on. If someone sent it "
     "to you, don't."
@@ -96,32 +112,30 @@ def ConfirmPage(action, email, sess, owner):
 
 def ProviderSignIn(for_org=False):
     """Continue with Apple, then Google: each when a provider serves it (app/oauth.py
-    enabled_providers), then the emailed link's heading. for_org: the nonprofit sign-in's,
+    enabled_providers), under the emailed link, the page's one main action. for_org: the nonprofit sign-in's,
     for coordinators and admins."""
     providers = oauth.enabled_providers()
     if not providers:
         return None
     return Div(
+        P("or", cls="text-center text-ink-muted"),
         *[
             A(
                 f"Continue with {label}",
                 href=f"/auth/{name}/start" + ("?for=org" if for_org else ""),
-                cls="uk-btn uk-btn-primary w-full h-12 text-lg shadow-warm",
+                cls="uk-btn uk-btn-default h-12 w-full",
             )
             for name, label in providers
         ],
-        H2("Or get an emailed link", cls="pt-6 font-bold text-ink"),
         cls="flex flex-col gap-3",  # one button per line, apart: they never run together
     )
 
 
 def LoginPage(email="", error=None):
-    """/login: the demo's buttons, Google and Apple when configured, then the emailed
-    link, which signs a volunteer in or, for a new address, up."""
+    """/login: the emailed link, which signs a volunteer in or, for a new address, up;
+    then Google and Apple when configured. A demo's shortcut sits apart, below."""
     return SignInPage(
         "Sign in",
-        DemoSignIn(),
-        ProviderSignIn(),
         Form(
             Field(
                 "Email",
@@ -146,6 +160,7 @@ def LoginPage(email="", error=None):
             method="post",
             cls="space-y-4",
         ),
+        ProviderSignIn(),
         error=error,
         intro=INTRO,
         aside=Div(
@@ -158,6 +173,7 @@ def LoginPage(email="", error=None):
                 A("Nonprofit sign in", href="/org/login", cls="text-brand font-bold"),
                 cls="text-ink-muted",
             ),
+            DemoSignIn(),
             cls="mt-8 space-y-6 text-center",
         ),
     )
@@ -207,12 +223,66 @@ def SentPage(email, link=None):
     )
 
 
+def Door(text, href, *what):
+    """One of the front page's two choices: what you get, then the button."""
+    return Div(
+        *[P(w, cls="text-ink") for w in what],
+        A(
+            text,
+            href=href,
+            cls="uk-btn uk-btn-primary mt-2 h-12 w-full text-lg shadow-warm",
+        ),
+        cls="space-y-2 p-6 " + CARD,
+    )
+
+
+@ar("/welcome", methods=["GET"])
+def welcome():
+    """The front page, where "/" sends a signed-out visitor: what Causematch is, then
+    the volunteer's sign-in or the nonprofit's, side by side on a desk."""
+    return Div(
+        Div(Wordmark(), cls="flex justify-center pt-10 pb-6"),
+        H1(
+            "Volunteers and nonprofits, matched",
+            cls="text-center font-display text-3xl font-extrabold leading-tight text-ink",
+        ),
+        P(
+            "For Los Angeles County nonprofits that need a hand, and people who want "
+            "to give one.",
+            cls="mt-2 text-center text-lg text-ink-muted",
+        ),
+        Div(
+            Door(
+                "I want to volunteer",
+                "/login",
+                "See openings near you that fit your free time. Like one, and the "
+                "nonprofit answers.",
+            ),
+            Door(
+                "I'm with a nonprofit",
+                "/org/login",
+                "Post what you need, choose who comes, and confirm their hours "
+                "after the shift.",
+            ),
+            cls="mt-8 grid items-end gap-4 sm:grid-cols-2",
+        ),
+        Div(
+            *[CauseChip(c.slug, c.label) for c in data.active_causes()],
+            cls="mt-8 flex flex-wrap justify-center gap-2",
+        ),
+        Div(PrivacyFooter(), cls="text-center"),
+        cls="mx-auto max-w-2xl px-4 pb-10",
+    )
+
+
 @ar("/login", methods=["GET"])
-def login_page():
+def login_page(req, sess):
+    if (channel := query(req, "from")) in CHANNELS:
+        sess[CHANNEL] = channel
     return LoginPage()
 
 
-def _send_link(email):
+def _send_link(email, channel=""):
     """After the response (notify.after), so every address takes the same time to answer
     (data.volunteer_link_kind decides what is sent). (link, whether a preview may show
     it: not a staff address's, which /org/login shows), or (None, False) when nothing was
@@ -226,7 +296,7 @@ def _send_link(email):
             token = data.create_login_token(profile.id)
             return notify.send_login_link(email, token), False
         if kind:
-            token = data.create_email_token(email)
+            token = data.create_email_token(email, channel)
             return notify.send_volunteer_link(email, token, kind == "sign-up"), True
     except Exception as e:  # noqa: BLE001  nothing here may reach the user: it would reveal the account
         log.warning("sending a sign-in link failed: %s", type(e).__name__)
@@ -265,13 +335,14 @@ def link_sent(req, email, sess):
         # there: any other address gets the same answer and nothing is sent or shown
         return SentPage(email)
     asked_for(sess, email)
+    channel = sess.get(CHANNEL, "")
     if staging:
         # Staging: nothing is emailed to this address, so the page shows the link, as
         # /org/login does (org_auth.link_sent). A staff address's goes to the fake
         # emailer only: one address, one role, so /login shows it no staff link.
-        link, shown = _send_link(email)
+        link, shown = _send_link(email, channel)
         return SentPage(email, link if shown else None)
-    notify.after(req, _send_link, email, limiter=notify.LINK_LIMITER)
+    notify.after(req, _send_link, email, channel, limiter=notify.LINK_LIMITER)
     return SentPage(email)
 
 
@@ -304,7 +375,9 @@ def _sync_verify(form, sess):
     creates them (data.volunteer_for_identity, as a first Google sign-in does): a deleted
     account's suspension and org blocks on the address come back."""
     token = sess.pop(TOKEN_KEY, "") or form.get("token", "")
-    email = data.consume_email_token(token) if 0 < len(token) <= 200 else None
+    email, channel = (
+        data.consume_email_token(token) if 0 < len(token) <= 200 else (None, "")
+    )
     # checked again: the address may have become staff's, or suspended, since it was sent
     if not email or data.volunteer_link_kind(email) not in ("sign-in", "sign-up"):
         return LoginPage(error=BAD_LINK)
@@ -317,7 +390,7 @@ def _sync_verify(form, sess):
         family_name="",
         picture_url="",
     )
-    profile = data.get_profile(data.volunteer_for_identity(claims))
+    profile = data.get_profile(data.volunteer_for_identity(claims, channel=channel))
     if profile is None or profile.role != "volunteer":  # suspended by an admin
         sess.clear()
         return LoginPage(error=SUSPENDED)

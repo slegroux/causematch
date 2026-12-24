@@ -42,8 +42,6 @@ SENT = "If that address belongs to a coordinator, a sign-in link is on its way."
 def EmailForm(email="", error=None, notice=None, link=None):
     return SignInPage(
         "Nonprofit sign in",
-        DemoSignIn(volunteer=False),
-        ProviderSignIn(for_org=True),
         StagingLink(link),
         Form(
             Field(
@@ -65,6 +63,7 @@ def EmailForm(email="", error=None, notice=None, link=None):
             method="post",
             cls="space-y-4",
         ),
+        ProviderSignIn(for_org=True),
         error=error,
         intro=notice or "Sign in to post volunteer openings.",
         aside=Div(
@@ -76,6 +75,7 @@ def EmailForm(email="", error=None, notice=None, link=None):
                 "Volunteering? ",
                 A("Volunteer sign in", href="/login", cls=ASIDE_LINK),
             ),
+            DemoSignIn(volunteer=False),
             cls="mt-6 text-center text-ink-muted",
         ),
     )

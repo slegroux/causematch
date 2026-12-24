@@ -1335,7 +1335,7 @@ def test_a_demo_visitor_gets_hours_and_a_certificate_in_one_visit(
     # the call, 3 more openings, and the seed's one from-home opening per cause
     assert len(hours_deck) == 4 + len(demo_seed.FIRST_DECK) and hours_deck[0]["urgent"]
     profiles.update(id=uid, verified_hours=None)
-    history = browser.get("/history").text
+    history = browser.get("/me/hours").text
     assert demo_seed.CONFIRMING_ORG in history and "hours" in history
     org_id = orgs(where="name = ?", where_args=[demo_seed.CONFIRMING_ORG])[0].id
     r = browser.post(f"/hours/orgs/{org_id}/certificate", data={"period": "all"},
@@ -1396,8 +1396,9 @@ def test_the_demo_buttons_sign_in_each_role_in_one_tap(demo):
     assert demo_seed.COORDINATOR[0] == DEMO_COORDINATOR
     browser = TestClient(app, headers={"Authorization": basic()})
     page = browser.get("/login").text
-    for text in ("Demo: you", "Try it as a volunteer", "Try it as a nonprofit"):
-        assert text in page.replace("&#x27;", "'")
+    # each page offers its own role, below the sign-in itself
+    assert "Try it as a nonprofit" not in page
+    assert page.index("Email me a link") < page.index("Try it as a volunteer")
     org_page = browser.get("/org/login").text
     assert (
         "Try it as a nonprofit" in org_page and "Try it as a volunteer" not in org_page

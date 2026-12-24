@@ -3,7 +3,7 @@
 import time
 
 import httpx
-from conftest import last_link_token
+from conftest import last_link_token, second_step_code
 from test_claim import propublica_says, serve_org, serve_search
 
 from app import data, notify
@@ -62,6 +62,11 @@ def test_an_admin_approves_a_new_org_in_one_tap_and_the_coordinator_is_emailed(
         time.sleep(0.02)
     page.goto(f"/org/login/verify?token={last_link_token()}")
     page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**/admin/second-step")
+    secret = page.locator("code").inner_text().replace(" ", "")
+    page.get_by_label("Code").fill(second_step_code(secret))
+    page.get_by_role("button", name="Turn it on").click()
+    page.get_by_role("link", name="I've saved them").click()
     page.wait_for_url("**/admin")
 
     page.goto("/admin/claims")
