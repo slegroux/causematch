@@ -490,7 +490,8 @@ def privacy():
             "your last name, pronouns, a short bio, your interests and a photo; the "
             "neighborhood you show nonprofits; the other "
             "causes you type and whether you volunteered last year; how you heard of "
-            "Causematch; and your confirmation that you are 18 or over.",
+            "Causematch, or which kind of link you signed up from (a campus's, say); and "
+            "your confirmation that you are 18 or over.",
             "Your match preferences: up to two places you help from (each a neighborhood "
             "or ZIP area, or your device's location rounded to about 1 km: never an "
             "address), how you get there and how far you'd go; how much you care about "
@@ -513,7 +514,8 @@ def privacy():
             "a no-show.",
             "Nonprofits: a coordinator's email and name, the openings "
             "they post, and the organization's logo, photos, about text, website and "
-            "event links, which anyone signed in can see. Someone who asks to manage a "
+            "event links, which anyone signed in can see, and the street address and contact "
+            "email it wants on hours certificates, which only those certificates show. Someone who asks to manage a "
             "nonprofit gives the same, plus the "
             "organization's EIN and name; we blank their name and email 90 days "
             "after we approve or reject the request.",
@@ -551,8 +553,9 @@ def privacy():
             "Hours certificates",
             "If you send your own hours for a shift, that nonprofit's coordinators see "
             "them. When you get a certificate on Hours, we keep a signed copy of it: your "
-            "full name, the nonprofit's name, EIN and website, each confirmed shift (date, "
-            "role and hours), the coordinators who confirmed them, the period, the total, "
+            "full name, the nonprofit's name, EIN, website, street address and contact "
+            "email, each confirmed shift (date, role and hours), whether the volunteering "
+            "is one-time or ongoing, the coordinators who confirmed them, the period, the total, "
             "the issue date and a signature code.",
             "Anyone with the certificate's check link or QR code, signed in or not, sees "
             "your full name, the nonprofit and its EIN, the period, the total hours, the "

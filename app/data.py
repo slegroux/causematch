@@ -18,8 +18,10 @@ from app import match as _match
 from app import photos as _photos
 from app import prefs as _prefs
 from app import signing as _signing
+from app import totp as _totp
 from app.choices import (
     ANY_DISTANCE_KM,
+    CHANNELS,
     DEFAULT_DEALBREAKERS,
     INTERESTS,
     LANGUAGES,
@@ -1191,12 +1193,23 @@ def screening_to_confirm(coordinator_uid, match_id):
     }
 
 
+_ORIENTATION_LINES = {
+    "same_day": "There is an orientation the same day, before your first shift.",
+    "separate": "There is an orientation session before your first shift. Settle the date "
+    "here in the chat.",
+}
+
+
 def _book_first_shift(m, o, coordinator_uid):
     """What an accept books: the fill, the urgent call, and the shift the like was for (an
     opening that already started gets none: the coordinator schedules one). The Shift, or
-    None."""
+    None. The chat says when an orientation comes with it."""
     _sync_fill(o.id)
     _sync_urgent(m.urgent_call_id)
+    if line := _ORIENTATION_LINES.get(o.orientation_required):
+        _db.messages.insert(
+            match_id=m.id, sender_id=SYSTEM_SENDER, body=line, created_at=_now()
+        )
     starts_at = _like_starts_at(m, o)
     if starts_at > _local_now():
         return _new_shift(m.id, starts_at, "accept", coordinator_uid)
@@ -1466,6 +1479,7 @@ def my_matches(uid):
                 "neighborhood": o.neighborhood,
                 "event_url": o.event_url,
                 "notes": o.notes if accepted else None,
+                "orientation": o.orientation_required,
                 "shift": _next_shift(m.id) if accepted else None,
                 # accepted, its first shift held until the nonprofit confirms (decide)
                 "screening_pending": accepted and m.screening_status == "pending",
@@ -2005,7 +2019,7 @@ def _is_period(period):
 
 def _confirmed_rows(uid, org_id=None):
     """This volunteer's attended shifts with confirmed hours, oldest first, one dict each:
-    shift_id, org_id, org, ein, website, starts_at, title, minutes, confirmed_at (UTC, when the
+    shift_id, org_id, org, ein, website, address, email, recurrence, starts_at, title, minutes, confirmed_at (UTC, when the
     hours were last confirmed) and by (the coordinator who last
     confirmed them, as their profile names them, else the org's name; as my_hours says)."""
     where, args = "", [uid]
@@ -2018,6 +2032,9 @@ def _confirmed_rows(uid, org_id=None):
             "org": r["org"],
             "ein": r["ein"],
             "website": r["website"],
+            "address": r["street_address"],
+            "email": r["hours_email"],
+            "recurrence": r["recurrence"],
             "starts_at": r["starts_at"],
             "title": r["title"],
             "minutes": r["confirmed_minutes"],
@@ -2025,7 +2042,10 @@ def _confirmed_rows(uid, org_id=None):
             "by": (r["coordinator"] or "").strip() or r["org"],
         }
         for r in _db.db.query(
-            "SELECT s.id AS shift_id, g.id AS org_id, g.name AS org, g.ein, g.website, s.starts_at, "
+            "SELECT s.id AS shift_id, g.id AS org_id, g.name AS org, g.ein, g.website, "
+            "g.street_address, g.hours_email, "
+            "CASE WHEN m.urgent_call_id IS NULL THEN o.recurrence ELSE 'one_time' END "
+            "AS recurrence, s.starts_at, "
             "s.confirmed_minutes, o.title, c.display_name AS coordinator, "
             "coalesce(s.corrected_at, s.marked_at) AS confirmed_at "
             "FROM shift s JOIN match m ON m.id = s.match_id "
@@ -2071,6 +2091,31 @@ def certificate_options(uid):
         }
         for o in sorted(out.values(), key=lambda o: (o["org"].lower(), o["org_id"]))
     ]
+
+
+def _says_the_same(old, new):
+    """Whether an issued certificate's snapshot says what a new one would, apart from the
+    issue date. One from before the nonprofit's address and email and the kind were on
+    certificates counts them as not given, so asking again withdraws it (and its check
+    link) only once the nonprofit has given one of them."""
+    if not old:
+        return False
+    old = {**old, "issued": new["issued"], "kind": old.get("kind", new["kind"])}
+    old["org"] = {"address": "", "email": "", **old["org"]}
+    return old == new
+
+
+def _volunteering_kind(rows):
+    """ "one-time", "ongoing", or "one-time and ongoing": by how often the openings of these
+    hours repeat; a last-minute call's shift is one-time whatever its opening. "" when one
+    of them doesn't say."""
+    kinds = {r["recurrence"] for r in rows}
+    if not all(kinds):
+        return ""
+    once = "one_time" in kinds
+    if kinds == {"one_time"}:
+        return "one-time"
+    return "one-time and ongoing" if once else "ongoing"
 
 
 def _full_name(p):
@@ -2149,7 +2194,10 @@ def issue_certificate(uid, org_id, period, last_name=""):
                 "name": rows[0]["org"],
                 "ein": rows[0]["ein"] or "",
                 "website": rows[0]["website"] or "",
+                "address": rows[0]["address"] or "",
+                "email": rows[0]["email"] or "",
             },
+            "kind": _volunteering_kind(rows),
             "coordinators": sorted({r["by"] for r in rows}, key=str.lower),
             "shifts": [
                 {
@@ -2164,13 +2212,12 @@ def issue_certificate(uid, org_id, period, last_name=""):
             "period": period,
             "issued": _local_now()[:10],
         }
-        same = {k: v for k, v in snapshot.items() if k != "issued"}
         for c in _db.certificates(
             where="volunteer_id = ? AND org_id = ? AND period = ? AND withdrawn_at IS NULL",
             where_args=[uid, org_id, period],
         ):
             old = _verified_snapshot(c) or {}  # one that no longer verifies is no match
-            if {k: v for k, v in old.items() if k != "issued"} == same:
+            if _says_the_same(old, snapshot):
                 return {"id": c.id, "created": False}
         since = (datetime.now(UTC) - timedelta(hours=24)).isoformat(timespec="seconds")
         (issued,) = _db.db.execute(
@@ -2579,7 +2626,7 @@ def get_or_create_volunteer(phone):
         return _db.profiles(**where)[0].id
 
 
-def volunteer_for_identity(claims, trusted=True):
+def volunteer_for_identity(claims, trusted=True, channel=""):
     """Profile id for this provider sign-in (app/oauth.py Claims), creating a volunteer on
     the first one: no phone, the provider's verified email, the given name as first name.
     An identity whose profile was deleted reads as absent. A suspended profile's id is
@@ -2595,7 +2642,8 @@ def volunteer_for_identity(claims, trusted=True):
     profile's typed email. Nothing joins when the address's mailbox is suspended: that is
     refused as before. Each sign-in by an existing identity refreshes its stored address
     from the claims. trusted: False when the provider's "verified" means nothing (the fake
-    on a preview takes any typed email); such an identity neither joins nor is joined."""
+    on a preview takes any typed email); such an identity neither joins nor is joined.
+    channel: the sign-up link's (choices.CHANNELS), kept on a new profile only."""
     where = {
         "where": "provider = ? AND subject = ?",
         "where_args": [claims.provider, claims.subject],
@@ -2644,6 +2692,7 @@ def volunteer_for_identity(claims, trusted=True):
                     phone=None,
                     email=claims.email,
                     display_name=name if name and not hidden_chars(name) else None,
+                    heard_from=channel if channel in CHANNELS else None,
                     session_version=1,
                     created_at=_now(),
                     suspended_at=_now() if suspended else None,
@@ -2982,7 +3031,8 @@ def save_onboarding(
             availability=json.dumps(list(availability)),
             skills=json.dumps(list(skills)),
             frequency=frequency,
-            heard_from=heard_from,
+            # onboarding doesn't ask: the sign-up link's channel stays
+            heard_from=heard_from or _db.profiles[uid].heard_from or "",
             onboarded_at=_now(),
         )
 
@@ -2990,9 +3040,11 @@ def save_onboarding(
 def about_asked(uid):
     """Whether the optional card after the first Like was shown already. It was if
     volunteered_last_year holds an answer or the "skipped" marker, or, for a profile
-    from before that, if heard_from does."""
+    from before that, if heard_from does (a channel there came from the sign-up link)."""
     p = _db.profiles[uid]
-    return bool(p.volunteered_last_year or p.heard_from)
+    return bool(
+        p.volunteered_last_year or (p.heard_from and p.heard_from not in CHANNELS)
+    )
 
 
 def save_about(uid, volunteered_last_year):
@@ -3321,11 +3373,96 @@ def remove_admin(email):
     if not uid:
         raise LookupError(f"no admin {email}")
     _db.profiles.update(id=uid, deleted_at=_now())
+    _db.admin_factors.delete_where("user_id = ?", [uid])
     return uid
 
 
 def admin_by_email(email):
     return _staff(email, "admin")
+
+
+def has_second_step(uid):
+    return bool(_db.admin_factors(where="user_id = ?", where_args=[uid]))
+
+
+def set_up_second_step(uid, secret, code, now=None):
+    """Keep this authenticator secret for an admin who has none, once `code` proves their
+    app holds it. The recovery codes, to show this once (only their SHA-256 is stored), or
+    None: a wrong code, not an admin, or another secret set up already. The same secret
+    and code again (a double tap, whose first answer the browser dropped) gives fresh
+    recovery codes in place of the ones nobody saw."""
+    profile = get_profile(uid)
+    step = _totp.matching_step(secret, _totp.clean(code), now)
+    if step is None or not profile or profile.role != "admin":
+        return None
+    codes = _totp.new_recovery_codes()
+    hashes = json.dumps([_hash(_totp.clean(c)) for c in codes])
+    found = _db.admin_factors(where="user_id = ?", where_args=[uid])
+    if found:
+        if (found[0].secret, found[0].last_step) != (secret, step):
+            return None
+        _db.admin_factors.update(user_id=uid, recovery_json=hashes)
+        return codes
+    _db.admin_factors.insert(
+        _db.AdminFactor(
+            user_id=uid,
+            secret=secret,
+            last_step=step,
+            recovery_json=hashes,
+            created_at=_now(),
+        )
+    )
+    return codes
+
+
+def pass_second_step(uid, code, now=None):
+    """Whether this is the admin's authenticator code, newer than the last one used, or an
+    unused recovery code. Either way it is used up."""
+    code = _totp.clean(code)
+    found = _db.admin_factors(where="user_id = ?", where_args=[uid])
+    if not found or not code:
+        return False
+    factor = found[0]
+    step = _totp.matching_step(factor.secret, code, now)
+    if step is not None:
+        return bool(
+            _db.db.q(
+                "UPDATE admin_factor SET last_step = ? WHERE user_id = ? "
+                "AND last_step < ? RETURNING user_id",
+                [step, uid, step],
+            )
+        )
+    left = json.loads(factor.recovery_json)
+    if _hash(code) not in left:
+        return False
+    left.remove(_hash(code))
+    return bool(  # only if no other request used one meanwhile
+        _db.db.q(
+            "UPDATE admin_factor SET recovery_json = ? WHERE user_id = ? "
+            "AND recovery_json = ? RETURNING user_id",
+            [json.dumps(left), uid, factor.recovery_json],
+        )
+    )
+
+
+def reset_second_step(uid):
+    """Forget an admin's authenticator and recovery codes and sign them out everywhere:
+    their next sign-in sets up a new one. False when this isn't a live admin."""
+    if uid not in [p.id for p, _ in admins()]:
+        return False
+    with _db.db.conn:
+        _db.admin_factors.delete_where("user_id = ?", [uid])
+        sign_out_everywhere(uid)
+    return True
+
+
+def admins():
+    """[(profile, whether their second step is set up)] of the live admins, by email."""
+    live = _db.profiles(
+        where="role = 'admin' AND deleted_at IS NULL AND suspended_at IS NULL",
+        order_by="lower(email), id",
+    )
+    return [(p, has_second_step(p.id)) for p in live]
 
 
 def staff_by_email(email):
@@ -3355,14 +3492,16 @@ def create_login_token(uid):
     return _new_login_token("user_id", uid)
 
 
-def create_email_token(email):
+def create_email_token(email, channel=""):
     """A fresh single-use token for a volunteer's emailed link (/login), tied to the
     lowercased address, not to a profile: none is created until the link is used
-    (volunteer_for_identity). Only its SHA-256 is stored; it replaces the address's last."""
-    return _new_login_token("email", email)
+    (volunteer_for_identity). Only its SHA-256 is stored; it replaces the address's last.
+    channel (choices.CHANNELS, anything else is dropped) travels with it, so a link opened
+    in another browser still says where the sign-up came from."""
+    return _new_login_token("email", email, channel if channel in CHANNELS else None)
 
 
-def _new_login_token(column, value):
+def _new_login_token(column, value, channel=None):
     """The replacement is one transaction, so two requests at once leave one live token."""
     token = secrets.token_urlsafe(32)
     with _db.db.conn:
@@ -3373,6 +3512,7 @@ def _new_login_token(column, value):
             _db.LoginToken(
                 token_hash=_hash(token),
                 **{column: value},
+                channel=channel,
                 expires_at=(
                     datetime.now(UTC) + timedelta(minutes=TOKEN_MINUTES)
                 ).isoformat(timespec="seconds"),
@@ -3407,14 +3547,14 @@ def consume_login_token(token):
 
 
 def consume_email_token(token):
-    """The address a volunteer's link was sent to, or None; create_email_token's half of
-    consume_login_token, which leaves a staff link's token alone."""
+    """(address, channel or "") of a volunteer's link, or (None, ""); create_email_token's
+    half of consume_login_token, which leaves a staff link's token alone."""
     rows = _db.db.q(
         "UPDATE login_token SET used_at = ? WHERE token_hash = ? AND email IS NOT NULL "
-        "AND used_at IS NULL AND expires_at > ? RETURNING email",
+        "AND used_at IS NULL AND expires_at > ? RETURNING email, channel",
         [_now(), _hash(token), _now()],
     )
-    return rows[0]["email"] if rows else None
+    return (rows[0]["email"], rows[0]["channel"] or "") if rows else (None, "")
 
 
 # identity.provider of a volunteer's emailed link: its subject is the lowercased address,
@@ -5365,13 +5505,21 @@ def set_org_picture(coordinator_uid, org_id, which, processed):
     return key
 
 
-def set_org_details(coordinator_uid, org_id, about, website, confirms_hours):
-    """About text, website (https, or None) and whether the org can confirm volunteer
-    hours, of an org this coordinator belongs to."""
+def set_org_details(
+    coordinator_uid, org_id, about, website, confirms_hours, address="", email=""
+):
+    """About text, website (https, or None), whether the org can confirm volunteer hours,
+    and the street address and contact email its hours certificates print, of an org this
+    coordinator belongs to."""
     with _db.db.conn:
         coordinator_org(coordinator_uid, org_id)
         _db.orgs.update(
-            id=org_id, about=about, website=website, confirms_hours=confirms_hours
+            id=org_id,
+            about=about,
+            website=website,
+            confirms_hours=confirms_hours,
+            street_address=address or None,
+            hours_email=email or None,
         )
 
 
@@ -5385,6 +5533,37 @@ def coordinator_opening(coordinator_uid, opening_id):
         raise PermissionError("no such opening") from None
     _member_of(coordinator_uid, o.org_id)
     return o
+
+
+def opening_card(coordinator_uid, opening_id):
+    """deck()'s card of the coordinator's own opening, as it looks to someone it has no
+    special reasons for: its causes and "Confirms your hours", no distance."""
+    o = coordinator_opening(coordinator_uid, opening_id)
+    org = _db.orgs[o.org_id]
+    slugs = json.loads(o.causes or "[]")
+    return {
+        "id": o.id,
+        "title": o.title,
+        "org": org.name,
+        "slugs": slugs,
+        "starts_at": o.starts_at,
+        "duration_minutes": o.duration_minutes,
+        "neighborhood": o.neighborhood,
+        "slots": o.slots,
+        "remote": bool(o.remote),
+        "distance": None,
+        "about": o.about,
+        "orientation": o.orientation_required,
+        "screening": (o.screening_kind or "other") if o.screening_required else None,
+        "why": [
+            {"text": label, "slug": slug}
+            for label, slug in zip(cause_labels(slugs), slugs, strict=True)
+        ]
+        + [CONFIRMS_HOURS] * (o.org_id in _confirming_orgs()),
+        "photo": o.photo_key or org.photo_key,
+        "logo": org.logo_key,
+        "event_url": o.event_url,
+    }
 
 
 def set_opening_photo(coordinator_uid, opening_id, processed):
@@ -5477,6 +5656,12 @@ def rate_take(keys, now, record=True):
             for key, _, _ in keys:
                 _db.rate_events.insert(key=key, at=now)
     return None
+
+
+def rate_forget(keys):
+    """Drop every event counted under these keys."""
+    for key in keys:
+        _db.rate_events.delete_where("key = ?", [key])
 
 
 # --- the demo: development, test and a preview only (config.demo_matches) -------------

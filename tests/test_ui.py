@@ -15,6 +15,7 @@ from conftest import (
     admin_client,
     close_all_openings,
     coordinator_for,
+    org_sign_in,
     sign_in,
     uid_of,
     volunteer,
@@ -109,6 +110,9 @@ def pages(anon, user, coord):
     liker = volunteer("Lee")  # liked once, not yet asked the after-first-like card
     profiles.update(id=liker.uid, heard_from="", volunteered_last_year="")
     admin = admin_client()
+    data.add_admin("new@example.org", "New Admin")
+    half_admin = TestClient(app)  # past the emailed link, not the second step
+    org_sign_in(half_admin, "new@example.org", lands="/admin")
     (shift,) = shifts(where="match_id = ? AND status = 'scheduled'", where_args=[m.id])
     shifts.insert(  # confirmed hours, so My hours offers a certificate and one exists
         match_id=m.id,
@@ -145,6 +149,7 @@ def pages(anon, user, coord):
         (anon, "/auth/fake/consent"),  # the fake Google page (CAUSEMATCH_FAKE_OAUTH=1)
         (anon, "/org/claim"),
         (anon, "/privacy"),
+        (anon, "/welcome"),
         (anon, f"/urgent/off/{data.urgent_off_key(uid)}"),
         (anon, f"/check/{certificate}"),
         (user, f"/hours/certificate/{certificate}/withdraw"),
@@ -186,6 +191,8 @@ def pages(anon, user, coord):
         (admin, "/admin/reports"),
         (admin, "/admin/blocks"),
         (admin, "/admin/claims"),
+        (admin, "/admin/admins"),
+        (half_admin, "/admin/second-step"),
         (admin, "/admin/orgs"),
     ]
 

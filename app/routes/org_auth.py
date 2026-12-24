@@ -1,6 +1,6 @@
 import logging
 
-from fasthtml.common import A, Form, HttpHeader, P, Redirect, Response
+from fasthtml.common import A, Div, Form, HttpHeader, P, Redirect, Response
 from monsterui.all import TextPresets
 from starlette.concurrency import run_in_threadpool
 
@@ -35,14 +35,13 @@ from app.ui import (
 ar = Router()
 log = logging.getLogger("causematch")
 
+ASIDE_LINK = "inline-flex min-h-11 items-center font-bold text-brand"
 SENT = "If that address belongs to a coordinator, a sign-in link is on its way."
 
 
 def EmailForm(email="", error=None, notice=None, link=None):
     return SignInPage(
         "Nonprofit sign in",
-        DemoSignIn(volunteer=False),
-        ProviderSignIn(for_org=True),
         StagingLink(link),
         Form(
             Field(
@@ -64,12 +63,20 @@ def EmailForm(email="", error=None, notice=None, link=None):
             method="post",
             cls="space-y-4",
         ),
+        ProviderSignIn(for_org=True),
         error=error,
         intro=notice or "Sign in to post volunteer openings.",
-        aside=P(
-            "Volunteering? ",
-            A("Volunteer sign in", href="/login", cls="text-brand font-bold"),
-            cls="mt-8 text-center text-ink-muted",
+        aside=Div(
+            P(
+                "New here? ",
+                A("Add your nonprofit", href="/org/claim", cls=ASIDE_LINK),
+            ),
+            P(
+                "Volunteering? ",
+                A("Volunteer sign in", href="/login", cls=ASIDE_LINK),
+            ),
+            DemoSignIn(volunteer=False),
+            cls="mt-6 text-center text-ink-muted",
         ),
     )
 

@@ -22,9 +22,10 @@ from app.choices import minutes_label
 
 QR_SIDE_MM = 36  # the symbol itself, quiet zone not counted
 QR_QUIET_MODULES = 4
+SIGN_MM = 22  # the line to sign, from under the QR code to the end of its label
 MARGIN = 20
 LETTER = "Letter"
-TOTAL_AND_QR_MM = 95  # room the last page needs for the total, the codes and the QR
+TOTAL_AND_QR_MM = 125  # room the last page needs from the total to the signature line
 
 
 def month_name(period):
@@ -42,6 +43,33 @@ def long_date(iso):
 
 def period_label(period):
     return "All hours" if period == "all" else month_name(period)
+
+
+def month_totals(snapshot):
+    """[("October 2026", minutes)] by month, oldest first, when the hours span more than
+    one month; else [] (the total says it)."""
+    months = {}
+    for s in snapshot["shifts"]:
+        months[s["date"][:7]] = months.get(s["date"][:7], 0) + s["minutes"]
+    if len(months) < 2:
+        return []
+    return [(month_name(m), months[m]) for m in sorted(months)]
+
+
+def org_lines(snapshot):
+    """What the certificate says of the nonprofit under its name, a line each. A
+    certificate from before the address and the email were asked has neither."""
+    org = snapshot["org"]
+    ids = [f"EIN {ein_label(org['ein'])}"] if org["ein"] else []
+    if org["website"]:
+        ids.append(org["website"])
+    lines = [" - ".join(ids), org.get("address", "")]
+    if org.get("email"):
+        lines.append(f"Questions about these hours: {org['email']}")
+    return [x for x in lines if x]
+
+
+SIGN_HERE = "Signature of the nonprofit's coordinator, if you are asked for one"
 
 
 FONTS = Path(__file__).parent / "fonts"
@@ -138,12 +166,13 @@ def build_pdf(snapshot, cert_id, check_url, compress=True):
     line("Volunteer hours certificate", 22, "B", gap=4)
     line(snapshot["volunteer"], 16, "B", gap=1)
     line(f"volunteered with {org['name']}. The nonprofit confirmed these hours.")
-    contact = [f"EIN {ein_label(org['ein'])}"] if org["ein"] else []
-    if org["website"]:
-        contact.append(org["website"])
-    if contact:
-        line(" - ".join(contact), 10, color=(90, 90, 90))
-    line(period_label(snapshot["period"]), 12, "B", gap=3)
+    for text in org_lines(snapshot):
+        line(text, 10, color=(90, 90, 90))
+    line(
+        period_label(snapshot["period"]), 12, "B", gap=1 if snapshot.get("kind") else 3
+    )
+    if snapshot.get("kind"):
+        line(f"Type of volunteering: {snapshot['kind']}", 10, gap=3)
 
     pdf.set_font(FONT, "", 10)
     pdf.set_text_color(0, 0, 0)
@@ -161,6 +190,10 @@ def build_pdf(snapshot, cert_id, check_url, compress=True):
             row.cell(pdf_text(shift["role"]))
             row.cell(pdf_text(minutes_label(shift["minutes"])))
 
+    if months := month_totals(snapshot):
+        pdf.ln(3)
+        for month, minutes in months:
+            line(f"{month}: {minutes_label(minutes)}", 10, gap=0.5)
     if pdf.will_page_break(TOTAL_AND_QR_MM):
         pdf.add_page()
     pdf.ln(4)
@@ -177,7 +210,7 @@ def build_pdf(snapshot, cert_id, check_url, compress=True):
     matrix = qr_matrix(check_url)
     module = QR_SIDE_MM / len(matrix)
     quiet = QR_QUIET_MODULES * module
-    if pdf.will_page_break(QR_SIDE_MM + 2 * quiet):
+    if pdf.will_page_break(QR_SIDE_MM + 2 * quiet + SIGN_MM):
         pdf.add_page()
     left, top = pdf.l_margin + quiet, pdf.get_y() + quiet
     pdf.set_fill_color(0, 0, 0)
@@ -205,4 +238,14 @@ def build_pdf(snapshot, cert_id, check_url, compress=True):
         5,
         "Anyone can check this certificate at the address above.",
     )
+
+    # a line to sign and date by hand: some offices ask for one
+    y = top + QR_SIDE_MM + quiet + 16
+    pdf.set_draw_color(0, 0, 0)
+    pdf.set_text_color(90, 90, 90)
+    for x, w, label in ((MARGIN, 120, SIGN_HERE), (MARGIN + 130, width - 130, "Date")):
+        pdf.line(x, y, x + w, y)
+        pdf.set_xy(x, y + 1)
+        pdf.set_font(FONT, "", 8)
+        pdf.cell(w, 4, label)
     return bytes(pdf.output())

@@ -15,6 +15,7 @@ from conftest import (
     jpeg,
     org_sign_in,
     pantry_opening,
+    set_up_second_step,
     sign_in,
     volunteer,
 )
@@ -106,6 +107,7 @@ ROUTES = {
     ("GET", "/profile/delete"): ("volunteer", "own-record"),
     ("POST", "/profile/delete"): ("volunteer", "own-record"),
     ("GET", "/privacy"): ("public", None),
+    ("GET", "/welcome"): ("public", None),
     ("GET", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("GET", "/org/matches/{match_id}/block"): ("coordinator", "own-org"),
@@ -135,6 +137,10 @@ ROUTES = {
     ("GET", "/org/matches/{match_id}/shifts/new"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/shifts/new"): ("coordinator", "own-org"),
     ("GET", "/admin"): ("admin", None),
+    ("GET", "/admin/second-step"): ("admin", "own-record"),
+    ("POST", "/admin/second-step"): ("admin", "own-record"),
+    ("GET", "/admin/admins"): ("admin", None),
+    ("POST", "/admin/admins/{uid}/reset"): ("admin", "own-record"),
     ("GET", "/admin/metrics"): ("admin", None),
     ("GET", "/admin/metrics.csv"): ("admin", None),
     ("GET", "/admin/reports"): ("admin", None),
@@ -246,6 +252,7 @@ def concrete(path, match_id, opening_id):
         block_id=match_id,
         claim_id=match_id,
         org_id=match_id,
+        uid=match_id,
         cert_id="A" * 22,
         key="A" * 22,
         code="A" * 22,
@@ -262,6 +269,8 @@ def home_of(role):
 
 
 def login_of(path):
+    if path == "/":
+        return "/welcome"  # the front page
     return "/org/login" if is_org_path(path) or is_admin_path(path) else "/login"
 
 
@@ -294,6 +303,7 @@ def world():
     w = SimpleNamespace()
     w.a, w.b, w.admin = volunteer(NAME), volunteer("Bianca"), volunteer("Root")
     profiles.update(id=w.admin.uid, role="admin")
+    set_up_second_step(w.admin)
     w.anon = TestClient(app)
     for i in (0, 1):
         uid, email = coordinator_for(i)
@@ -988,6 +998,15 @@ def check_admin_org(method, tail):
     return check
 
 
+def check_admin_reset(w):
+    path = "/admin/admins/{}/reset"
+    assert_refused(w.b.post(path.format(w.admin.uid), follow_redirects=False))
+    for i in (w.a.uid, w.org0_uid, *GONE):  # not an admin: nothing to reset
+        assert w.admin.post(path.format(i), follow_redirects=False).status_code != 303
+    assert data.has_second_step(w.admin.uid)
+    assert w.a.get("/deck").status_code == 200  # nor signed out
+
+
 def check_admin_claim(action):
     def check(w):
         data.upsert_imported_org(
@@ -1218,6 +1237,7 @@ OWNERSHIP = {
         "remove-photo"
     ),
     ("POST", "/admin/blocks/{block_id}/unblock"): check_admin_unblock,
+    ("POST", "/admin/admins/{uid}/reset"): check_admin_reset,
     ("POST", "/admin/claims/{claim_id}/approve"): check_admin_claim("approve"),
     ("POST", "/admin/claims/{claim_id}/reject"): check_admin_claim("reject"),
     ("POST", "/admin/orgs/{org_id}/lookup"): check_admin_org("POST", "lookup"),

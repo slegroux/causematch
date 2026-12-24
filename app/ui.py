@@ -82,6 +82,50 @@ def Field(label, *inputs):
     return Div(FormLabel(label, fr=target), *inputs, cls="space-y-2")
 
 
+class Wrong(str):
+    """What is wrong with one answer of a form: the message, and the field's name."""
+
+    def __new__(cls, field, message):
+        self = super().__new__(cls, message)
+        self.field = field
+        return self
+
+
+def show_error(form, error):
+    """Put a Wrong's message under its field and the cursor in it, so a redrawn page opens
+    there. False when the form has no such visible field (or error is a plain message):
+    the caller shows it at the top."""
+    name = getattr(error, "field", None)
+    if not name:
+        return False
+    said = f"error-{name}"
+    line = P(error, id=said, role="alert", cls="cm-error")
+
+    def place(node):
+        """True once the message is placed; "below" asks the parent to put it after node
+        (a checkbox sits in a row with its label)."""
+        children = getattr(node, "children", ())
+        for n, child in enumerate(children):
+            attrs = getattr(child, "attrs", {})
+            if attrs.get("name") == name and attrs.get("type") != "hidden":
+                before = attrs.get("aria-describedby")
+                attrs["aria-describedby"] = f"{before} {said}" if before else said
+                attrs["aria-invalid"] = "true"
+                attrs["autofocus"] = True
+                if attrs.get("type") == "checkbox":
+                    return "below"
+                node.children = (*children, line)
+                return True
+            found = place(child)
+            if found == "below":
+                node.children = (*children[: n + 1], line, *children[n + 1 :])
+            if found:
+                return True
+        return False
+
+    return place(form) is True
+
+
 def TextInput(**kwargs):
     """Every text-like <input> (text, tel, email, number, date, datetime-local): Franken's
     bordered field, so no form reads as a bare label."""
@@ -96,37 +140,35 @@ def BigButton(text):
 
 
 def DemoSignIn(volunteer=True):
-    """One tap into a demo (config.demo_matches, never production): a fresh copy of the
-    demo volunteer and the demo coordinator on /login; the demo coordinator and the demo
-    admin on /org/login. POSTs, so the same-origin check applies."""
+    """One tap into a demo (config.demo_matches, never production), in a box of its own
+    under the sign-in card: a fresh copy of the demo volunteer on /login; the demo
+    coordinator, and quietly the demo admin, on /org/login. POSTs, so the same-origin
+    check applies."""
     if not demo_matches():
         return None
     return Div(
-        P("Demo: you'll get your own sample account.", cls="text-sm text-ink-muted"),
-        Form(BigButton("Try it as a volunteer"), action="/login/demo", method="post")
-        if volunteer
-        else None,
+        P("Just looking around?", cls="font-bold text-ink"),
+        P(
+            "This is a demo. Skip sign-in and use a sample account.",
+            cls="text-sm text-ink-muted",
+        ),
         Form(
             Button(
-                "Try it as a nonprofit",
+                "Try it as a volunteer" if volunteer else "Try it as a nonprofit",
                 type="submit",
-                cls="uk-btn uk-btn-default h-12 w-full",
+                cls="uk-btn uk-btn-default mt-2 h-12 w-full text-ink",
             ),
-            action="/org/login/demo",
+            action="/login/demo" if volunteer else "/org/login/demo",
             method="post",
         ),
         None
         if volunteer
         else Form(
-            Button(
-                "Try it as an admin",
-                type="submit",
-                cls="uk-btn uk-btn-default h-12 w-full",
-            ),
+            Button("Try it as an admin", type="submit", cls=SMALL_LINK + " text-sm"),
             action="/org/login/demo-admin",
             method="post",
         ),
-        cls="space-y-3 border-b border-line pb-6",
+        cls="mt-6 rounded-3xl border border-dashed border-line p-5 text-center",
     )
 
 
@@ -314,7 +356,9 @@ def Fold(title, *content, open=False, sub=None):
             cls=SUMMARY_SUB,
         )
     else:
-        summary = Summary(title, cls=SUMMARY)
+        # the arrow says there is something to open
+        arrow = Icon(NEXT, size=16, cls="ml-1 rotate-90")
+        summary = Summary(title, arrow, cls=SUMMARY)
     return Details(summary, *content, open=open, cls="space-y-3")
 
 
@@ -577,7 +621,7 @@ def TopNav(tabs, active, label, home, badges=None, badge_words=None):
             Nav(
                 *[tab(*t) for t in tabs],
                 aria_label=label,
-                cls="order-3 -mx-2 flex w-full gap-1 overflow-x-auto lg:order-2 "
+                cls="cm-tabs order-3 -mx-2 flex w-full gap-1 overflow-x-auto lg:order-2 "
                 "lg:mx-0 lg:ml-6 lg:w-auto lg:flex-1",
             ),
             # uk-container: the same side padding as the page below

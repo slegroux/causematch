@@ -597,6 +597,15 @@ def org_emails(subject):
     return [(to, body) for to, s, body in notify.get_emailer().sent if subject in s]
 
 
+def test_a_match_with_no_shift_booked_does_not_show_a_date(accepted):
+    booked = accepted.a.get("/matches").text
+    assert "Oct 22, 9:00 AM" in booked and "No shift booked" not in booked
+    [first] = shifts_of(accepted.match)
+    accepted.org0.post(f"/org/shifts/{first.id}/cancel")
+    page = accepted.a.get("/matches").text
+    assert "No shift booked" in page and "Oct 22, 9:00 AM" not in page
+
+
 def test_a_volunteer_cancels_one_shift_keeps_the_match_and_the_org_hears(
     accepted, clock
 ):

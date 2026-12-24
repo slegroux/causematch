@@ -12,6 +12,8 @@ from fasthtml.common import (
     Fieldset,
     Input,
     Legend,
+    Li,
+    Ol,
     P,
     Progress,
     Redirect,
@@ -49,6 +51,7 @@ from app.choices import (
 from app.forms import HIDDEN_CHARS_MESSAGE, hidden_chars, query, str_form
 from app.geo import zip_latlon, zip_neighborhood
 from app.match import LA
+from app.routes.deck import OpeningCard
 from app.routes.prefs import Chip
 from app.routes.safety import Shell
 from app.routes.shifts import RepeatForm
@@ -72,6 +75,8 @@ from app.ui import (
     Router,
     TextInput,
     VolunteerHeader,
+    Wrong,
+    show_error,
     status_pill,
     when,
 )
@@ -102,7 +107,11 @@ def DetailsForm(profile, error=None, back="/org"):
     return Form(
         Input(type="hidden", name="back", value=back),
         H2("Your details", cls=ORG_SECTION),
-        P("Volunteers see your name and role.", cls=TextPresets.muted_sm),
+        P(
+            "Volunteers see your name and role, and certificates of hours you confirm "
+            "print them.",
+            cls=TextPresets.muted_sm,
+        ),
         Field(
             'Your name and role, e.g. "Maria Lopez, volunteer coordinator"',
             TextInput(
@@ -269,14 +278,7 @@ def OpeningRow(o, counts, urgent=None, screening=0):
             else None,
             cls="flex flex-wrap items-center gap-2 pt-1",
         ),
-        Details(  # the rarely wanted actions, behind one tap (no script)
-            Summary(
-                "More",
-                Icon(NEXT, size=16, cls="rotate-90"),
-                cls="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 "
-                "text-sm font-semibold text-ink-muted underline underline-offset-4 "
-                "hover:text-ink [&::-webkit-details-marker]:hidden",
-            ),
+        More(
             Div(
                 A(
                     "Photo and event link",
@@ -295,6 +297,20 @@ def OpeningRow(o, counts, urgent=None, screening=0):
             ),
         ),
         cls="w-full space-y-2 p-4 " + CARD,
+    )
+
+
+def More(*content):
+    """The rarely wanted parts of a card, behind one tap (no script)."""
+    return Details(
+        Summary(
+            "More",
+            Icon(NEXT, size=16, cls="rotate-90"),
+            cls="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 "
+            "text-sm font-semibold text-ink-muted underline underline-offset-4 "
+            "hover:text-ink [&::-webkit-details-marker]:hidden",
+        ),
+        *content,
     )
 
 
@@ -357,6 +373,48 @@ def org_page(req):
     return org_home(req)
 
 
+POSTED = "Posted. We'll tell you when a volunteer likes it."
+
+
+def JustPosted(uid, opening_id):
+    """After posting: that it worked, and the card as volunteers see it. Nothing for an
+    id that isn't one of the coordinator's openings."""
+    if not (opening_id.isascii() and opening_id.isdigit()):
+        return None
+    try:
+        card = data.opening_card(uid, int(opening_id))
+    except PermissionError:
+        return None
+    return Div(
+        Alert(POSTED, cls=AlertT.success),
+        P("This is the card volunteers see:", cls="font-bold text-ink"),
+        # inert: a picture of the card, whose buttons do nothing here
+        Div(OpeningCard(card), inert=True, cls="max-w-sm"),
+        None
+        if card["photo"]
+        else A(
+            "Add a photo",
+            href=f"/org/openings/{card['id']}/media",
+            cls="uk-btn " + ButtonT.default,
+        ),
+        cls="space-y-3 pb-8",
+    )
+
+
+def FirstOpening():
+    """What a nonprofit with no openings sees: how it works, in three lines."""
+    return Div(
+        P("No openings yet. Here is how it works:", cls="font-bold text-ink"),
+        Ol(
+            Li("Post an opening: what volunteers will do, where and when."),
+            Li("Volunteers who like it show up in your Inbox. You choose who comes."),
+            Li("After the shift, tap Attended to record their hours."),
+            cls="cm-steps space-y-2 text-ink",
+        ),
+        cls="space-y-3 p-5 " + CARD,
+    )
+
+
 def org_home(req, error=""):
     uid = req.scope["uid"]
     profile = data.get_profile(uid)
@@ -365,7 +423,7 @@ def org_home(req, error=""):
     held = data.screening_waiting(uid)
     urgent = data.org_urgent_calls(uid)
     sections = []
-    for org, role in data.coordinator_orgs(uid):
+    for org, _ in data.coordinator_orgs(uid):
         rows = [
             OpeningRow(o, counts.get(o.id, {}), urgent.get(o.id), held.get(o.id, 0))
             for o in waiting_first(by_org.get(org.id, []), counts)
@@ -374,10 +432,9 @@ def org_home(req, error=""):
             Div(
                 Div(
                     H2(org.name, cls=ORG_SECTION),
-                    Pill(role.title(), "off"),
                     cls="flex flex-wrap items-center gap-2",
                 ),
-                *(rows or [P("No openings yet.", cls=TextPresets.muted_sm)]),
+                *(rows or [FirstOpening()]),
                 cls="flex flex-col gap-3",
             )
         )
@@ -389,6 +446,7 @@ def org_home(req, error=""):
         "openings",
         # data.org_badges, without re-reading the counts
         {"inbox": pending + unanswered, "shifts": to_mark},
+        JustPosted(uid, query(req, "posted")),
         NeedsYou(pending, to_mark, sum(held.values())) if named else None,
         Div(
             H1("Your openings", cls=ORG_TITLE),
@@ -567,6 +625,7 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     "cause",
                     [(c.slug, c.label) for c in data.active_causes()],
                     f.get("cause", ""),
+                    required=True,
                 ),
             ),
         ),
@@ -594,7 +653,7 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     TextInput(
                         name="neighborhood",
                         value=f.get("neighborhood", ""),
-                        placeholder="Filled in from the ZIP code; you can change it",
+                        placeholder="From the ZIP code",
                     ),
                 ),
                 cls="grid gap-4 sm:grid-cols-2",
@@ -617,6 +676,10 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     name="starts_at",
                     type="datetime-local",
                     value=f.get("starts_at", ""),
+                    # an edit may keep a start that has passed
+                    min=None
+                    if editing
+                    else datetime.now(LA).strftime("%Y-%m-%dT%H:%M"),
                     required=True,
                 ),
             ),
@@ -640,7 +703,9 @@ def OpeningForm(uid, f=None, error=None, editing=None):
             else Field(
                 "Does it repeat?",
                 # no preset: it decides who the opening fits (match.commitment_fits)
-                Choice("recurrence", RECURRENCE, f.get("recurrence", "")),
+                Choice(
+                    "recurrence", RECURRENCE, f.get("recurrence", ""), required=True
+                ),
             ),
         ),
         Group(
@@ -669,15 +734,17 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     "orientation_required",
                     ORIENTATION,
                     f.get("orientation_required", ""),
+                    # an older opening may have no answer, which an edit may keep
+                    required=not editing,
                 ),
             ),
             Field(
                 "Anything volunteers should know? Shoes, physical demands, parking. (optional)",
                 Textarea(f.get("notes", ""), name="notes", rows=3, cls="uk-textarea"),
             ),
-            # cm-adult-box (static/theme.css): the note is always there, read with the
-            # checkbox (aria-describedby), and stands out once the cause is homelessness
-            # services (:has(), or .cm-homeless on a form drawn with that cause)
+            # cm-adult-box (static/theme.css): the note is read with the checkbox
+            # (aria-describedby) and shows once the cause is homelessness services (:has(),
+            # or .cm-homeless on a form drawn with that cause)
             # cm-screening (static/theme.css): ticking screening shows its kinds and
             # the screened wording of the adults box, with :has() or once redrawn
             Div(
@@ -728,6 +795,7 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     name="adult_only_ok",
                     value="1",
                     checked=bool(f.get("adult_only_ok")),
+                    required=True,
                     aria_describedby="homeless-note",
                 ),
                 cls="cm-adult-box space-y-3 rounded-2xl border border-line p-4"
@@ -781,7 +849,9 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                 else "Volunteers who fit see it after you post it. You can close it any time.",
                 cls=TextPresets.muted_sm + " mt-1 mb-4",
             ),
-            Alert(error, cls=AlertT.error + " mb-4") if error else None,
+            Alert(error, cls=AlertT.error + " mb-4")
+            if error and not show_error(form, error)
+            else None,
             form,
             None
             if editing
@@ -879,23 +949,29 @@ def opening_error(f, profile, skip=()):
     "cause", "where" (ZIP), "when" (start and length), "repeat", "orientation" and "reply", whose
     answers aren't checked (an edit keeps what the opening has, even a seed's blank)."""
     if not re.fullmatch(r"[0-9]{1,18}", f["org_id"]):
-        return "Please choose your organization.", None, None
-    if any(len(f[k]) > n for k, n in LIMITS.items()):
-        return "One of your answers is too long. Please shorten it.", None, None
-    if any(hidden_chars(f[k], multiline=k in ("about", "notes")) for k in LIMITS):
-        return HIDDEN_CHARS_MESSAGE, None, None
-    if not f["title"] or not f["about"]:
-        return "Please fill in the title and what volunteers will do.", None, None
+        return Wrong("org_id", "Please choose your organization."), None, None
+    for k, n in LIMITS.items():
+        if len(f[k]) > n:
+            return Wrong(k, f"Too long: {n} characters at most."), None, None
+        if hidden_chars(f[k], multiline=k in ("about", "notes")):
+            return Wrong(k, HIDDEN_CHARS_MESSAGE), None, None
+    if not f["title"]:
+        return Wrong("title", "Give the opening a title."), None, None
+    if not f["about"]:
+        return Wrong("about", "Say what volunteers will do."), None, None
     if "cause" not in skip and f["cause"] not in {c.slug for c in data.active_causes()}:
-        return "Please pick a cause from the list.", None, None
+        return Wrong("cause", "Please pick a cause from the list."), None, None
     latlon = start = None
     if "where" not in skip:
         if not re.fullmatch(r"[0-9]{5}", f["zip"]):
-            return "Enter a five-digit ZIP code, like 90012.", None, None
+            return Wrong("zip", "Enter a five-digit ZIP code, like 90012."), None, None
         latlon = zip_latlon(f["zip"])
         if not latlon:
             return (
-                "Openings must be in Los Angeles County for now. Check the ZIP code.",
+                Wrong(
+                    "zip",
+                    "Openings must be in Los Angeles County for now. Check the ZIP code.",
+                ),
                 None,
                 None,
             )
@@ -904,25 +980,52 @@ def opening_error(f, profile, skip=()):
         try:
             start = datetime.strptime(f["starts_at"], "%Y-%m-%dT%H:%M")
         except ValueError:
-            return "Please enter the date and time of the next shift.", None, None
+            return (
+                Wrong("starts_at", "Please enter the date and time of the next shift."),
+                None,
+                None,
+            )
         now = datetime.now(LA)
         local = start.replace(tzinfo=LA)
         if local.astimezone(UTC).astimezone(LA).replace(tzinfo=None) != start:
             return (
-                "That time doesn't exist (clocks skip it). Pick another time.",
+                Wrong(
+                    "starts_at",
+                    "That time doesn't exist (clocks skip it). Pick another time.",
+                ),
                 None,
                 None,
             )
         if local <= now:
-            return "The next shift has to be in the future.", None, None
+            return (
+                Wrong("starts_at", "The next shift has to be in the future."),
+                None,
+                None,
+            )
         if local > now + MAX_AHEAD:
-            return "The next shift must be within the next 12 months.", None, None
+            return (
+                Wrong("starts_at", "The next shift must be within the next 12 months."),
+                None,
+                None,
+            )
         if f["duration_minutes"] not in {v for v, _ in SHIFT_LENGTHS}:
-            return "Please say how long a shift is.", None, None
+            return (
+                Wrong("duration_minutes", "Please say how long a shift is."),
+                None,
+                None,
+            )
     if "repeat" not in skip and f["recurrence"] not in {v for v, _ in RECURRENCE}:
-        return "Please say whether the opening repeats.", None, None
+        return (
+            Wrong("recurrence", "Please say whether the opening repeats."),
+            None,
+            None,
+        )
     if not re.fullmatch(r"[0-9]{1,3}", f["slots"]) or not 1 <= int(f["slots"]) <= 200:
-        return "Volunteers needed must be a number from 1 to 200.", None, None
+        return (
+            Wrong("slots", "Volunteers needed must be a number from 1 to 200."),
+            None,
+            None,
+        )
     if (
         not set(f["skills"]) <= {v for v, _ in SKILLS}
         or len(set(f["skills"])) > MAX_OPENING_SKILLS
@@ -931,7 +1034,13 @@ def opening_error(f, profile, skip=()):
     if "orientation" not in skip and f["orientation_required"] not in {
         v for v, _ in ORIENTATION
     }:
-        return "Please say whether an orientation is required.", None, None
+        return (
+            Wrong(
+                "orientation_required", "Please say whether an orientation is required."
+            ),
+            None,
+            None,
+        )
     if (
         f["setting"] not in {v for v, _ in SETTING} | {""}
         or f["effort"] not in {v for v, _ in EFFORT} | {""}
@@ -944,20 +1053,31 @@ def opening_error(f, profile, skip=()):
         return prefs.UNRECOGNIZED, None, None
     screened = f["screening"] == "1"
     if screened and not f["screening_kind"]:
-        return "Please say which screening volunteers go through.", None, None
+        return (
+            Wrong("screening", "Please say which screening volunteers go through."),
+            None,
+            None,
+        )
     if "reply" not in skip and f["reply_channel"] not in {
         v for v, _ in reply_options(bool(profile.contact_phone))
     }:
         return (
-            "Please choose how we should send you interested volunteers.",
+            Wrong(
+                "reply_channel",
+                "Please choose how we should send you interested volunteers.",
+            ),
             None,
             None,
         )
     if f["adult_only_ok"] != "1":
         return (
-            "Please confirm the opening is for adults and that you run your own screening."
-            if screened
-            else "Please confirm the opening is for adults with no one-to-one contact.",
+            Wrong(
+                "adult_only_ok",
+                "Please confirm the opening is for adults and that you run your own "
+                "screening."
+                if screened
+                else "Please confirm the opening is for adults with no one-to-one contact.",
+            ),
             None,
             None,
         )
@@ -974,7 +1094,7 @@ def _sync_new_opening_save(req, form):
     if error:
         return OpeningForm(uid, f, error)
     try:
-        data.create_opening(
+        opening_id = data.create_opening(
             uid,
             int(f["org_id"]),
             title=f["title"],
@@ -1001,7 +1121,7 @@ def _sync_new_opening_save(req, form):
         )
     except PermissionError:
         return Refusal(403)
-    return Redirect("/org")
+    return Redirect(f"/org?posted={opening_id}")
 
 
 @ar("/org/openings/{opening_id}/edit", methods=["GET"])
@@ -1353,34 +1473,9 @@ def Declined(m):
     )
 
 
-def InboxRow(m):
-    accept = (
-        P(
-            "This opening is closed. Reopen it to accept."
-            if m["reopenable"]
-            else "This opening is closed.",
-            cls="text-sm text-ink-muted",
-        )
-        if m["closed"]
-        else Pill("Full", "off")
-        if m["full"]
-        else Button("Accept", name="decision", value="accept", cls=ButtonT.primary)
-    )
+def VolunteerFacts(m):
+    """What the volunteer agreed to share: their words, then the facts."""
     return Div(
-        Div(
-            Div(
-                VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
-                P(f"Interested in: {m['opening']}", cls=TextPresets.muted_sm + " mt-1"),
-                ShiftFacts(m) if m["status"] == "pending" else None,
-                cls="min-w-0 flex-1",
-            ),
-            Div(
-                status_pill(MATCH_STATUS, m["status"], "org"),
-                Pill("Screening pending", "wait") if m["screening_pending"] else None,
-                cls="flex flex-col items-end gap-1.5",
-            ),
-            cls="flex items-start gap-3",
-        ),
         P(m["bio"], cls="whitespace-pre-line text-sm text-ink") if m["bio"] else None,
         Div(
             Fact("Interests", ", ".join(m["interests"])) if m["interests"] else None,
@@ -1395,6 +1490,41 @@ def InboxRow(m):
             Fact("Wants to help", label_of(FREQUENCY, m["frequency"]) or "not given"),
             cls="space-y-1 rounded-2xl bg-cream p-3",
         ),
+        cls="space-y-3",
+    )
+
+
+def ReportBlock(m, *first):
+    # links in a flex row with a gap: never run together ("shiftReport")
+    return Div(
+        *first,
+        A("Report", href=f"/org/matches/{m['id']}/report", cls=SMALL_LINK),
+        A("Block", href=f"/org/matches/{m['id']}/block", cls=SMALL_LINK),
+        cls="flex flex-wrap gap-x-5 text-sm",
+    )
+
+
+def WaitingRow(m):
+    """A like to answer: who, for what, what they shared, Accept or Decline."""
+    accept = (
+        P(
+            "This opening is closed. Reopen it to accept."
+            if m["reopenable"]
+            else "This opening is closed.",
+            cls="text-sm text-ink-muted",
+        )
+        if m["closed"]
+        else Pill("Full", "off")
+        if m["full"]
+        else Button("Accept", name="decision", value="accept", cls=ButtonT.primary)
+    )
+    return Div(
+        Div(
+            VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
+            P(f"Interested in: {m['opening']}", cls=TextPresets.muted_sm + " mt-1"),
+            ShiftFacts(m),
+        ),
+        VolunteerFacts(m),
         PlainForm(
             accept,
             # plain text, apart from Accept: a mis-tap costs one Undo, not a lost volunteer
@@ -1408,9 +1538,29 @@ def InboxRow(m):
             action=f"/org/matches/{m['id']}/decide",
             method="post",
             cls="flex flex-wrap items-center gap-3",
-        )
-        if m["status"] == "pending"
-        else None,
+        ),
+        More(ReportBlock(m)),
+        cls="w-full space-y-3 p-4 " + CARD,
+    )
+
+
+def DecidedRow(m):
+    """An answered like, kept short: who, for what, the chat. The rest is under More."""
+    going = m["status"] == "accepted" and not m["screening_pending"]
+    return Div(
+        Div(
+            Div(
+                VolunteerHeader(m["name"], m["photo_key"], m["pronouns"]),
+                P(m["opening"], cls=TextPresets.muted_sm + " mt-1"),
+                cls="min-w-0 flex-1",
+            ),
+            Div(
+                status_pill(MATCH_STATUS, m["status"], "org"),
+                Pill("Screening pending", "wait") if m["screening_pending"] else None,
+                cls="flex flex-col items-end gap-1.5",
+            ),
+            cls="flex items-start gap-3",
+        ),
         # the first shift waits for this: the nonprofit ran its own screening off the app;
         # the page it opens asks first (screening_page)
         A(
@@ -1420,26 +1570,30 @@ def InboxRow(m):
         )
         if m["screening_pending"]
         else None,
-        RepeatForm(m["id"])
-        if m["status"] == "accepted" and m["weekly"] and not m["screening_pending"]
-        else None,
-        # links in a flex row with a gap: never run together ("shiftReport")
         Div(
-            A("Chat", href=f"/org/chat/{m['id']}", cls=SMALL_LINK)
+            A("Chat", href=f"/org/chat/{m['id']}", cls=SMALL_LINK + " text-sm")
             if m["status"] in ("accepted", "withdrawn")
             else None,
-            A(
-                "Schedule another shift",
-                href=f"/org/matches/{m['id']}/shifts/new",
-                cls=SMALL_LINK,
-            )
-            if m["status"] == "accepted" and not m["screening_pending"]
-            else None,
-            A("Report", href=f"/org/matches/{m['id']}/report", cls=SMALL_LINK),
-            A("Block", href=f"/org/matches/{m['id']}/block", cls=SMALL_LINK),
-            cls="flex flex-wrap gap-x-5 border-t border-line pt-1 text-sm",
+            More(
+                Div(
+                    VolunteerFacts(m),
+                    RepeatForm(m["id"]) if going and m["weekly"] else None,
+                    ReportBlock(
+                        m,
+                        A(
+                            "Schedule another shift",
+                            href=f"/org/matches/{m['id']}/shifts/new",
+                            cls=SMALL_LINK,
+                        )
+                        if going
+                        else None,
+                    ),
+                    cls="space-y-3",
+                )
+            ),
+            cls="flex flex-wrap items-start gap-x-5",
         ),
-        cls="w-full space-y-3 p-4 " + CARD,
+        cls="w-full space-y-1 p-4 " + CARD,
     )
 
 
@@ -1505,14 +1659,14 @@ def inbox(req):
         Div(
             InboxSection(
                 "Waiting for you",
-                [*map(Declined, undo), *map(InboxRow, box["pending"])],
+                [*map(Declined, undo), *map(WaitingRow, box["pending"])],
                 "No one is waiting.",
             ),
             Div(
                 InboxSection(
-                    "Decided", [InboxRow(m) for m in box["decided"]], "Nothing yet."
+                    "Decided", [DecidedRow(m) for m in box["decided"]], "Nothing yet."
                 ),
-                InboxSection("Past matches", [InboxRow(m) for m in box["past"]]),
+                InboxSection("Past matches", [DecidedRow(m) for m in box["past"]]),
                 cls="flex flex-col gap-8",
             ),
             cls="grid items-start gap-8 lg:grid-cols-2",
