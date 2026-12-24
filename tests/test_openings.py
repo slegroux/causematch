@@ -107,6 +107,26 @@ def test_stored_opening_fields(coord):
     assert o.causes == '["food-insecurity"]' and o.adult_confirmed and o.lat and o.lon
 
 
+def test_a_mistake_is_said_under_its_field(coord):
+    """And the cursor is put there; the page keeps every other answer."""
+    page = post(coord, starts_at="2020-01-01T09:00").text
+    field = page[page.index('name="starts_at"') :]
+    assert field.index('id="error-starts_at"') < field.index("How long is a shift?")
+    assert re.search(r'name="starts_at"[^>]*autofocus', page)
+    assert "alert-error" not in page and "Saturday fridge restock" in page
+    page = post(coord, adult_only_ok="").text  # a checkbox: under its row
+    assert 'aria-describedby="homeless-note error-adult_only_ok"' in page
+
+
+def test_the_card_shown_after_posting_is_only_for_ones_own_opening(coord):
+    mine = post(coord).headers["location"]
+    assert "This is the card volunteers see" in coord.get(mine).text
+    other = next(o.id for o in openings() if o.org_id != coord.org_id)
+    for bad in (other, 10**9, "x"):
+        page = coord.get(f"/org?posted={bad}")
+        assert page.status_code == 200 and "card volunteers see" not in page.text
+
+
 @pytest.mark.parametrize(
     "over",
     [
@@ -510,7 +530,7 @@ NOTE = "Homelessness services: group shifts only"
 def test_homelessness_services_is_offered_and_its_opening_reaches_the_deck(coord, user):
     page = coord.get("/org/openings/new").text
     assert "Homelessness services" in page
-    # the note is always in the page, read with the checkbox; emphasis waits for the cause
+    # the note is in the page, read with the checkbox, and shows for that cause
     assert NOTE in page and 'id="homeless-note"' in page
     assert re.search(r'name="adult_only_ok"[^>]*aria-describedby="homeless-note"', page)
     assert not re.search(r'<form[^>]*class="[^"]*\bcm-homeless\b', page)
@@ -665,7 +685,8 @@ def test_minimal_post_fills_at_most_nine_inputs(coord):
     blank = 0
     html = html.split("More details (optional)")[0]  # the rest is folded and optional
     for tag in re.findall(r"<(?:input|textarea)[^>]*>", html):
-        if "required" in tag and 'type="hidden"' not in tag:
+        # the adults-only box was always needed; the browser now says so too
+        if "required" in tag and "hidden" not in tag and "adult_only_ok" not in tag:
             blank += 1
     for sel in re.findall(r"<select.*?</select>", html, re.DOTALL):
         if 'name="reply_channel"' in sel:

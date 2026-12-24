@@ -5313,6 +5313,37 @@ def coordinator_opening(coordinator_uid, opening_id):
     return o
 
 
+def opening_card(coordinator_uid, opening_id):
+    """deck()'s card of the coordinator's own opening, as it looks to someone it has no
+    special reasons for: its causes and "Confirms your hours", no distance."""
+    o = coordinator_opening(coordinator_uid, opening_id)
+    org = _db.orgs[o.org_id]
+    slugs = json.loads(o.causes or "[]")
+    return {
+        "id": o.id,
+        "title": o.title,
+        "org": org.name,
+        "slugs": slugs,
+        "starts_at": o.starts_at,
+        "duration_minutes": o.duration_minutes,
+        "neighborhood": o.neighborhood,
+        "slots": o.slots,
+        "remote": bool(o.remote),
+        "distance": None,
+        "about": o.about,
+        "orientation": o.orientation_required,
+        "screening": (o.screening_kind or "other") if o.screening_required else None,
+        "why": [
+            {"text": label, "slug": slug}
+            for label, slug in zip(cause_labels(slugs), slugs, strict=True)
+        ]
+        + [CONFIRMS_HOURS] * (o.org_id in _confirming_orgs()),
+        "photo": o.photo_key or org.photo_key,
+        "logo": org.logo_key,
+        "event_url": o.event_url,
+    }
+
+
 def set_opening_photo(coordinator_uid, opening_id, processed):
     with _db.db.conn:
         o = coordinator_opening(coordinator_uid, opening_id)

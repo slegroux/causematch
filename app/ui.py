@@ -82,6 +82,50 @@ def Field(label, *inputs):
     return Div(FormLabel(label, fr=target), *inputs, cls="space-y-2")
 
 
+class Wrong(str):
+    """What is wrong with one answer of a form: the message, and the field's name."""
+
+    def __new__(cls, field, message):
+        self = super().__new__(cls, message)
+        self.field = field
+        return self
+
+
+def show_error(form, error):
+    """Put a Wrong's message under its field and the cursor in it, so a redrawn page opens
+    there. False when the form has no such visible field (or error is a plain message):
+    the caller shows it at the top."""
+    name = getattr(error, "field", None)
+    if not name:
+        return False
+    said = f"error-{name}"
+    line = P(error, id=said, role="alert", cls="cm-error")
+
+    def place(node):
+        """True once the message is placed; "below" asks the parent to put it after node
+        (a checkbox sits in a row with its label)."""
+        children = getattr(node, "children", ())
+        for n, child in enumerate(children):
+            attrs = getattr(child, "attrs", {})
+            if attrs.get("name") == name and attrs.get("type") != "hidden":
+                before = attrs.get("aria-describedby")
+                attrs["aria-describedby"] = f"{before} {said}" if before else said
+                attrs["aria-invalid"] = "true"
+                attrs["autofocus"] = True
+                if attrs.get("type") == "checkbox":
+                    return "below"
+                node.children = (*children, line)
+                return True
+            found = place(child)
+            if found == "below":
+                node.children = (*children[: n + 1], line, *children[n + 1 :])
+            if found:
+                return True
+        return False
+
+    return place(form) is True
+
+
 def TextInput(**kwargs):
     """Every text-like <input> (text, tel, email, number, date, datetime-local): Franken's
     bordered field, so no form reads as a bare label."""
