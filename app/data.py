@@ -2355,11 +2355,11 @@ def check_certificate(code):
 def org_shifts(coordinator_uid):
     """{"upcoming", "to_mark", "marked"} for this coordinator's orgs only.
 
-    to_mark: started and not yet marked. marked: marked within 7 days and still open to
-    their one correction. Rows carry the volunteer's name as volunteer_name gives it
+    to_mark: started and not yet marked. marked: marked within 7 days, "corrected"
+    when their one correction is used. Rows carry the volunteer's name as volunteer_name gives it
     (BLOCKED_NAME under a block) and photo, whether the opening repeats weekly, whether the
     volunteer confirmed they're coming ("confirmed"), and "latest" when the row is its match's latest live shift (set only
-    on rows in these lists; an old corrected shift can be the latest but is not listed).
+    on rows in these lists).
     """
     now = _local_now()
     out = {"upcoming": [], "to_mark": [], "marked": []}
@@ -2398,7 +2398,8 @@ def org_shifts(coordinator_uid):
         row["confirmed"] = bool(r["confirmed_at"])
         if r["status"] == "scheduled":
             out["upcoming" if r["starts_at"] > now else "to_mark"].append(row)
-        elif not r["corrected_at"] and datetime.fromisoformat(r["marked_at"]) >= cutoff:
+        elif datetime.fromisoformat(r["marked_at"]) >= cutoff:
+            row["corrected"] = bool(r["corrected_at"])
             out["marked"].append(row)
         # ordered by start, so the last live row of a match is its latest shift
         latest[r["match_id"]] = row

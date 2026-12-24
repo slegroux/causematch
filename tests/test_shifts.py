@@ -243,6 +243,29 @@ def test_shift_states_read_the_same_on_both_sides(accepted, clock):
     assert "Not marked yet" not in vol and "Waiting for the nonprofit" not in org
 
 
+def test_volunteers_of_one_shift_share_a_card_and_are_marked_apart(accepted, clock):
+    uid = accepted.org0.uid
+    data.decide(uid, data.swipe(accepted.b.uid, accepted.opening.id, True).id, True)
+    page = accepted.org0.get("/org/shifts").text
+    assert page.count(accepted.opening.title) == 1  # one card, both names on it
+    assert "Cancel for Zelda" in page and "Cancel for Bianca" in page
+    [first] = shifts_of(accepted.match)
+    clock.at = datetime.fromisoformat(first.starts_at).replace(tzinfo=LA) + timedelta(
+        hours=4
+    )
+    data.complete_shift(uid, first.id, True, "180")
+    page = accepted.org0.get("/org/shifts").text
+    marked = page[page.index("Marked this week") :]
+    assert "3 hours confirmed" in marked and "Bianca" not in marked
+    assert f"/org/shifts/{first.id}/mark" in marked  # the one correction is still there
+    # used, it stays on the page so the coordinator sees it was saved, with no second one
+    data.complete_shift(uid, first.id, True, "120")
+    page = accepted.org0.get("/org/shifts").text
+    marked = page[page.index("Marked this week") :]
+    assert "2 hours confirmed" in marked and "Corrected" in marked
+    assert f"/org/shifts/{first.id}/mark" not in marked
+
+
 def test_history_splits_upcoming_and_past_and_hides_cancelled(accepted, clock):
     uid, mid = accepted.org0.uid, accepted.match.id
     [first] = shifts_of(accepted.match)
