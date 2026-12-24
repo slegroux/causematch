@@ -18,6 +18,7 @@ from conftest import (
     link_sign_in,
     org_sign_in,
     pantry_opening,
+    set_up_second_step,
     uid_of,
     volunteer,
 )
@@ -53,6 +54,7 @@ def w():
     w.other = volunteer("Bea Quinn")
     w.admin = volunteer("Root Quinn")
     profiles.update(id=w.admin.uid, role="admin")
+    set_up_second_step(w.admin)
     w.coord_uid, email = coordinator_for(0)
     w.coord = TestClient(app)
     org_sign_in(w.coord, email)

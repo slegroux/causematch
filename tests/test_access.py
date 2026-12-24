@@ -15,6 +15,7 @@ from conftest import (
     jpeg,
     org_sign_in,
     pantry_opening,
+    set_up_second_step,
     sign_in,
     volunteer,
 )
@@ -106,6 +107,7 @@ ROUTES = {
     ("GET", "/profile/delete"): ("volunteer", "own-record"),
     ("POST", "/profile/delete"): ("volunteer", "own-record"),
     ("GET", "/privacy"): ("public", None),
+    ("GET", "/welcome"): ("public", None),
     ("GET", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("GET", "/org/matches/{match_id}/block"): ("coordinator", "own-org"),
@@ -135,6 +137,10 @@ ROUTES = {
     ("GET", "/org/matches/{match_id}/shifts/new"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/shifts/new"): ("coordinator", "own-org"),
     ("GET", "/admin"): ("admin", None),
+    ("GET", "/admin/second-step"): ("admin", "own-record"),
+    ("POST", "/admin/second-step"): ("admin", "own-record"),
+    ("GET", "/admin/admins"): ("admin", None),
+    ("POST", "/admin/admins/{uid}/reset"): ("admin", "own-record"),
     ("GET", "/admin/metrics"): ("admin", None),
     ("GET", "/admin/metrics.csv"): ("admin", None),
     ("GET", "/admin/reports"): ("admin", None),
@@ -151,6 +157,7 @@ ROUTES = {
     ("POST", "/admin/orgs/{org_id}/verify"): ("admin", "own-record"),
     ("GET", "/history"): ("volunteer", "own-record"),
     ("GET", "/hours"): ("volunteer", "own-record"),
+    ("GET", "/me/hours"): ("volunteer", "own-record"),
     ("POST", "/hours/orgs/{org_id}/certificate"): ("volunteer", "own-record"),
     ("GET", "/hours/certificate/{cert_id}"): ("volunteer", "own-record"),
     ("GET", "/hours/certificate/{cert_id}.pdf"): ("volunteer", "own-record"),
@@ -163,6 +170,7 @@ ROUTES = {
     ("POST", "/shifts/{shift_id}/cancel"): ("volunteer", "own-record"),
     ("GET", "/shifts/{shift_id}/confirm"): ("volunteer", "own-record"),
     ("POST", "/shifts/{shift_id}/confirm"): ("volunteer", "own-record"),
+    ("POST", "/shifts/{shift_id}/hours"): ("volunteer", "own-record"),
     ("GET", "/chat/{match_id}"): ("volunteer", "own-record"),
     ("POST", "/chat/{match_id}/send"): ("volunteer", "own-record"),
     ("WS", "/chat/{match_id}/ws"): ("volunteer", "own-record"),
@@ -244,6 +252,7 @@ def concrete(path, match_id, opening_id):
         block_id=match_id,
         claim_id=match_id,
         org_id=match_id,
+        uid=match_id,
         cert_id="A" * 22,
         key="A" * 22,
         code="A" * 22,
@@ -260,6 +269,8 @@ def home_of(role):
 
 
 def login_of(path):
+    if path == "/":
+        return "/welcome"  # the front page
     return "/org/login" if is_org_path(path) or is_admin_path(path) else "/login"
 
 
@@ -292,6 +303,7 @@ def world():
     w = SimpleNamespace()
     w.a, w.b, w.admin = volunteer(NAME), volunteer("Bianca"), volunteer("Root")
     profiles.update(id=w.admin.uid, role="admin")
+    set_up_second_step(w.admin)
     w.anon = TestClient(app)
     for i in (0, 1):
         uid, email = coordinator_for(i)
@@ -744,6 +756,35 @@ def check_mark_shift(w):
     assert r.status_code == 303 and shifts[sid].status == "completed"
 
 
+def check_send_hours(w):
+    """B, and A's own org's coordinator, can't send hours for A's shift; A can, and that
+    alone confirms nothing."""
+    sid = shifts(where="match_id = ?", where_args=[accepted_match(w)])[0].id
+    shifts.update(id=sid, starts_at="2020-01-01T09:00")  # long past
+    orgs.update(id=w.opening.org_id, confirms_hours=True)
+
+    def send(client, i):
+        return client.post(
+            f"/shifts/{i}/hours", data={"minutes": "180"}, follow_redirects=False
+        )
+
+    for i in (sid, *GONE):
+        r = send(w.b, i)
+        assert r.status_code == 404, (i, r.status_code)
+        no_secrets(r)
+    assert_turned_away(send(w.org0, sid), "coordinator", f"/shifts/{sid}")
+    assert_turned_away(send(w.admin, sid), "admin", f"/shifts/{sid}")
+    assert shifts[sid].claimed_minutes is None
+    r = send(w.a, sid)
+    assert r.headers["location"] == "/me/hours?notice=sent"
+    s = shifts[sid]
+    assert (s.claimed_minutes, s.status, s.confirmed_minutes) == (
+        180,
+        "scheduled",
+        None,
+    )
+
+
 def confirmed_hours(w):
     """A's attended shift with 3 confirmed hours at org 0; the org's id."""
     profiles.update(id=w.a.uid, last_name="Lee")  # a certificate carries the full name
@@ -957,6 +998,15 @@ def check_admin_org(method, tail):
     return check
 
 
+def check_admin_reset(w):
+    path = "/admin/admins/{}/reset"
+    assert_refused(w.b.post(path.format(w.admin.uid), follow_redirects=False))
+    for i in (w.a.uid, w.org0_uid, *GONE):  # not an admin: nothing to reset
+        assert w.admin.post(path.format(i), follow_redirects=False).status_code != 303
+    assert data.has_second_step(w.admin.uid)
+    assert w.a.get("/deck").status_code == 200  # nor signed out
+
+
 def check_admin_claim(action):
     def check(w):
         data.upsert_imported_org(
@@ -1145,6 +1195,7 @@ OWNERSHIP = {
         for method in ("GET", "POST")
         for action in ("cancel", "confirm")
     },
+    ("POST", "/shifts/{shift_id}/hours"): check_send_hours,
     ("GET", "/chat/{match_id}"): chat_id_check("b", "a", "/chat", "page"),
     ("POST", "/chat/{match_id}/send"): chat_id_check("b", "a", "/chat", "send"),
     ("WS", "/chat/{match_id}/ws"): chat_id_check("b", "a", "/chat", "ws"),
@@ -1186,6 +1237,7 @@ OWNERSHIP = {
         "remove-photo"
     ),
     ("POST", "/admin/blocks/{block_id}/unblock"): check_admin_unblock,
+    ("POST", "/admin/admins/{uid}/reset"): check_admin_reset,
     ("POST", "/admin/claims/{claim_id}/approve"): check_admin_claim("approve"),
     ("POST", "/admin/claims/{claim_id}/reject"): check_admin_claim("reject"),
     ("POST", "/admin/orgs/{org_id}/lookup"): check_admin_org("POST", "lookup"),
@@ -1269,11 +1321,13 @@ def test_another_orgs_coordinator_sees_none_of_this_orgs_shifts(world):
 
 def test_a_volunteer_sees_none_of_another_volunteers_shifts(world):
     past_shift_world(world)
-    mine = world.a.get("/history")
-    assert PANTRY in mine.text  # the data really is there
-    r = world.b.get("/history")
-    assert r.status_code == 200
-    no_secrets(r)
+    (s,) = shifts(where="status = 'scheduled' AND starts_at < '2021'")
+    shifts.update(id=s.id, status="completed", confirmed_minutes=180)
+    for page in ("/history", "/me/hours"):
+        assert PANTRY in world.a.get(page).text, page  # the data really is there
+        r = world.b.get(page)
+        assert r.status_code == 200
+        no_secrets(r)
 
 
 def test_a_volunteer_sees_none_of_another_volunteers_matches(world):

@@ -1,7 +1,21 @@
 import re
 from datetime import UTC, datetime
 
-from fasthtml.common import H1, H2, A, Div, P, Redirect, Response, Span, Textarea
+from fasthtml.common import (
+    H1,
+    H2,
+    A,
+    Details,
+    Div,
+    Hidden,
+    P,
+    Redirect,
+    Response,
+    Script,
+    Span,
+    Summary,
+    Textarea,
+)
 from fasthtml.common import Form as PlainForm
 from monsterui.all import (
     Alert,
@@ -17,7 +31,7 @@ from app import data, notify
 from app.choices import SHIFT_HOURS, SHIFT_LENGTHS, minutes_label
 from app.config import public_base_url
 from app.forms import query, str_form
-from app.routes.hours import HoursSection, certificate_anchor
+from app.routes.hours import SendHoursForm, ShareHours, certificate_anchor
 from app.ui import (
     CARD,
     ORG_SECTION,
@@ -55,29 +69,23 @@ NOTICE = {
 }
 
 
-def ShiftCard(s, *actions, for_org=True, state=None):
-    """for_org=True: a coordinator's card, naming the volunteer; else the org's name.
-    state: a SHIFT_STATUS key; by default the shift's status (a started, unmarked one is
-    "to_mark")."""
+def ShiftCard(s, *actions, state=None):
+    """A volunteer's own shift. state: a SHIFT_STATUS key; by default the shift's status
+    (a started, unmarked one is "to_mark")."""
     state = state or ("to_mark" if s["status"] == "scheduled" else s["status"])
     return Div(
-        status_pill(SHIFT_STATUS, state, "org" if for_org else "volunteer"),
+        status_pill(SHIFT_STATUS, state, "volunteer"),
         Div(
-            None if for_org else OrgFace(s["org"], s["logo"], s["photo"], s["slug"]),
+            OrgFace(s["org"], s["logo"], s["photo"], s["slug"]),
             Div(
                 P(s["title"], cls="font-bold leading-snug text-ink"),
-                VolunteerHeader(s["name"], s["photo_key"]) if for_org else None,
                 P(
-                    f"{when(s['starts_at'], s['duration_minutes'])}"
-                    + ("" if for_org else f" · {s['org']}"),
+                    f"{when(s['starts_at'], s['duration_minutes'])} · {s['org']}",
                     cls=TextPresets.muted_sm,
                 ),
                 # the hours the nonprofit confirmed, on an attended shift
-                P(
-                    f"{minutes_label(s['confirmed_minutes'])} confirmed",
-                    cls=TextPresets.muted_sm,
-                )
-                if s["status"] == "completed" and s["confirmed_minutes"]
+                P(f"{confirmed} confirmed", cls=TextPresets.muted_sm)
+                if (confirmed := confirmed_hours(s))
                 else None,
                 cls="min-w-0 space-y-2",
             ),
@@ -88,7 +96,105 @@ def ShiftCard(s, *actions, for_org=True, state=None):
     )
 
 
-def MarkForm(s, corrected=False):
+def confirmed_hours(s):
+    if s["status"] == "completed" and s["confirmed_minutes"]:
+        return minutes_label(s["confirmed_minutes"])
+    return ""
+
+
+def same_shift(rows):
+    """A coordinator's rows, one per volunteer, as lists of those who share a shift: the
+    same opening and time. In the order of each list's first row."""
+    shifts = {}
+    for s in rows:
+        key = (s["org"], s["title"], s["starts_at"], s["duration_minutes"])
+        shifts.setdefault(key, []).append(s)
+    return list(shifts.values())
+
+
+def OrgShiftCard(rows, person):
+    """One shift with everyone on it. person(s, alone): what the card says of one
+    volunteer and offers for them; alone: nobody else is on it."""
+    s = rows[0]
+    return Div(
+        P(s["title"], cls="font-bold leading-snug text-ink"),
+        P(when(s["starts_at"], s["duration_minutes"]), cls=TextPresets.muted_sm),
+        *[
+            Div(
+                *person(r, len(rows) == 1),
+                cls="space-y-2 border-t border-line pt-3",
+            )
+            for r in rows
+        ],
+        cls="w-full space-y-3 p-4 " + CARD,
+    )
+
+
+def Person(s, *beside):
+    return Div(
+        VolunteerHeader(s["name"], s["photo_key"]),
+        *beside,
+        cls="flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
+    )
+
+
+def ToMark(s, _):
+    pill = status_pill(SHIFT_STATUS, "to_mark", "org")
+    return Person(s, pill), ToMarkForm(s), repeat_of(s)
+
+
+def Marked(s, _):
+    """What was recorded, quietly: the one correction waits behind a link."""
+    said = confirmed_hours(s)
+    return (
+        Person(
+            s,
+            P(f"{said} confirmed", cls="text-sm font-semibold text-ink")
+            if said
+            else status_pill(SHIFT_STATUS, s["status"], "org"),
+        ),
+        Details(
+            Summary(
+                "Correct",
+                Span(f" {s['name']}'s record", cls="sr-only"),
+                cls=SMALL_LINK + " cursor-pointer list-none text-sm "
+                "[&::-webkit-details-marker]:hidden",
+            ),
+            P("One correction allowed", cls=TextPresets.muted_sm + " pb-2"),
+            MarkForm(s, corrected=True),
+        )
+        if not s["corrected"]
+        else P("Corrected", cls=TextPresets.muted_sm),
+        repeat_of(s),
+    )
+
+
+def Upcoming(s, alone):
+    return (
+        Person(
+            s,
+            # "Still coming?" answered yes from the reminder's link
+            status_pill(
+                SHIFT_STATUS, "confirmed" if s["confirmed"] else "upcoming", "org"
+            ),
+        ),
+        Div(
+            A(
+                "Chat",
+                href=f"/org/chat/{s['match_id']}",
+                cls="uk-btn uk-btn-default",
+            ),
+            repeat_of(s),
+            # with others on the card, it says whose shift goes
+            CancelForm(
+                s["id"], "Cancel this shift" if alone else f"Cancel for {s['name']}"
+            ),
+            cls="flex flex-wrap gap-2",
+        ),
+    )
+
+
+def MarkForm(s, corrected=False, main=True):
     """One tap on "Attended" confirms the shift's own length; the select changes it.
     The correction offers the hours again, and the other answer."""
     done = s["status"] == "completed"
@@ -105,7 +211,7 @@ def MarkForm(s, corrected=False):
         "Update hours" if corrected and done else "Attended",
         name="result",
         value="attended",
-        cls=ButtonT.primary,
+        cls=ButtonT.primary if main else ButtonT.default,
     )
     no_show = Button("No-show", name="result", value="no_show", cls=ButtonT.default)
     if corrected and not done:  # the one correction from no-show: only "Attended"
@@ -120,6 +226,31 @@ def MarkForm(s, corrected=False):
     )
 
 
+def ToMarkForm(s):
+    """A started shift's form. When the volunteer sent their hours, one tap confirms
+    exactly those; the other hours and "No-show" stay below."""
+    sent = s["claimed_minutes"]
+    if not sent:
+        return MarkForm(s)
+    return Div(
+        P(f"{s['name']} sent {minutes_label(sent)}", cls="font-bold text-ink"),
+        PlainForm(
+            Hidden(name="minutes", value=str(sent)),
+            Button(
+                f"Confirm {minutes_label(sent)}",
+                name="result",
+                value="attended",
+                cls=ButtonT.primary,
+            ),
+            action=f"/org/shifts/{s['id']}/mark",
+            method="post",
+        ),
+        P("Or something else:", cls=TextPresets.muted_sm),
+        MarkForm(s, main=False),
+        cls="space-y-2",
+    )
+
+
 def RepeatForm(match_id):
     return PlainForm(
         Button("Same time next week", cls=ButtonT.default),
@@ -128,9 +259,9 @@ def RepeatForm(match_id):
     )
 
 
-def CancelForm(shift_id):
+def CancelForm(shift_id, label):
     return PlainForm(
-        Button("Cancel this shift", cls=ButtonT.default),
+        Button(label, cls=ButtonT.default),
         action=f"/org/shifts/{shift_id}/cancel",
         method="post",
     )
@@ -175,44 +306,19 @@ def org_shifts_page(req):
             Div(
                 Section(
                     "Did they come?",
-                    [ShiftCard(s, MarkForm(s), repeat_of(s)) for s in box["to_mark"]],
+                    [OrgShiftCard(g, ToMark) for g in same_shift(box["to_mark"])],
                     "Nothing to mark.",
                 ),
                 Section(
                     "Marked this week",
-                    [
-                        ShiftCard(
-                            s,
-                            P("One correction allowed", cls=TextPresets.muted_sm),
-                            MarkForm(s, corrected=True),
-                            repeat_of(s),
-                        )
-                        for s in box["marked"]
-                    ],
+                    [OrgShiftCard(g, Marked) for g in same_shift(box["marked"])],
                     "Nothing marked this week.",
                 ),
             ),
             # not started yet: nothing to mark, so "Upcoming" rather than "Not marked yet"
             Section(
                 "Upcoming",
-                [
-                    ShiftCard(
-                        s,
-                        Div(
-                            A(
-                                "Chat",
-                                href=f"/org/chat/{s['match_id']}",
-                                cls="uk-btn uk-btn-default",
-                            ),
-                            repeat_of(s),
-                            CancelForm(s["id"]),
-                            cls="flex flex-wrap gap-2 pt-1",
-                        ),
-                        # "Still coming?" answered yes from the reminder's link
-                        state="confirmed" if s["confirmed"] else "upcoming",
-                    )
-                    for s in box["upcoming"]
-                ],
+                [OrgShiftCard(g, Upcoming) for g in same_shift(box["upcoming"])],
                 "No upcoming shifts.",
             ),
             cls="grid items-start gap-x-8 lg:grid-cols-2",
@@ -359,15 +465,19 @@ def _sync_new_shift_save(req, form, match_id: int):
     return Redirect("/org/shifts")
 
 
-def CertificateLink(s):
-    """An Attended card's way to the nonprofit's certificate block further down."""
+def AttendedActions(s):
+    """An Attended card's way to the nonprofit's card on the Hours page, and Share."""
     if s["status"] != "completed" or not s["confirmed_minutes"]:
         return []
     return [
-        A(
-            "Get a certificate",
-            href=f"#{certificate_anchor(s['org_id'])}",
-            cls="uk-btn uk-btn-default inline-flex",
+        Div(
+            A(
+                "Get a certificate",
+                href=f"/me/hours#{certificate_anchor(s['org_id'])}",
+                cls="uk-btn uk-btn-default inline-flex",
+            ),
+            ShareHours(s["org"], s["confirmed_minutes"]),
+            cls="flex flex-wrap gap-2",
         )
     ]
 
@@ -377,21 +487,33 @@ def history(req):
     mine = data.my_shifts(req.scope["uid"])
     return VolunteerShell(
         "me",
-        H1("Shifts and hours", cls=TITLE),
+        H1("Shifts", cls=TITLE),
         Section(
             "Upcoming",
             [
-                ShiftCard(s, AddToCalendar(s), for_org=False, state="upcoming")
+                ShiftCard(s, AddToCalendar(s), state="upcoming")
                 for s in mine["upcoming"]
             ],
             "No upcoming shifts. Like an opening to get one.",
         ),
         Section(
             "Past",
-            [ShiftCard(s, *CertificateLink(s), for_org=False) for s in mine["past"]],
+            [
+                ShiftCard(
+                    s,
+                    SendHoursForm(s) if s["can_send"] else None,
+                    *AttendedActions(s),
+                )
+                for s in mine["past"]
+            ],
             "Nothing yet.",
         ),
-        HoursSection(req.scope["uid"], query(req, "notice")),
+        A(
+            "Hours and certificates",
+            href="/me/hours",
+            cls=SMALL_LINK + " inline-flex min-h-11 items-center",
+        ),
+        Script(src="/static/share.js", defer=True),
         uid=req.scope["uid"],
     )
 
@@ -535,6 +657,28 @@ def confirm(req, shift_id: int):
     except PermissionError:
         return Response(NOT_FOUND, status_code=404)
     return Redirect("/matches?notice=confirmed")
+
+
+@ar("/shifts/{shift_id}/hours", methods=["POST"])
+async def send_hours(req, shift_id: int):
+    form = await str_form(req)
+    if form is None:
+        return Refusal(400)
+    return await run_in_threadpool(
+        _sync_send_hours, req.scope["uid"], shift_id, form.get("minutes", "").strip()
+    )
+
+
+def _sync_send_hours(uid, shift_id, minutes):
+    try:
+        data.send_hours(uid, shift_id, minutes)
+    except PermissionError:
+        return Response(NOT_FOUND, status_code=404)
+    except data.HoursRefused:
+        return Redirect("/me/hours?notice=toomany")
+    except ValueError:
+        return Redirect("/me/hours?notice=unsent")
+    return Redirect("/me/hours?notice=sent")
 
 
 # GET /shifts/{id}.ics: one VEVENT, written by hand (RFC 5545). The start is wall clock
