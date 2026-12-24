@@ -162,7 +162,9 @@ def Marked(s, _):
             ),
             P("One correction allowed", cls=TextPresets.muted_sm + " pb-2"),
             MarkForm(s, corrected=True),
-        ),
+        )
+        if not s["corrected"]
+        else P("Corrected", cls=TextPresets.muted_sm),
         repeat_of(s),
     )
 

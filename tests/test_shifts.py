@@ -258,6 +258,12 @@ def test_volunteers_of_one_shift_share_a_card_and_are_marked_apart(accepted, clo
     marked = page[page.index("Marked this week") :]
     assert "3 hours confirmed" in marked and "Bianca" not in marked
     assert f"/org/shifts/{first.id}/mark" in marked  # the one correction is still there
+    # used, it stays on the page so the coordinator sees it was saved, with no second one
+    data.complete_shift(uid, first.id, True, "120")
+    page = accepted.org0.get("/org/shifts").text
+    marked = page[page.index("Marked this week") :]
+    assert "2 hours confirmed" in marked and "Corrected" in marked
+    assert f"/org/shifts/{first.id}/mark" not in marked
 
 
 def test_history_splits_upcoming_and_past_and_hides_cancelled(accepted, clock):
