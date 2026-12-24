@@ -41,7 +41,7 @@ from app.auth import (
 )
 from app.config import demo_address, is_preview, is_production, public_base_url
 from app.forms import EMAIL, bad_request, query, str_form
-from app.routes.auth import SUSPENDED, LoginPage, SentPage
+from app.routes.auth import CHANNEL, SUSPENDED, LoginPage, SentPage
 from app.routes.auth import link_sent as volunteer_link_sent
 from app.routes.org_auth import EmailForm, link_sent
 from app.ui import BigButton, Field, Refusal, Router, SignInPage, TextInput
@@ -271,7 +271,9 @@ def _sync_callback(req, sess, provider, params):
     if params.get("user"):  # Apple's names, sent on first consent only
         given, family = oauth.apple_names(params["user"])
         claims = dataclasses.replace(claims, given_name=given, family_name=family)
-    profile = data.get_profile(data.volunteer_for_identity(claims, trusted))
+    # Apple's cross-site post brings no session cookie, so its sign-ups have no channel
+    channel = sess.get(CHANNEL, "")
+    profile = data.get_profile(data.volunteer_for_identity(claims, trusted, channel))
     if profile is None or profile.role != "volunteer":  # suspended by an admin
         sess.clear()
         return _login(SUSPENDED, 200)

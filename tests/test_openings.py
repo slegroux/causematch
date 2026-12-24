@@ -64,8 +64,8 @@ def post(c, **over):
 
 def test_posted_opening_reaches_deck(coord, user):
     r = post(coord, starts_at=future(2))
-    assert r.status_code == 303 and r.headers["location"] == "/org"
-    dash = coord.get("/org")
+    dash = coord.get(r.headers["location"])
+    assert "Posted. We'll tell you when a volunteer likes it." in dash.text
     assert "Saturday fridge restock" in dash.text and "open" in dash.text
     # in the deck whatever its rank: a weekday or an afternoon fits this volunteer's
     # Saturday and Sunday mornings less well, so it is not always the card shown

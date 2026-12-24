@@ -55,6 +55,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 - The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, and **Only this week**. Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
 - If you ticked **I need proof of my volunteer hours** and no nonprofit near you confirms hours yet, the deck reads "No nonprofit near you confirms hours yet". **Also show nonprofits that can't confirm hours (N)** shows them, and turns the proof-of-hours choice off in your preferences, so hours with them won't go on a certificate.
 - A card marked **Screening required** means the nonprofit runs its own screening (a background check, Live Scan, a training or other) before your first shift.
+- **Orientation first** or **Orientation same day** means the nonprofit holds an orientation. Matches and the chat say it again after you like.
 
 ### After a Like
 
@@ -92,11 +93,11 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
 Nobody gets a nonprofit account by signing up: you ask, and an admin approves.
 
-1. Open `/org/claim` ("Claim your organization").
-2. Under **Find your organization**, start typing its name and pick it from the IRS records. That fills in **Organization's EIN** and **Organization name**. You can also type the EIN.
+1. On **Nonprofit sign in**, tap **Add your nonprofit** (`/org/claim`).
+2. Under **Find your nonprofit**, start typing its name and pick it from the IRS records. That fills in the **EIN** and **Nonprofit's name**. You can also type the EIN.
 3. Fill in **Your name** and **Your email**, the address you'll sign in with.
 4. Tick **I'm authorized to represent this organization** and tap **Request access**.
-5. You see **Request received**: "If it is approved, we'll email the address you gave with where to sign in." No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
+5. You see **Request received** and what happens next: we check the request, then email you where to sign in. No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
 
 ### Sign in after approval
 
@@ -137,7 +138,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 
 - **Did they come?** lists shifts that have started. Check the hours (the list starts at the shift's length; pick another if they stayed longer or left early), then tap **Attended** or **No-show**. When the volunteer sent their hours, the card says so: **Confirm 3 hours** accepts them in one tap. You can correct a mark once, within 7 days.
 - **Upcoming** lists booked shifts, each with **Chat** and **Cancel this shift**.
-- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
+- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **More**, then **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
 
 ### Adding a second coordinator
 

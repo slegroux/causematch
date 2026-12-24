@@ -145,7 +145,7 @@ def test_withdraw_pending_and_only_own_match():
 def test_swipe_on_unavailable_openings_is_refused(homelessness_off):
     v = volunteer()
     for title in (
-        "Holiday pantry drive (past sign-up deadline)",  # closed
+        "Holiday pantry drive",  # closed
         "Pack hygiene kits for outreach",
     ):  # inactive cause
         with pytest.raises(LookupError):
@@ -308,6 +308,17 @@ def test_coordinator_inbox_accept_and_volunteer_sees_it(user, coord):
     assert again.headers["location"] == "/org/inbox?notice=decided"
     assert "already decided" in coord.get(again.headers["location"]).text
     assert matches[mid].status == "accepted"
+
+
+def test_an_answered_volunteer_takes_a_short_card_with_the_rest_under_more(user, coord):
+    user.post("/swipe", data={"opening_id": opening().id, "liked": "1"})
+    m = matches()[0]
+    coord.post(f"/org/matches/{m.id}/decide", data={"decision": "accept"})
+    html = coord.get("/org/inbox").text
+    short, more = html[html.index(">Decided<") :].split("<details", 1)
+    assert f'href="/org/chat/{m.id}"' in short and "Neighborhood" not in short
+    for kept in ("Neighborhood", f"/matches/{m.id}/report", f"/matches/{m.id}/block"):
+        assert kept in more
 
 
 def test_inbox_row_shows_the_shift_the_spots_and_whether_it_fits(user, coord):
