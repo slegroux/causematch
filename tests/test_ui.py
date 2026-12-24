@@ -154,6 +154,7 @@ def pages(anon, user, coord):
         (user, "/matches"),
         (user, "/history"),
         (user, "/hours"),
+        (user, "/me/hours"),
         (user, f"/hours/certificate/{certificate}"),
         (user, "/profile"),
         (user, "/me/preferences"),

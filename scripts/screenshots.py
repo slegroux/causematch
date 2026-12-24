@@ -144,6 +144,7 @@ def main():
             ("v05-matches", "/matches"),
             ("v06-chat", f"/chat/{info['match_id']}"),
             ("v07-history", "/history"),
+            ("v07b-hours", "/me/hours"),
             ("v08-profile", "/profile"),
             ("v09-preferences", "/me/preferences"),
             ("v10-deck-free-today", "/deck?today=1"),

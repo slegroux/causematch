@@ -156,13 +156,13 @@ def run(base, shots, insecure):
             raise AssertionError("no match on /matches 16 seconds after the like")
 
         def hours():
-            V.goto(base + "/history")
+            V.goto(base + "/me/hours")
             need("Confirmed by" in text(V), "no confirmed hours")
 
         def certificate():
-            V.goto(base + "/history")
+            V.goto(base + "/me/hours")
             form = V.locator("form[action$='/certificate']").first
-            need(form.count(), "no certificate form on /history")
+            need(form.count(), "no certificate form on /me/hours")
             form.locator("select[name=period]").select_option("all")
             form.get_by_role("button", name="Get a certificate").click()
             V.wait_for_url("**/hours/certificate/*")
