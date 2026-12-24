@@ -249,6 +249,19 @@ def serve(work):
     sys.exit(f"the server never answered: see {log}")
 
 
+# An opacity nobody can see, switched on and off
+REPAINT = """(() => { const s = document.documentElement.style;
+  s.opacity = s.opacity === '0.999' ? '1' : '0.999'; })()"""
+
+
+def film_length(path):
+    out = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration"]
+        + ["-of", "csv=p=0", str(path)]
+    )
+    return float(out)
+
+
 def play(tour, t, pages, durations, stills):
     timeline = []
     for kind, b, act in tour.steps:
@@ -271,12 +284,17 @@ def play(tour, t, pages, durations, stills):
             stage.problems.append(f"{b['id']}: {page.url} scrolls sideways")
         if stills:
             page.screenshot(path=str(stills / f"{len(timeline):02}-{b['id']}.png"))
+        for idle in pages.values():
+            # a window that never repaints is filmed all at once when it finally does, and
+            # on a busy machine the film ends before the recorder has caught up
+            idle.evaluate(REPAINT)
         print(f"{b['id']} {t.now() - t.began:.1f}s", flush=True)
     return timeline
 
 
 def record(tour, work, fast):
     take = work / "take"
+    srcs = {b["id"]: b.get("src") for b in tour.beats()}
     shutil.rmtree(take, ignore_errors=True)
     take.mkdir(parents=True)
     stills = work / "stills" if fast else None
@@ -332,7 +350,12 @@ def record(tour, work, fast):
         server.terminate()
         server.wait()
     for name, path in videos.items():
-        Path(path).rename(take / f"{name}.webm")
+        film = Path(path).rename(take / f"{name}.webm")
+        needed = [b["end"] for b in timeline if srcs[b["id"]] == name]
+        if needed and film_length(film) < max(needed) - offsets[name] - 0.5:
+            stage.problems.append(
+                f"{name}'s film stops at {film_length(film):.0f}s, before its last beat"
+            )
     (take / "timeline.json").write_text(
         json.dumps({"offsets": offsets, "beats": timeline, "marks": {}}, indent=1)
     )
