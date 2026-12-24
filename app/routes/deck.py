@@ -24,7 +24,7 @@ from monsterui.all import Container
 from starlette.concurrency import run_in_threadpool
 
 from app import data, prefs
-from app.choices import MAX_MINUTES
+from app.choices import MAX_MINUTES, ORIENTATION_SHORT
 from app.forms import bad_request, query, str_form
 from app.routes.prefs import Chip
 from app.ui import (
@@ -123,6 +123,9 @@ def CardImage(c):
 
 
 def OpeningCard(c):
+    orientation = ORIENTATION_SHORT.get(c.get("orientation"))
+    # an urgent card is full: there the orientation takes one reason's place
+    why = c["why"][:1] if orientation and c.get("urgent") else c["why"]
     return Div(
         CardImage(c),
         Div(
@@ -137,10 +140,11 @@ def OpeningCard(c):
             P(c["booked"], cls="text-sm font-bold text-red-800")
             if c.get("booked")
             else None,
-            # the screening chip is never cut with the why-chips: volunteers need to know
+            # screening and orientation are never cut with the why-chips: volunteers need to know
             Div(
-                *[WhyChip(w) for w in c["why"]],
+                *[WhyChip(w) for w in why],
                 WhyChip(SCREENING_CHIP) if c.get("screening") else None,
+                WhyChip({"text": orientation, "slug": None}) if orientation else None,
                 cls="flex flex-wrap gap-1.5",
             ),
             H2(
