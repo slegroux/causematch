@@ -174,6 +174,6 @@ PRONOUNS = ["she/her", "he/him", "they/them", "she/they", "he/they"]  # suggesti
 # Opening.orientation_required, as volunteers read it before and after they like (an
 # opening without one says nothing)
 ORIENTATION_SHORT = {
-    "same_day": "Orientation the same day",
-    "separate": "Orientation session first",
+    "same_day": "Orientation same day",
+    "separate": "Orientation first",
 }

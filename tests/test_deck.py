@@ -135,8 +135,8 @@ def test_card_clamps_about_and_its_sheet_holds_the_rest(user):
 @pytest.mark.parametrize(
     "kind, words",
     [
-        ("separate", "Orientation session first"),
-        ("same_day", "Orientation the same day"),
+        ("separate", "Orientation first"),
+        ("same_day", "Orientation same day"),
         ("no", None),
     ],
 )
