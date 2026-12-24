@@ -197,7 +197,8 @@ def organization(t):
     "org",
     "We can confirm volunteer hours: one important box.",
     "One box matters a lot: we can confirm volunteer hours. Many people need proof of their "
-    "hours, for school or a program, and they only see nonprofits that tick it. The street "
+    "hours, for school, a job, or benefits such as CalFresh and Medi-Cal, and they only see "
+    "nonprofits that tick it. The street "
     "address and contact email are optional. They're printed on certificates, so an office "
     "knows whom to ask, and shown nowhere else.",
 )
@@ -635,8 +636,9 @@ def riley_certificate(t):
     "guest",
     "What your confirmation becomes: a certificate anyone can check.",
     "This is what your tap turns into. The volunteer gets a certificate with your nonprofit's "
-    "name, and a public link where a school or an office can check it. They may bring you the "
-    "printed page to sign and date: some offices ask for a signature.",
+    "name, and a public link where a school or a county office can check it. They may bring "
+    "you the printed page to sign and date: CalFresh asks for a signature, and so do many "
+    "schools.",
 )
 def certificate(t):
     g = t.guest
