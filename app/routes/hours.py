@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from urllib.parse import quote
 
 from fasthtml.common import (
     H1,
@@ -9,6 +10,7 @@ from fasthtml.common import (
     FtResponse,
     Li,
     Meta,
+    Ol,
     P,
     Redirect,
     Response,
@@ -472,6 +474,119 @@ def Certificate(c):
     )
 
 
+def signature_request(c):
+    """The message a volunteer can send to ask the nonprofit to sign this certificate."""
+    snap = c["snapshot"]
+    period = "" if snap["period"] == "all" else f" in {month_name(snap['period'])}"
+    return (
+        f"Hi! Could you sign and date the certificate for my "
+        f"{minutes_label(snap['minutes'])} with {snap['org']['name']}{period}? "
+        "I can bring it printed or send you the PDF. You can check it here: "
+        f"{public_base_url()}/check/{c['id']}"
+    )
+
+
+def month_across_nonprofits(uid, period):
+    """(minutes, nonprofits) confirmed in one month everywhere, or None when the period is
+    not one month or a single nonprofit confirmed it all (the certificate says it)."""
+    there = [
+        m["minutes"]
+        for o in data.certificate_options(uid)
+        for m in o["months"]
+        if m["period"] == period
+    ]
+    return (sum(there), len(there)) if len(there) > 1 else None
+
+
+def SendSteps(c, across):
+    """How to hand the certificate in, the same for every volunteer: the app never asks
+    or records who the hours are for. On screen only, never on the certificate."""
+    snap = c["snapshot"]
+    message = signature_request(c)
+    email = snap["org"].get("email")
+    step = "space-y-2 pl-1 text-ink"
+    return Div(
+        H2("Send your hours", cls=ORG_SECTION),
+        P(
+            "For a school, a job, or benefits such as CalFresh and Medi-Cal. Causematch "
+            "doesn't send anything for you.",
+            cls=TextPresets.muted_sm,
+        ),
+        P(
+            f"In {month_name(snap['period'])}, {across[1]} nonprofits confirmed "
+            f"{minutes_label(across[0])} in all. Get a certificate from each one.",
+            cls="text-sm font-bold text-ink",
+        )
+        if across
+        else None,
+        P(
+            "Benefits offices usually ask for one month at a time. You can get a "
+            "certificate for a single month from Hours.",
+            cls=TextPresets.muted_sm,
+        )
+        if snap["period"] == "all"
+        else None,
+        Ol(
+            Li(P("Download the PDF above."), cls=step),
+            Li(
+                P(
+                    "Ask the nonprofit to sign and date it. CalFresh asks for a "
+                    "signature, and many schools do too. You can send this message:"
+                ),
+                P(
+                    message,
+                    cls="break-words rounded-lg border border-line p-3 text-sm",
+                ),
+                Div(
+                    A(
+                        "Email the nonprofit",
+                        href=f"mailto:{quote(email, safe='@')}"
+                        f"?subject={quote('Signature for my volunteer hours')}"
+                        f"&body={quote(message)}",
+                        cls=SMALL_LINK + " inline-flex min-h-11 items-center",
+                    )
+                    if email
+                    else None,
+                    Button(
+                        "Share",
+                        type="button",
+                        hidden=True,
+                        data_share=message,
+                        cls=ButtonT.default,
+                    ),
+                    cls="flex flex-wrap items-center gap-4",
+                ),
+                cls=step,
+            ),
+            Li(
+                P(
+                    "Hand in the signed copy. For CalFresh or Medi-Cal, upload a photo or "
+                    "scan on BenefitsCal, or take it to your county office. BenefitsCal "
+                    "asks for your case or application number: enter it there, never "
+                    "in Causematch."
+                ),
+                A(
+                    "Open BenefitsCal",
+                    Span(" ↗", aria_hidden="true"),
+                    Span(" (opens in a new tab)", cls="sr-only"),
+                    href="https://benefitscal.com/",
+                    target="_blank",
+                    rel="noopener noreferrer",
+                    cls=SMALL_LINK + " inline-flex min-h-11 items-center gap-1",
+                ),
+                cls=step,
+            ),
+            cls="list-decimal space-y-4 pl-5",
+        ),
+        P(
+            "The school or office decides what it accepts, so ask first if you can.",
+            cls=TextPresets.muted_sm,
+        ),
+        Script(src="/static/share.js", defer=True),
+        cls="cm-noprint mt-5 w-full space-y-3 p-5 " + CARD,
+    )
+
+
 @ar("/hours/certificate/{cert_id}.pdf", methods=["GET"])
 async def certificate_pdf(req, cert_id: str):
     return await run_in_threadpool(_sync_pdf, req.scope["uid"], cert_id)
@@ -529,6 +644,7 @@ def certificate_page(req, cert_id: str):
             "To keep a copy, print this page or save it as a PDF from your browser.",
             cls=TextPresets.muted_sm + " cm-noprint pt-3",
         ),
+        SendSteps(c, month_across_nonprofits(uid, c["period"])),
         A(
             "Withdraw this certificate",
             href=f"/hours/certificate/{c['id']}/withdraw",

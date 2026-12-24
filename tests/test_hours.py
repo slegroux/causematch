@@ -385,7 +385,8 @@ def test_a_certificate_says_whom_to_ask_and_older_ones_stay_as_issued(anon):
     )  # fmt: skip
     new = _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1]
 
-    page = a.get(f"/hours/certificate/{new}").text
+    # the certificate itself: the steps under it name programs, the same for everyone
+    page = a.get(f"/hours/certificate/{new}").text.split("Send your hours")[0]
     drawn = " ".join(_pdf_strings(a.get(f"/hours/certificate/{new}.pdf").content))
     for shown in (page, drawn):
         for text in (
@@ -403,6 +404,40 @@ def test_a_certificate_says_whom_to_ask_and_older_ones_stay_as_issued(anon):
     before = a.get(f"/hours/certificate/{old}").text
     assert "ask@example.org" not in before and "Type of volunteering" not in before
     assert a.get(f"/hours/certificate/{old}.pdf").status_code == 200
+
+
+def test_send_your_hours_adds_up_the_month_and_stays_off_the_certificate(anon):
+    a, mine, org = _hired("Zelda")
+    first, second = orgs()[0], orgs()[1]
+    orgs.update(id=first.id, hours_email="ask@example.org")
+    _shift(mine, 3, 180, org.uid)
+    alone = a.get(_certify(a, first.id, "2026-10")).text
+    assert "Send your hours" in alone and "nonprofits confirmed" not in alone
+
+    other = coordinator(1)
+    opening = openings(where="org_id = ?", where_args=[second.id])[0]
+    theirs = data.swipe(a.uid, opening.id, True)
+    data.decide(other.uid, theirs.id, True)
+    _shift(theirs, 4, 120, other.uid)
+    _shift(theirs, 5, 60, other.uid, month=9)  # another month: not in October's total
+    where = _certify(a, first.id, "2026-10")
+    page = a.get(where).text
+    assert "In October 2026, 2 nonprofits confirmed 5 hours in all" in page
+    check = f"{public_base_url()}/check/{where.rsplit('/', 1)[1]}"
+    (message,) = re.findall(r'data-share="([^"]*)"', page)
+    assert f"3 hours with {first.name} in October 2026" in message and check in message
+    assert 'href="mailto:ask@example.org?' in page
+    assert (
+        'href="https://benefitscal.com/"' in page
+    )  # plain: no name, hours or id in it
+
+    for elsewhere in (
+        " ".join(_pdf_strings(a.get(where + ".pdf").content)),
+        anon.get(check.replace(public_base_url(), "")).text,
+    ):
+        assert not any(
+            x in elsewhere for x in ("CalFresh", "Medi-Cal", "BenefitsCal", "5 hours")
+        )
 
 
 def test_share_names_the_nonprofit_and_the_hours_and_nobody():

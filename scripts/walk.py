@@ -225,6 +225,11 @@ def volunteer(w):
         page = p.url
         link = re.search(r"https?://\S+/check/[\w-]+", p.inner_text("body"))
         need(link, "no check link on the certificate")
+        w.sees(p, "Send your hours", "Could you sign and date the certificate")
+        need(
+            p.locator("a[href='https://benefitscal.com/']").is_visible(),
+            "no BenefitsCal link on the certificate",
+        )
         stranger = w.person()
         stranger.goto(link.group(0))
         w.sees(stranger, "This is a genuine Causematch certificate")
