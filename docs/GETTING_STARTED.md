@@ -55,6 +55,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 - The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, and **Only this week**. Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
 - If you ticked **I need proof of my volunteer hours** and no nonprofit near you confirms hours yet, the deck reads "No nonprofit near you confirms hours yet". **Also show nonprofits that can't confirm hours (N)** shows them, and turns the proof-of-hours choice off in your preferences, so hours with them won't go on a certificate.
 - A card marked **Screening required** means the nonprofit runs its own screening (a background check, Live Scan, a training or other) before your first shift.
+- **Orientation first** or **Orientation same day** means the nonprofit holds an orientation. Matches and the chat say it again after you like.
 
 ### After a Like
 
@@ -71,9 +72,9 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
 ### Shifts, hours and certificates
 
-1. **Me**, then **Shifts and hours** (also a link at the top of Matches) lists **Upcoming** and **Past** shifts.
+1. **Me**, then **Shifts** (also **Your shifts** at the top of Matches) lists **Upcoming** and **Past** shifts.
 2. After a shift starts, it reads **Waiting for the nonprofit to mark you present**. Once the nonprofit marks it, it reads **Attended** with the hours confirmed.
-3. Confirmed hours show under **Hours**, by month. Under **Certificates**, pick a month or **All my hours here** and tap **Get a certificate**. A certificate carries your full name, so add your **Last name** on **Your profile** first.
+3. **Me**, then **Hours** (`/me/hours`) shows your total confirmed hours, then a card for each nonprofit, then your hours by month. On a nonprofit's card, pick a month or **All my hours here** and tap **Get a certificate**. A certificate carries your full name: if your profile has no last name, the card asks for it, and **Save and get the certificate** does both. Certificates you already have are links on the same card.
 4. The certificate page has a check link (`/check/...`) that anyone can open to see it is genuine, a **Download PDF** button, and **Withdraw this certificate**.
 
 ### Me
@@ -92,11 +93,11 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
 Nobody gets a nonprofit account by signing up: you ask, and an admin approves.
 
-1. Open `/org/claim` ("Claim your organization").
-2. Under **Find your organization**, start typing its name and pick it from the IRS records. That fills in **Organization's EIN** and **Organization name**. You can also type the EIN.
+1. On **Nonprofit sign in**, tap **Add your nonprofit** (`/org/claim`).
+2. Under **Find your nonprofit**, start typing its name and pick it from the IRS records. That fills in the **EIN** and **Nonprofit's name**. You can also type the EIN.
 3. Fill in **Your name** and **Your email**, the address you'll sign in with.
 4. Tick **I'm authorized to represent this organization** and tap **Request access**.
-5. You see **Request received**: "If it is approved, we'll email the address you gave with where to sign in." No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
+5. You see **Request received** and what happens next: we check the request, then email you where to sign in. No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
 
 ### Sign in after approval
 
@@ -137,7 +138,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 
 - **Did they come?** lists shifts that have started. Check the hours (the list starts at the shift's length; pick another if they stayed longer or left early), then tap **Attended** or **No-show**. You can correct a mark once, within 7 days.
 - **Upcoming** lists booked shifts, each with **Chat** and **Cancel this shift**.
-- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
+- **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **More**, then **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
 
 ### Adding a second coordinator
 
@@ -200,7 +201,7 @@ The timing rule that matters: the opening must start in the future when you post
 8. **Volunteer browser:** open **Matches**. The match shows **Matched**; tap **Chat** to read the message and reply. The email "You're matched with ..." arrives too.
 9. **Wait until the opening's start time.** Before then the shift sits under **Upcoming** and can't be marked.
 10. **Coordinator browser:** open **Shifts**. Under **Did they come?**, leave the hours at 1 hour and tap **Attended**.
-11. **Volunteer browser:** open **Me**, **Shifts and hours**. The shift reads **Attended**, "1 hour confirmed", and **Hours** shows it. To try a certificate, add a **Last name** on **Your profile**, then tap **Get a certificate**.
+11. **Volunteer browser:** open **Me**, **Shifts**. The shift reads **Attended**, "1 hour confirmed", and **Me**, **Hours** shows it. To try a certificate, type a **Last name** on the nonprofit's card there and tap **Save and get the certificate**.
 12. **Admin browser:** open **Metrics** to see where the pilot's figures appear (with one volunteer, most rates read "too few").
 
 Afterwards: the test opening leaves every deck once its start time has passed. Delete the test volunteer from **Me**, **Your profile**, **Delete my account**. Removing the coordinator or the admin needs the operator ([docs/ADMIN_GUIDE.md](ADMIN_GUIDE.md#someone-wants-their-account-deleted)).

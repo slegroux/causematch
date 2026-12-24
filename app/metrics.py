@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from statistics import median
 
+from app.choices import CHANNELS
 from app.match import LA
 
 LOCAL = "%Y-%m-%dT%H:%M"
@@ -126,7 +127,8 @@ BREAKDOWNS = {
     "heard_from": "By how the volunteer heard of us",
 }
 INTRO = ("warm", "cold", "unknown")
-HEARD_FROM = ("personal", "second_degree", "public", "other", "unknown")
+# the sign-up link's channel, then the answers of the question it replaced
+HEARD_FROM = (*CHANNELS, "personal", "second_degree", "public", "other", "unknown")
 
 
 def _rate(n, d):
