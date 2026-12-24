@@ -574,6 +574,15 @@ def org_emails(subject):
     return [(to, body) for to, s, body in notify.get_emailer().sent if subject in s]
 
 
+def test_a_match_with_no_shift_booked_does_not_show_a_date(accepted):
+    booked = accepted.a.get("/matches").text
+    assert "Oct 22, 9:00 AM" in booked and "No shift booked" not in booked
+    [first] = shifts_of(accepted.match)
+    accepted.org0.post(f"/org/shifts/{first.id}/cancel")
+    page = accepted.a.get("/matches").text
+    assert "No shift booked" in page and "Oct 22, 9:00 AM" not in page
+
+
 def test_a_volunteer_cancels_one_shift_keeps_the_match_and_the_org_hears(
     accepted, clock
 ):
@@ -697,6 +706,56 @@ def _started(accepted, clock, minutes=180):
         hours=4
     )
     return s
+
+
+def _send(client, shift, minutes):
+    r = client.post(
+        f"/shifts/{shift.id}/hours", data={"minutes": minutes}, follow_redirects=False
+    )
+    assert r.status_code == 303
+    return r.headers["location"].split("notice=")[1]
+
+
+def test_sent_hours_count_only_once_the_nonprofit_confirms_them(accepted, clock):
+    s = _started(accepted, clock)
+    org_id, uid = accepted.opening.org_id, accepted.a.uid
+    orgs.update(id=org_id, confirms_hours=True)
+    page = accepted.a.get("/me/hours").text
+    assert "Hours to send" in page and 'value="180" selected' in page
+    assert _send(accepted.a, s, "240") == "sent"
+    assert _send(accepted.a, s, "150") == "sent"  # changed before it is marked
+    for path in ("/me/hours", "/history"):
+        assert "Sent: 2.5 hours, waiting for" in accepted.a.get(path).text
+    # they reach no total and no certificate
+    assert data.my_hours(uid) == {"months": [], "unconfirmed": []}
+    assert data.certificate_options(uid) == []
+    with pytest.raises(LookupError):
+        data.issue_certificate(uid, org_id, "all", "Lee")
+    box = accepted.org0.get("/org/shifts").text
+    assert "sent 2.5 hours" in box and "Confirm 2.5 hours" in box and "No-show" in box
+    accepted.org0.post(
+        f"/org/shifts/{s.id}/mark", data={"result": "attended", "minutes": "120"}
+    )
+    # what the coordinator confirmed stands, and it can't be sent again
+    assert data.my_hours(uid)["months"][0]["minutes"] == 120
+    assert _send(accepted.a, s, "240") == "unsent"
+    assert shifts[s.id].confirmed_minutes == 120
+    assert "Send my hours" not in accepted.a.get("/me/hours").text
+
+
+def test_hours_are_sent_only_for_an_ended_shift_where_hours_are_confirmed(
+    accepted, clock
+):
+    s = _started(accepted, clock, minutes=300)  # 4 hours in: not over yet
+    orgs.update(id=accepted.opening.org_id, confirms_hours=True)
+    assert "Hours to send" not in accepted.a.get("/me/hours").text
+    assert _send(accepted.a, s, "180") == "unsent"
+    shifts.update(id=s.id, duration_minutes=180)
+    assert _send(accepted.a, s, "720") == "toomany"
+    assert _send(accepted.a, s, "45") == "unsent"  # not a choice
+    orgs.update(id=accepted.opening.org_id, confirms_hours=False)
+    assert _send(accepted.a, s, "180") == "unsent"
+    assert shifts[s.id].claimed_minutes is None
 
 
 def test_confirmed_hours_one_tap_stores_the_shifts_length(accepted, clock):

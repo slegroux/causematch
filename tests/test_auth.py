@@ -163,6 +163,42 @@ def test_a_sign_up_link_creates_the_account_only_when_used(anon):
     assert [i.user_id for i in email_volunteers(email)] == [p.id]
 
 
+def _heard(email):
+    (ident,) = email_volunteers(email)
+    return profiles[ident.user_id].heard_from or ""
+
+
+def test_the_sign_up_link_carries_its_channel_to_the_new_profile(anon):
+    anon.get("/login?from=campus")
+    send_link(anon, "campus@example.org")
+    elsewhere = TestClient(app)  # the mail opens in another browser
+    assert verify(elsewhere, link_token("campus@example.org")).status_code == 303
+    assert _heard("campus@example.org") == "campus"
+    (ident,) = email_volunteers("campus@example.org")
+    assert not data.about_asked(ident.user_id)  # the after-first-like card still shows
+    data.save_onboarding(
+        ident.user_id, display_name="Sam", lat=34.0, lon=-118.4, radius_km=10, causes=[]
+    )
+    assert _heard("campus@example.org") == "campus"  # onboarding keeps it
+    # signing in later through another channel's link changes nothing
+    again = TestClient(app)
+    again.get("/login?from=social")
+    send_link(again, "campus@example.org")
+    assert verify(again, link_token("campus@example.org")).status_code == 303
+    assert _heard("campus@example.org") == "campus"
+
+
+@pytest.mark.parametrize("bad", ["<script>", "personal", "CAMPUS", "", "x" * 500])
+def test_any_other_channel_is_ignored(bad):
+    c = TestClient(app)
+    page = c.get("/login", params={"from": bad})
+    assert page.status_code == 200 and '<script>"' not in page.text
+    send_link(c, "odd@example.org")
+    assert [t.channel for t in login_tokens()] == [None]
+    assert verify(c, link_token("odd@example.org")).status_code == 303
+    assert _heard("odd@example.org") == ""
+
+
 def test_a_link_works_once_and_expires(anon):
     send_link(anon, "once@example.org")
     token = link_token("once@example.org")

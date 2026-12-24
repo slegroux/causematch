@@ -642,7 +642,7 @@ def demo_volunteer(phone):
     and a full deck whose first card is the urgent call. Sam also arrives with a history
     at the coordinator's org: a match accepted 15 days ago on its first opening (whatever
     that opening's status now) and one completed shift 14 days ago with its hours
-    confirmed, so Shifts and hours and a certificate work in one visit. No upcoming
+    confirmed, so Hours and a certificate work in one visit. No upcoming
     shift comes with it, and the match is already seen, takeover and Matches tab both.
     If that history can't be built the visitor still gets the plain Sam. Its profile id;
     None for any other number."""

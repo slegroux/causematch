@@ -1335,7 +1335,7 @@ def test_a_demo_visitor_gets_hours_and_a_certificate_in_one_visit(
     # the call, 3 more openings, and the seed's one from-home opening per cause
     assert len(hours_deck) == 4 + len(demo_seed.FIRST_DECK) and hours_deck[0]["urgent"]
     profiles.update(id=uid, verified_hours=None)
-    history = browser.get("/history").text
+    history = browser.get("/me/hours").text
     assert demo_seed.CONFIRMING_ORG in history and "hours" in history
     org_id = orgs(where="name = ?", where_args=[demo_seed.CONFIRMING_ORG])[0].id
     r = browser.post(f"/hours/orgs/{org_id}/certificate", data={"period": "all"},

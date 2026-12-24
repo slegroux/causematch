@@ -7,7 +7,13 @@ import time
 from fasthtml.common import Beforeware, Redirect, Response
 
 from app import data
-from app.config import is_dev, is_preview, is_production, strong_secret
+from app.config import (
+    demo_matches,
+    is_dev,
+    is_preview,
+    is_production,
+    strong_secret,
+)
 
 log = logging.getLogger("causematch")
 
@@ -17,6 +23,9 @@ SESSION_MAX_AGE = 30 * 24 * 3600
 # Seconds from sign-in (the session's "at") a staff session lasts, checked on every request.
 # A volunteer's has the cookie's SESSION_MAX_AGE alone.
 STAFF_MAX_AGE = {"admin": 12 * 3600, "coordinator": 7 * 24 * 3600}
+# Where an admin confirms the authenticator code after the emailed link, Google or Apple
+SECOND_STEP = "/admin/second-step"
+SECOND_STEP_TTL = 15 * 60  # seconds from sign-in to do it
 PENDING_TTL = 15 * 60  # seconds Me's add-a-number keeps the number a code went to
 
 PUBLIC = [
@@ -151,6 +160,13 @@ def _too_old(sess, profile):
     return limit is not None and (not isinstance(at, int) or time.time() - at > limit)
 
 
+def needs_second_step(sess, profile):
+    """An admin whose session hasn't confirmed the authenticator code (its "s2"). Not in a
+    demo or a preview with the demo's one-tap sign-ins on (config.demo_matches): anyone is
+    an admin there, and its database, authenticators included, is made anew."""
+    return profile.role == "admin" and not sess.get("s2") and not demo_matches()
+
+
 def sign_in(sess, profile):
     """Every volunteer sign-in method (the emailed link, Google, Apple, the demo's button)
     ends here, with a live profile: a fresh session for it, then the deck, or onboarding
@@ -192,6 +208,15 @@ def check_session(req, sess):
     req.scope["uid"] = profile.id
     if path == "/logout":
         return
+    if needs_second_step(sess, profile):
+        if time.time() - sess["at"] > SECOND_STEP_TTL:
+            sess.clear()
+            return Redirect("/org/login")
+        if path == SECOND_STEP:
+            return
+        if is_admin_path(path):
+            return Redirect(SECOND_STEP)
+        return Response("Forbidden", status_code=403)
     if path.startswith("/photos/"):
         return  # every role: data.photo_for decides who sees which photo
     if is_admin_path(path):
@@ -235,6 +260,8 @@ def ws_session_user(ws, role):
     ):
         return None
     if _too_old(sess, profile) or profile.role != role:
+        return None
+    if needs_second_step(sess, profile):
         return None
     if role == "coordinator" and not data.coordinator_org_ids(profile.id):
         return None

@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, notify, oauth, security
 from app.auth import sign_in
+from app.choices import CHANNELS
 from app.config import (
     DEMO_PHONE,
     demo_address,
@@ -60,6 +61,8 @@ TOKEN_KEY = "volunteer_token"  # the link's token, between its GET and the butto
 # The mailbox this browser last asked for a link to (both pages), as [keyed digest, unix
 # time]: the session is signed, not encrypted, so the address itself is never kept in it
 LINK_FOR = "link_for"
+# Where this browser's visitor came from: the last valid /login?from= (choices.CHANNELS)
+CHANNEL = "from"
 NOT_ASKED = (
     "Did you ask for this link on another device? Then carry on. If someone sent it "
     "to you, don't."
@@ -273,11 +276,13 @@ def welcome():
 
 
 @ar("/login", methods=["GET"])
-def login_page():
+def login_page(req, sess):
+    if (channel := query(req, "from")) in CHANNELS:
+        sess[CHANNEL] = channel
     return LoginPage()
 
 
-def _send_link(email):
+def _send_link(email, channel=""):
     """After the response (notify.after), so every address takes the same time to answer
     (data.volunteer_link_kind decides what is sent). (link, whether a preview may show
     it: not a staff address's, which /org/login shows), or (None, False) when nothing was
@@ -291,7 +296,7 @@ def _send_link(email):
             token = data.create_login_token(profile.id)
             return notify.send_login_link(email, token), False
         if kind:
-            token = data.create_email_token(email)
+            token = data.create_email_token(email, channel)
             return notify.send_volunteer_link(email, token, kind == "sign-up"), True
     except Exception as e:  # noqa: BLE001  nothing here may reach the user: it would reveal the account
         log.warning("sending a sign-in link failed: %s", type(e).__name__)
@@ -330,13 +335,14 @@ def link_sent(req, email, sess):
         # there: any other address gets the same answer and nothing is sent or shown
         return SentPage(email)
     asked_for(sess, email)
+    channel = sess.get(CHANNEL, "")
     if staging:
         # Staging: nothing is emailed to this address, so the page shows the link, as
         # /org/login does (org_auth.link_sent). A staff address's goes to the fake
         # emailer only: one address, one role, so /login shows it no staff link.
-        link, shown = _send_link(email)
+        link, shown = _send_link(email, channel)
         return SentPage(email, link if shown else None)
-    notify.after(req, _send_link, email, limiter=notify.LINK_LIMITER)
+    notify.after(req, _send_link, email, channel, limiter=notify.LINK_LIMITER)
     return SentPage(email)
 
 
@@ -369,7 +375,9 @@ def _sync_verify(form, sess):
     creates them (data.volunteer_for_identity, as a first Google sign-in does): a deleted
     account's suspension and org blocks on the address come back."""
     token = sess.pop(TOKEN_KEY, "") or form.get("token", "")
-    email = data.consume_email_token(token) if 0 < len(token) <= 200 else None
+    email, channel = (
+        data.consume_email_token(token) if 0 < len(token) <= 200 else (None, "")
+    )
     # checked again: the address may have become staff's, or suspended, since it was sent
     if not email or data.volunteer_link_kind(email) not in ("sign-in", "sign-up"):
         return LoginPage(error=BAD_LINK)
@@ -382,7 +390,7 @@ def _sync_verify(form, sess):
         family_name="",
         picture_url="",
     )
-    profile = data.get_profile(data.volunteer_for_identity(claims))
+    profile = data.get_profile(data.volunteer_for_identity(claims, channel=channel))
     if profile is None or profile.role != "volunteer":  # suspended by an admin
         sess.clear()
         return LoginPage(error=SUSPENDED)

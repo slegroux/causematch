@@ -1,7 +1,19 @@
 import re
 from datetime import UTC, datetime
 
-from fasthtml.common import H1, H2, A, Div, P, Redirect, Response, Span, Textarea
+from fasthtml.common import (
+    H1,
+    H2,
+    A,
+    Div,
+    Hidden,
+    P,
+    Redirect,
+    Response,
+    Script,
+    Span,
+    Textarea,
+)
 from fasthtml.common import Form as PlainForm
 from monsterui.all import (
     Alert,
@@ -17,7 +29,7 @@ from app import data, notify
 from app.choices import SHIFT_HOURS, SHIFT_LENGTHS, minutes_label
 from app.config import public_base_url
 from app.forms import query, str_form
-from app.routes.hours import HoursSection, certificate_anchor
+from app.routes.hours import SendHoursForm, ShareHours, certificate_anchor
 from app.ui import (
     CARD,
     ORG_SECTION,
@@ -88,7 +100,7 @@ def ShiftCard(s, *actions, for_org=True, state=None):
     )
 
 
-def MarkForm(s, corrected=False):
+def MarkForm(s, corrected=False, main=True):
     """One tap on "Attended" confirms the shift's own length; the select changes it.
     The correction offers the hours again, and the other answer."""
     done = s["status"] == "completed"
@@ -105,7 +117,7 @@ def MarkForm(s, corrected=False):
         "Update hours" if corrected and done else "Attended",
         name="result",
         value="attended",
-        cls=ButtonT.primary,
+        cls=ButtonT.primary if main else ButtonT.default,
     )
     no_show = Button("No-show", name="result", value="no_show", cls=ButtonT.default)
     if corrected and not done:  # the one correction from no-show: only "Attended"
@@ -117,6 +129,31 @@ def MarkForm(s, corrected=False):
         action=f"/org/shifts/{s['id']}/mark",
         method="post",
         cls="flex flex-wrap items-center gap-3",
+    )
+
+
+def ToMarkForm(s):
+    """A started shift's form. When the volunteer sent their hours, one tap confirms
+    exactly those; the other hours and "No-show" stay below."""
+    sent = s["claimed_minutes"]
+    if not sent:
+        return MarkForm(s)
+    return Div(
+        P(f"{s['name']} sent {minutes_label(sent)}", cls="font-bold text-ink"),
+        PlainForm(
+            Hidden(name="minutes", value=str(sent)),
+            Button(
+                f"Confirm {minutes_label(sent)}",
+                name="result",
+                value="attended",
+                cls=ButtonT.primary,
+            ),
+            action=f"/org/shifts/{s['id']}/mark",
+            method="post",
+        ),
+        P("Or something else:", cls=TextPresets.muted_sm),
+        MarkForm(s, main=False),
+        cls="space-y-2",
     )
 
 
@@ -175,7 +212,7 @@ def org_shifts_page(req):
             Div(
                 Section(
                     "Did they come?",
-                    [ShiftCard(s, MarkForm(s), repeat_of(s)) for s in box["to_mark"]],
+                    [ShiftCard(s, ToMarkForm(s), repeat_of(s)) for s in box["to_mark"]],
                     "Nothing to mark.",
                 ),
                 Section(
@@ -359,15 +396,19 @@ def _sync_new_shift_save(req, form, match_id: int):
     return Redirect("/org/shifts")
 
 
-def CertificateLink(s):
-    """An Attended card's way to the nonprofit's certificate block further down."""
+def AttendedActions(s):
+    """An Attended card's way to the nonprofit's card on the Hours page, and Share."""
     if s["status"] != "completed" or not s["confirmed_minutes"]:
         return []
     return [
-        A(
-            "Get a certificate",
-            href=f"#{certificate_anchor(s['org_id'])}",
-            cls="uk-btn uk-btn-default inline-flex",
+        Div(
+            A(
+                "Get a certificate",
+                href=f"/me/hours#{certificate_anchor(s['org_id'])}",
+                cls="uk-btn uk-btn-default inline-flex",
+            ),
+            ShareHours(s["org"], s["confirmed_minutes"]),
+            cls="flex flex-wrap gap-2",
         )
     ]
 
@@ -377,7 +418,7 @@ def history(req):
     mine = data.my_shifts(req.scope["uid"])
     return VolunteerShell(
         "me",
-        H1("Shifts and hours", cls=TITLE),
+        H1("Shifts", cls=TITLE),
         Section(
             "Upcoming",
             [
@@ -388,10 +429,23 @@ def history(req):
         ),
         Section(
             "Past",
-            [ShiftCard(s, *CertificateLink(s), for_org=False) for s in mine["past"]],
+            [
+                ShiftCard(
+                    s,
+                    SendHoursForm(s) if s["can_send"] else None,
+                    *AttendedActions(s),
+                    for_org=False,
+                )
+                for s in mine["past"]
+            ],
             "Nothing yet.",
         ),
-        HoursSection(req.scope["uid"], query(req, "notice")),
+        A(
+            "Hours and certificates",
+            href="/me/hours",
+            cls=SMALL_LINK + " inline-flex min-h-11 items-center",
+        ),
+        Script(src="/static/share.js", defer=True),
         uid=req.scope["uid"],
     )
 
@@ -535,6 +589,28 @@ def confirm(req, shift_id: int):
     except PermissionError:
         return Response(NOT_FOUND, status_code=404)
     return Redirect("/matches?notice=confirmed")
+
+
+@ar("/shifts/{shift_id}/hours", methods=["POST"])
+async def send_hours(req, shift_id: int):
+    form = await str_form(req)
+    if form is None:
+        return Refusal(400)
+    return await run_in_threadpool(
+        _sync_send_hours, req.scope["uid"], shift_id, form.get("minutes", "").strip()
+    )
+
+
+def _sync_send_hours(uid, shift_id, minutes):
+    try:
+        data.send_hours(uid, shift_id, minutes)
+    except PermissionError:
+        return Response(NOT_FOUND, status_code=404)
+    except data.HoursRefused:
+        return Redirect("/me/hours?notice=toomany")
+    except ValueError:
+        return Redirect("/me/hours?notice=unsent")
+    return Redirect("/me/hours?notice=sent")
 
 
 # GET /shifts/{id}.ics: one VEVENT, written by hand (RFC 5545). The start is wall clock

@@ -83,6 +83,24 @@ def allowed_origin():
     return _origin(public_base_url())
 
 
+def _our_address(scope, headers):
+    """A redirect to the same page at PUBLIC_BASE_URL when a browser opens the site at
+    another address of it (Cloud Run gives a service two; localhost for 127.0.0.1), else
+    None. There every page would show and every form be refused (same_origin). Only a
+    page visit: scripts, checks and tasks are answered where they knock. The target's
+    host is always ours, never the request's."""
+    ours = allowed_origin()
+    if (
+        scope["method"] not in ("GET", "HEAD")
+        or not (_navigation(headers) and "text/html" in headers.get("accept", ""))
+        or _origin(f"{urlsplit(ours).scheme}://{headers.get('host', '')}") == ours
+    ):
+        return None
+    path = quote(scope["path"], safe="/:@!$&'()*+,;=~-._")
+    query = scope.get("query_string", b"").decode("latin-1")
+    return RedirectResponse(ours + path + (f"?{query}" if query else ""), 307)
+
+
 def same_origin(headers):
     """The request came from one of our own pages: its Origin is exactly ours or, when a
     browser sent no Origin, its Referer is on our origin. Neither: refused."""
@@ -251,9 +269,12 @@ class Guard:
                 h["X-Request-Id"] = rid
             await send(message)
 
-        early = None
         limit = max_body(path)
-        if method in UNSAFE and path not in ORIGIN_EXEMPT and not same_origin(headers):
+        if (early := _our_address(scope, headers)) is not None:
+            pass
+        elif (
+            method in UNSAFE and path not in ORIGIN_EXEMPT and not same_origin(headers)
+        ):
             early = _forbidden()
         elif int(headers.get("content-length") or 0) > limit:
             early = _too_large(path)
@@ -618,6 +639,11 @@ def verify_limits(phone):
     return ((VERIFY_PER_PHONE, phone),)
 
 
+# An admin's second step (app/routes/second_step.py), right codes and wrong, per admin.
+# Recovery codes are counted per client address instead: 80 random bits need no guard from
+# guessing, and whoever holds only the admin's inbox can't use up the way past SECOND_STEP
+SECOND_STEP = (("second-step", 5, 900), ("second-step-day", 30, 24 * 3600))
+RECOVERY_PER_IP = (("recovery-ip", 20, 900),)
 LINK_PER_IP = (("link-ip", 20, 3600),)
 LINK_PER_NET = (("link-net", 40, 3600),)  # IPv6 /48 (IPv4: the address again)
 # Every sign-up link the app sends, subject "all": unknown addresses cost email (Resend's
@@ -651,7 +677,7 @@ assert all(
     + (VERIFY_PER_PHONE, LINK_PER_EMAIL_IP, LINK_PER_EMAIL, LINK_PER_IP, LINK_PER_NET)
     + (LIKE_NOTICES, LINK_PER_EMAIL_SMTP)
     + (SIGNUP_ALL, CLAIM_PER_IP, CLAIM_PER_EMAIL)
-    + (OAUTH_PER_IP,)
+    + (OAUTH_PER_IP, SECOND_STEP, RECOVERY_PER_IP)
     + (PROPUBLICA, CLAIM_SEARCH_PER_IP, CLAIM_SEARCH_ALL, CHECK_PER_IP)
     + (RESET_ALL, RESET_PER_IP)
     for _, _, w in rules
@@ -693,6 +719,11 @@ def allow(*limits, now=None, record=True):
     if over is not None:
         log.warning("rate limit reached: %s", over.split(":")[0])
     return over is None
+
+
+def forget(rules, subject):
+    """Start this subject's count under these rules again."""
+    data.rate_forget([_key(name, subject) for name, _, _ in rules])
 
 
 def ip_subject(req, v6_prefix=64):

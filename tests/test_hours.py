@@ -56,21 +56,21 @@ def test_my_hours_counts_only_confirmed_hours_of_attended_shifts():
         mine, 6, 60, org.uid, status="scheduled", month=9
     )  # not attended: not listed
 
-    page = a.get("/history").text
+    page = a.get("/me/hours").text
     assert "October 2026" in page and "5.5 hours" in page
     assert "Confirmed by Pat Doe, coordinator" in page
     assert "September 2026" in page and "Confirmed by Bianca" in page
     assert page.index("October 2026") < page.index("September 2026")  # newest first
     assert "1 earlier shift has no confirmed hours" in page
     assert "2 hours" not in page and "7.5 hours" not in page and "8 hours" not in page
-    assert 'href="/history"' in a.get("/profile").text
-    assert 'href="/hours"' not in a.get("/profile").text
-    assert "No confirmed hours yet" in volunteer("Nobody").get("/history").text
+    hub = a.get("/profile").text
+    assert 'href="/history"' in hub and 'href="/me/hours"' in hub
+    assert "No confirmed hours yet" in volunteer("Nobody").get("/me/hours").text
 
 
-def test_the_old_hours_link_lands_on_history():
+def test_the_old_hours_link_lands_on_the_hours_page():
     r = volunteer("Zelda").get("/hours", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/history"
+    assert r.status_code == 303 and r.headers["location"] == "/me/hours"
 
 
 # --- certificates -------------------------------------------------------------------------
@@ -111,7 +111,7 @@ def test_certificate_lists_only_the_hours_one_nonprofit_confirmed():
     _shift(mine, 12, None, org.uid)  # attended, hours never confirmed
     _shift(theirs, 4, 120, other.uid)  # another nonprofit's hours
 
-    assert "Get a certificate" in a.get("/history").text
+    assert "Get a certificate" in a.get("/me/hours").text
     where = _certify(a, orgs()[0].id, "2026-10")
     page = a.get(where).text
     assert "Zelda Lee" in page and "5.5 hours" in page
@@ -144,16 +144,17 @@ def test_the_attended_card_links_to_its_certificate_block_and_the_latest_month_i
     _shift(mine, 20, 120, org.uid, month=9, marked_at="2026-09-30T10:00:00")
     _shift(mine, 3, 180, org.uid)
     _shift(mine, 12, None, org.uid)  # attended, hours never confirmed
-    page = a.get("/history").text
+    page = a.get("/me/hours").text
+    history = a.get("/history").text
     anchor = f"certificate-{orgs()[0].id}"
     # the two confirmed shifts link to the block; the unconfirmed one does not
-    assert page.count(f'href="#{anchor}"') == 2
+    assert history.count(f'href="/me/hours#{anchor}"') == 2
     block = page.split(f'id="{anchor}"')[1].split("</form>")[0]
     assert re.search(r'<option value="2026-10"\s+selected', block)
     assert not re.search(r'<option value="2026-09"\s+selected', block)
     assert page.index(f'id="{anchor}"') < page.index(
         "Confirmed by"
-    )  # Certificates above Hours
+    )  # certificates above the months
     assert "uk-btn-primary" in block.split("<form")[1]
 
 
@@ -236,9 +237,9 @@ def test_one_persons_hours_are_certified_under_one_name_only(anon):
             follow_redirects=False,
         )
         assert (
-            r.status_code == 303 and r.headers["location"] == "/history?notice=renamed"
+            r.status_code == 303 and r.headers["location"] == "/me/hours?notice=renamed"
         )
-    assert "before you changed your name" in a.get("/history?notice=renamed").text
+    assert "before you changed your name" in a.get("/me/hours?notice=renamed").text
     assert [c.withdrawn_at for c in certificates()] == [None]  # still the one
     assert "Zelda Lee" in a.get(first).text
     # hours confirmed after the change are theirs under the new name
@@ -304,8 +305,123 @@ def test_a_volunteer_without_a_last_name_is_told_how_to_add_it(anon):
             follow_redirects=False,
         ).headers["location"]
     ).text
-    assert "Add your last name on your profile first" in page
+    assert "Add your last name" in page
     assert 'name="last_name"' in a.get("/me/profile").text  # and the page has the field
+
+
+def test_the_last_name_box_saves_the_name_and_issues_in_one_step():
+    a, m, org = _hired("Zelda")
+    profiles.update(id=a.uid, last_name=None)
+    _shift(m, 3, 180, org.uid)
+    url = f"/hours/orgs/{orgs()[0].id}/certificate"
+    for bad, notice in (
+        ("  ", "name"),
+        ("x" * 81, "badname"),
+        ("L\u202eee", "badname"),
+    ):
+        r = a.post(
+            url, data={"period": "all", "last_name": bad}, follow_redirects=False
+        )
+        assert r.headers["location"] == f"/me/hours?notice={notice}"
+        page = a.get(r.headers["location"]).text
+        assert 'name="last_name"' in page and "Save and get the certificate" in page
+        assert certificates.count == 0 and not profiles[a.uid].last_name
+    page = a.post(url, data={"period": "all", "last_name": " Lee "}).text
+    assert "Zelda Lee" in page and "Signature code" in page
+    assert profiles[a.uid].last_name == "Lee" and not profiles[a.uid].name_changed_at
+    assert 'name="last_name"' not in a.get("/me/hours").text
+    # a name already there is never replaced from here
+    a.post(url, data={"period": "2026-10", "last_name": "Other"})
+    assert profiles[a.uid].last_name == "Lee"
+
+
+def test_the_hours_page_lists_ones_own_certificates_by_nonprofit():
+    (a, m, org), (b, theirs, _) = _hired("Zelda"), _hired("Bianca")
+    _shift(m, 3, 180, org.uid)
+    _shift(theirs, 4, 120, org.uid)
+    mine = _certify(a, orgs()[0].id, "all")
+    other = _certify(b, orgs()[0].id, "all")
+    page = a.get("/me/hours").text
+    assert orgs()[0].name in page and "3 hours" in page and f'href="{mine}"' in page
+    assert other not in page and other.rsplit("/", 1)[1] not in page
+    # it stays reachable when the nonprofit later takes the hours back
+    (s,) = shifts(where="match_id = ? AND confirmed_minutes = 180", where_args=[m.id])
+    shifts.update(id=s.id, status="no_show", confirmed_minutes=None)
+    page = a.get("/me/hours").text
+    assert "No confirmed hours yet" in page and f'href="{mine}"' in page
+    a.post(mine + "/withdraw")
+    assert mine not in a.get("/me/hours").text
+
+
+def test_a_certificate_says_whom_to_ask_and_older_ones_stay_as_issued(anon):
+    a, mine, org = _hired("Zelda")
+    profiles.update(id=a.uid, last_name="Lee", email="zelda@example.com")
+    _shift(mine, 3, 180, org.uid)
+    # one from before the nonprofit's address, email and the type were on certificates
+    old = _certify(a, orgs()[0].id, "2026-10").rsplit("/", 1)[1]
+    c = certificates[old]
+    snap = json.loads(c.snapshot)
+    del snap["kind"], snap["org"]["address"], snap["org"]["email"]
+    certificates.update(
+        id=old, snapshot=json.dumps(snap), signature=signing.sign(snap, old)
+    )
+    # asking again gives the same one back: the link already handed out keeps working
+    assert _certify(a, orgs()[0].id, "2026-10").endswith(old)
+    where = {
+        "street_address": "12 Example St, Los Angeles",
+        "hours_email": "ask@example.org",
+    }
+    r = org.post(
+        f"/org/organization/{orgs()[0].id}",
+        data={"about": "", "website": "", "confirms_hours": "1", **where},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    openings.update(id=mine.opening_id, recurrence="weekly")
+    shifts.insert(
+        match_id=mine.id, starts_at="2026-09-05T09:00", status="completed", kind="added",
+        created_by=org.uid, confirmed_minutes=60, marked_by=org.uid,
+        marked_at="2026-10-30T10:00:00",
+    )  # fmt: skip
+    new = _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1]
+
+    page = a.get(f"/hours/certificate/{new}").text
+    drawn = " ".join(_pdf_strings(a.get(f"/hours/certificate/{new}.pdf").content))
+    for shown in (page, drawn):
+        for text in (
+            *where.values(), "ongoing", "September 2026", "October 2026", "Date",
+            "Pat Doe, coordinator", "Signature of the nonprofit",
+        ):  # fmt: skip
+            assert text in shown, text
+        for never in ("zelda@example.com", "Phone", "birth", "Case number", "CalFresh"):
+            assert never not in shown
+    check = anon.get(f"/check/{new}").text
+    assert "Genuine certificate" in check
+    assert not any(v in check for v in where.values())
+
+    assert "Genuine certificate" in anon.get(f"/check/{old}").text
+    before = a.get(f"/hours/certificate/{old}").text
+    assert "ask@example.org" not in before and "Type of volunteering" not in before
+    assert a.get(f"/hours/certificate/{old}.pdf").status_code == 200
+
+
+def test_share_names_the_nonprofit_and_the_hours_and_nobody():
+    a, m, org = _hired("Zelda")
+    _shift(m, 3, 180, org.uid)
+    cert = _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1]
+    for path in ("/me/hours", "/history"):
+        r = a.get(path)
+        (text,) = re.findall(r'data-share="([^"]*)"', r.text)
+        assert text == (
+            f"I volunteered 3 hours with {orgs()[0].name} through Causematch. "
+            f"{public_base_url()}/login?from=share"
+        )
+        assert "Zelda" not in text and "Lee" not in text and cert not in text
+        assert 'src="/static/share.js"' in r.text
+        assert (
+            r.headers["content-security-policy"]
+            == a.get("/matches").headers["content-security-policy"]
+        )
 
 
 def test_certificate_needs_a_last_name():
@@ -317,8 +433,8 @@ def test_certificate_needs_a_last_name():
         data={"period": "all"},
         follow_redirects=False,
     )
-    assert r.headers["location"] == "/history?notice=name" and certificates.count == 0
-    assert "last name" in a.get("/history?notice=name").text
+    assert r.headers["location"] == "/me/hours?notice=name" and certificates.count == 0
+    assert "last name" in a.get("/me/hours?notice=name").text
 
 
 def test_a_new_certificate_for_the_same_period_replaces_the_earlier_one(anon):
@@ -449,7 +565,7 @@ def test_check_link_says_withdrawn_and_nothing_else(anon):
     ):
         assert text not in r.text, text
     assert a.get(f"/hours/certificate/{cid}").status_code == 404
-    assert "Get a certificate" in a.get("/history").text
+    assert "Get a certificate" in a.get("/me/hours").text
     assert _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1] != cid  # a new one
 
     # deleting the account withdraws the rest the same way
@@ -479,7 +595,8 @@ def _inflate(data):
 def _pdf_content(raw):
     """The page content of a PDF made by app.certificate, inflated: its drawing and text
     operators, so a test can read what was put on the pages without a PDF library."""
-    streams = re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.DOTALL)
+    # only "\n" around the bytes: they may end in "\r" themselves
+    streams = re.findall(rb"stream\n(.*?)\nendstream", raw, re.DOTALL)
     return "\n".join(
         _inflate(s).decode("latin-1") for s in streams if b"BT" in _inflate(s)
     )
