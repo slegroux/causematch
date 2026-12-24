@@ -107,7 +107,7 @@ def pages(anon, user, coord):
     newcomer = TestClient(app)
     sign_in(newcomer)
     liker = volunteer("Lee")  # liked once, not yet asked the after-first-like card
-    profiles.update(id=liker.uid, heard_from="")
+    profiles.update(id=liker.uid, heard_from="", volunteered_last_year="")
     admin = admin_client()
     (shift,) = shifts(where="match_id = ? AND status = 'scheduled'", where_args=[m.id])
     shifts.insert(  # confirmed hours, so My hours offers a certificate and one exists
