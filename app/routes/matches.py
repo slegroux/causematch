@@ -178,6 +178,13 @@ def MatchRow(m):
             cls="space-y-1.5",
         )
         if m["screening_pending"]
+        # matched but not booked: the last shift is over or was cancelled. The opening's
+        # own date here would read as a promise to come
+        else Div(
+            P("No shift booked", cls="text-sm font-semibold text-ink"),
+            P("Ask in the chat about another time.", cls=TextPresets.muted_sm),
+        )
+        if accepted and shift is None
         else Div(
             Meta(
                 CALENDAR,
