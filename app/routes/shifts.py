@@ -5,12 +5,14 @@ from fasthtml.common import (
     H1,
     H2,
     A,
+    Details,
     Div,
     Hidden,
     P,
     Redirect,
     Response,
     Span,
+    Summary,
     Textarea,
 )
 from fasthtml.common import Form as PlainForm
@@ -66,29 +68,23 @@ NOTICE = {
 }
 
 
-def ShiftCard(s, *actions, for_org=True, state=None):
-    """for_org=True: a coordinator's card, naming the volunteer; else the org's name.
-    state: a SHIFT_STATUS key; by default the shift's status (a started, unmarked one is
-    "to_mark")."""
+def ShiftCard(s, *actions, state=None):
+    """A volunteer's own shift. state: a SHIFT_STATUS key; by default the shift's status
+    (a started, unmarked one is "to_mark")."""
     state = state or ("to_mark" if s["status"] == "scheduled" else s["status"])
     return Div(
-        status_pill(SHIFT_STATUS, state, "org" if for_org else "volunteer"),
+        status_pill(SHIFT_STATUS, state, "volunteer"),
         Div(
-            None if for_org else OrgFace(s["org"], s["logo"], s["photo"], s["slug"]),
+            OrgFace(s["org"], s["logo"], s["photo"], s["slug"]),
             Div(
                 P(s["title"], cls="font-bold leading-snug text-ink"),
-                VolunteerHeader(s["name"], s["photo_key"]) if for_org else None,
                 P(
-                    f"{when(s['starts_at'], s['duration_minutes'])}"
-                    + ("" if for_org else f" · {s['org']}"),
+                    f"{when(s['starts_at'], s['duration_minutes'])} · {s['org']}",
                     cls=TextPresets.muted_sm,
                 ),
                 # the hours the nonprofit confirmed, on an attended shift
-                P(
-                    f"{minutes_label(s['confirmed_minutes'])} confirmed",
-                    cls=TextPresets.muted_sm,
-                )
-                if s["status"] == "completed" and s["confirmed_minutes"]
+                P(f"{confirmed} confirmed", cls=TextPresets.muted_sm)
+                if (confirmed := confirmed_hours(s))
                 else None,
                 cls="min-w-0 space-y-2",
             ),
@@ -96,6 +92,102 @@ def ShiftCard(s, *actions, for_org=True, state=None):
         ),
         *actions,
         cls="w-full space-y-2 p-4 " + CARD,
+    )
+
+
+def confirmed_hours(s):
+    if s["status"] == "completed" and s["confirmed_minutes"]:
+        return minutes_label(s["confirmed_minutes"])
+    return ""
+
+
+def same_shift(rows):
+    """A coordinator's rows, one per volunteer, as lists of those who share a shift: the
+    same opening and time. In the order of each list's first row."""
+    shifts = {}
+    for s in rows:
+        key = (s["org"], s["title"], s["starts_at"], s["duration_minutes"])
+        shifts.setdefault(key, []).append(s)
+    return list(shifts.values())
+
+
+def OrgShiftCard(rows, person):
+    """One shift with everyone on it. person(s, alone): what the card says of one
+    volunteer and offers for them; alone: nobody else is on it."""
+    s = rows[0]
+    return Div(
+        P(s["title"], cls="font-bold leading-snug text-ink"),
+        P(when(s["starts_at"], s["duration_minutes"]), cls=TextPresets.muted_sm),
+        *[
+            Div(
+                *person(r, len(rows) == 1),
+                cls="space-y-2 border-t border-line pt-3",
+            )
+            for r in rows
+        ],
+        cls="w-full space-y-3 p-4 " + CARD,
+    )
+
+
+def Person(s, *beside):
+    return Div(
+        VolunteerHeader(s["name"], s["photo_key"]),
+        *beside,
+        cls="flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
+    )
+
+
+def ToMark(s, _):
+    pill = status_pill(SHIFT_STATUS, "to_mark", "org")
+    return Person(s, pill), ToMarkForm(s), repeat_of(s)
+
+
+def Marked(s, _):
+    """What was recorded, quietly: the one correction waits behind a link."""
+    said = confirmed_hours(s)
+    return (
+        Person(
+            s,
+            P(f"{said} confirmed", cls="text-sm font-semibold text-ink")
+            if said
+            else status_pill(SHIFT_STATUS, s["status"], "org"),
+        ),
+        Details(
+            Summary(
+                "Correct",
+                Span(f" {s['name']}'s record", cls="sr-only"),
+                cls=SMALL_LINK + " cursor-pointer list-none text-sm "
+                "[&::-webkit-details-marker]:hidden",
+            ),
+            P("One correction allowed", cls=TextPresets.muted_sm + " pb-2"),
+            MarkForm(s, corrected=True),
+        ),
+        repeat_of(s),
+    )
+
+
+def Upcoming(s, alone):
+    return (
+        Person(
+            s,
+            # "Still coming?" answered yes from the reminder's link
+            status_pill(
+                SHIFT_STATUS, "confirmed" if s["confirmed"] else "upcoming", "org"
+            ),
+        ),
+        Div(
+            A(
+                "Chat",
+                href=f"/org/chat/{s['match_id']}",
+                cls="uk-btn uk-btn-default",
+            ),
+            repeat_of(s),
+            # with others on the card, it says whose shift goes
+            CancelForm(
+                s["id"], "Cancel this shift" if alone else f"Cancel for {s['name']}"
+            ),
+            cls="flex flex-wrap gap-2",
+        ),
     )
 
 
@@ -164,9 +256,9 @@ def RepeatForm(match_id):
     )
 
 
-def CancelForm(shift_id):
+def CancelForm(shift_id, label):
     return PlainForm(
-        Button("Cancel this shift", cls=ButtonT.default),
+        Button(label, cls=ButtonT.default),
         action=f"/org/shifts/{shift_id}/cancel",
         method="post",
     )
@@ -211,44 +303,19 @@ def org_shifts_page(req):
             Div(
                 Section(
                     "Did they come?",
-                    [ShiftCard(s, ToMarkForm(s), repeat_of(s)) for s in box["to_mark"]],
+                    [OrgShiftCard(g, ToMark) for g in same_shift(box["to_mark"])],
                     "Nothing to mark.",
                 ),
                 Section(
                     "Marked this week",
-                    [
-                        ShiftCard(
-                            s,
-                            P("One correction allowed", cls=TextPresets.muted_sm),
-                            MarkForm(s, corrected=True),
-                            repeat_of(s),
-                        )
-                        for s in box["marked"]
-                    ],
+                    [OrgShiftCard(g, Marked) for g in same_shift(box["marked"])],
                     "Nothing marked this week.",
                 ),
             ),
             # not started yet: nothing to mark, so "Upcoming" rather than "Not marked yet"
             Section(
                 "Upcoming",
-                [
-                    ShiftCard(
-                        s,
-                        Div(
-                            A(
-                                "Chat",
-                                href=f"/org/chat/{s['match_id']}",
-                                cls="uk-btn uk-btn-default",
-                            ),
-                            repeat_of(s),
-                            CancelForm(s["id"]),
-                            cls="flex flex-wrap gap-2 pt-1",
-                        ),
-                        # "Still coming?" answered yes from the reminder's link
-                        state="confirmed" if s["confirmed"] else "upcoming",
-                    )
-                    for s in box["upcoming"]
-                ],
+                [OrgShiftCard(g, Upcoming) for g in same_shift(box["upcoming"])],
                 "No upcoming shifts.",
             ),
             cls="grid items-start gap-x-8 lg:grid-cols-2",
@@ -417,7 +484,7 @@ def history(req):
         Section(
             "Upcoming",
             [
-                ShiftCard(s, AddToCalendar(s), for_org=False, state="upcoming")
+                ShiftCard(s, AddToCalendar(s), state="upcoming")
                 for s in mine["upcoming"]
             ],
             "No upcoming shifts. Like an opening to get one.",
@@ -429,7 +496,6 @@ def history(req):
                     s,
                     SendHoursForm(s) if s["can_send"] else None,
                     *CertificateLink(s),
-                    for_org=False,
                 )
                 for s in mine["past"]
             ],
