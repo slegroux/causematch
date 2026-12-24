@@ -495,6 +495,20 @@ class DatabaseEpoch:
 
 
 database_epochs = db.create(DatabaseEpoch, pk="id")
+
+
+class AdminFactor:
+    """An admin's authenticator (app/totp.py), set up at their first sign-in. No row: not
+    set up yet, or reset."""
+
+    user_id: int
+    secret: str  # base32; the server must recompute codes, so it can't be hashed
+    last_step: int  # the newest code used: it and older ones don't work again
+    recovery_json: str  # SHA-256 of each unused recovery code
+    created_at: str  # UTC
+
+
+admin_factors = db.create(AdminFactor, pk="user_id")
 # One volunteer-side block per volunteer and org; one coordinator-side block per volunteer and
 # org however many coordinators of it pressed the button.
 db.execute("DROP INDEX IF EXISTS block_once")
