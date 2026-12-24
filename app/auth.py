@@ -33,6 +33,7 @@ PUBLIC = [
     r"/org/claim",
     r"/org/claim/search",  # IRS records only (ProPublica), rate-limited
     r"/privacy",
+    r"/terms",
     r"/tasks/reminders",  # not signed in: the scheduler's bearer token guards it
     r"/tasks/urgent",  # the same
     r"/urgent/off/[^/]+",  # an urgent email's unsubscribe link: signed, works signed out

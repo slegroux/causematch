@@ -60,6 +60,8 @@ def PrivacyFooter():
             href="/privacy",
             cls=AT.muted + " inline-flex min-h-11 items-center",
         ),
+        " · ",
+        A("Terms", href="/terms", cls=AT.muted + " inline-flex min-h-11 items-center"),
         cls=TextPresets.muted_sm + " pt-6",
     )
 

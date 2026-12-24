@@ -48,9 +48,7 @@ from app.ui import (
 ar = Router()
 log = logging.getLogger("causematch")
 
-NO_CONSENT = (
-    "Please confirm you're 18 or older and agree to the privacy policy to continue."
-)
+NO_CONSENT = "Please confirm you're 18 or older and agree to the terms and the privacy policy to continue."
 LA_ONLY = "Causematch is only in Los Angeles County for now"
 NO_PLACE = (
     "Tell us where you'll help from: a neighborhood, a ZIP code or your location."
@@ -130,6 +128,8 @@ def OnboardingForm(f=None, error=None, google_photo=False):
                 LabelCheckboxX(
                     Span(
                         "I'm 18 or older and I agree to the ",
+                        A("terms", href="/terms", cls=AT.muted),
+                        " and the ",
                         A("privacy policy", href="/privacy", cls=AT.muted),
                     ),
                     name="consent",

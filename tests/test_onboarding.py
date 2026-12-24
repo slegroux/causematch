@@ -51,7 +51,7 @@ def test_unticked_box_blocks_onboarding_and_the_error_sits_by_the_button(new_use
     r = new_user.post("/onboarding", data=form, follow_redirects=False)
     assert r.status_code == 200
     assert not profile_of(new_user).onboarded_at
-    message = "Please confirm you're 18 or older and agree to the privacy policy"
+    message = "Please confirm you're 18 or older and agree to the terms and the privacy policy"
     bar = r.text.split("cm-savebar")[1]
     assert message in r.text and message in bar
     assert (
@@ -225,7 +225,9 @@ def test_an_onboarding_error_echoes_only_a_rounded_point(new_user):
         },
         follow_redirects=False,
     )
-    assert r.status_code == 200 and "agree to the privacy policy" in r.text
+    assert (
+        r.status_code == 200 and "agree to the terms and the privacy policy" in r.text
+    )
     assert "056789" not in r.text and "234561" not in r.text
     assert 'value="34.06"' in r.text
 

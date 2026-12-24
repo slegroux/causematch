@@ -844,6 +844,18 @@ def test_privacy_is_linked_from_consent_login_pages_and_footer(anon, new_user):
     assert "I agree to the" in new_user.get("/onboarding").text  # the consent's link
 
 
+def test_terms_are_public_linked_and_part_of_the_consent(anon, new_user):
+    r = anon.get("/terms", follow_redirects=False)
+    text = r.text.replace("&#x27;", "'")
+    assert r.status_code == 200 and "hello@causematch.test" in text
+    assert "We don't run, supervise or insure any volunteer activity" in text
+    for page in ("/login", "/org/login", "/org/claim"):
+        assert 'href="/terms"' in anon.get(page).text, page
+    onboarding = new_user.get("/onboarding").text
+    assert onboarding.index("I agree to the") < onboarding.index('href="/terms"')
+    assert "from the backups within about 40 days" in anon.get("/privacy").text
+
+
 def test_contact_email_is_required_in_production():
     from app.config import contact_email
 
