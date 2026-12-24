@@ -198,15 +198,26 @@ body:has(.cm-tabbar) .cm-composer {
   background-color: hsl(var(--cm-parks));
   border-radius: 9999px;
 }
-/* The opening form (app/routes/org.py): the homelessness note is always shown (muted) and
-   read with the adults-only checkbox; for that cause the confirmation stands out and says
-   what qualifies (group shifts). :has() needs no script; .cm-homeless covers a form drawn
-   with that cause, and browsers without :has(). */
-.cm-homeless-note {
-  color: hsl(var(--cm-ink-muted));
+/* A form's message about one answer, under its field (app/ui.py show_error) */
+.cm-error {
+  color: #b42318;
+  font-weight: 700;
+}
+[aria-invalid="true"] {
+  border-color: #b42318;
+}
+/* The opening form (app/routes/org.py): for homelessness services alone, the adults-only
+   confirmation stands out and says what qualifies (group shifts). :has() needs no script;
+   .cm-homeless covers a form drawn with that cause. A browser without :has() always
+   shows the note. */
+@supports selector(:has(*)) {
+  .cm-homeless-note {
+    display: none;
+  }
 }
 form:has(select[name="cause"] option[value="homelessness-services"]:checked) .cm-homeless-note,
 form.cm-homeless .cm-homeless-note {
+  display: block;
   color: hsl(var(--cm-brand-ink));
   font-weight: 700;
 }
