@@ -1,0 +1,157 @@
+WEBVTT
+
+00:00:00.250 --> 00:00:01.718
+Welcome to Causematch.
+
+00:00:01.718 --> 00:00:05.256
+This is the admin's tour, for the people who run it.
+
+00:00:05.256 --> 00:00:11.596
+An admin decides which nonprofits get in, handles reports, and follows how the pilot is doing.
+
+00:00:11.596 --> 00:00:15.000
+The people and nonprofits you'll see are invented.
+
+00:00:16.000 --> 00:00:19.319
+Admins use the same sign-in page as nonprofits.
+
+00:00:19.319 --> 00:00:23.273
+Ada types an email address, and opens the link we send.
+
+00:00:23.273 --> 00:00:25.250
+For most people that's all.
+
+00:00:26.200 --> 00:00:33.212
+Admins can see more than anyone else, so they have a second step: a code from an authenticator app on their phone.
+
+00:00:33.212 --> 00:00:38.563
+The first time, Ada scans this square with the app, and types the six digits it shows.
+
+00:00:38.563 --> 00:00:40.900
+After that, it's just the six digits.
+
+00:00:41.860 --> 00:00:44.687
+Then come recovery codes, shown only once.
+
+00:00:44.687 --> 00:00:52.160
+Each one gets Ada in a single time if the phone is lost, so they belong in a password manager or a safe place.
+
+00:00:53.120 --> 00:01:01.493
+The admin home has a line for each job: the pilot's numbers, reports, nonprofits, requests to join, and who the admins are.
+
+00:01:01.493 --> 00:01:04.420
+The same pages are in the tabs at the top.
+
+00:01:05.380 --> 00:01:08.332
+The most common job is here, under Claims.
+
+00:01:08.332 --> 00:01:11.777
+A claim is someone asking to manage a nonprofit.
+
+00:01:11.777 --> 00:01:17.330
+The card shows the nonprofit, its tax ID, the person, and their email address.
+
+00:01:18.280 --> 00:01:22.765
+Before saying yes, take a minute to check that the person really works there.
+
+00:01:22.765 --> 00:01:25.910
+Does the email address match the nonprofit's website?
+
+00:01:25.910 --> 00:01:28.473
+If in doubt, call the number on their site.
+
+00:01:28.473 --> 00:01:35.230
+The app warns you when something looks off, for example, when the name they typed isn't the one in the tax records.
+
+00:01:36.180 --> 00:01:38.620
+Approve does everything in one tap.
+
+00:01:38.620 --> 00:01:44.337
+The nonprofit is verified, Dana can sign in and post, and an email tells them so.
+
+00:01:44.337 --> 00:01:46.359
+Decline also sends an email.
+
+00:01:46.359 --> 00:01:50.960
+Until a nonprofit is verified, volunteers never see its openings.
+
+00:01:51.920 --> 00:01:56.152
+Organizations lists every nonprofit, and whether it's verified.
+
+00:01:56.152 --> 00:02:02.600
+Look up checks a tax ID against public records, for a nonprofit that was added without a claim.
+
+00:02:03.550 --> 00:02:06.728
+Reports come from volunteers and from nonprofits.
+
+00:02:06.728 --> 00:02:10.750
+Each says who reported whom, the reason, and what they wrote.
+
+00:02:11.710 --> 00:02:12.798
+Then Ada decides.
+
+00:02:12.798 --> 00:02:15.038
+Dismiss, if there's nothing to do.
+
+00:02:15.038 --> 00:02:17.727
+Remove photo, if that's the only problem.
+
+00:02:17.727 --> 00:02:21.759
+Or suspend the person, which stops them from using Causematch.
+
+00:02:21.759 --> 00:02:26.240
+When the report is about a nonprofit, the choice is to deactivate it.
+
+00:02:26.240 --> 00:02:28.480
+This one is harmless, so: dismiss.
+
+00:02:29.430 --> 00:02:33.198
+Volunteers and nonprofits can block each other, on their own.
+
+00:02:33.198 --> 00:02:37.460
+If one of them asks, because it was a mistake, Ada can undo it here.
+
+00:02:38.410 --> 00:02:40.839
+Metrics shows how the pilot is doing.
+
+00:02:40.839 --> 00:02:51.016
+How many volunteers there are, how often a like gets a yes, how fast nonprofits reply, how many first shifts really happen, and how many people come back.
+
+00:02:51.016 --> 00:02:53.380
+These are totals only, never names.
+
+00:02:54.330 --> 00:03:01.624
+Further down, the same numbers by cause, by how a nonprofit was introduced, and by how volunteers heard about us.
+
+00:03:01.624 --> 00:03:07.110
+With very few people, a rate reads, too few, instead of a number that would mislead.
+
+00:03:07.110 --> 00:03:09.950
+Everything downloads as a spreadsheet file.
+
+00:03:10.910 --> 00:03:12.695
+Last, the admins themselves.
+
+00:03:12.695 --> 00:03:22.197
+If a colleague loses both their phone and their recovery codes, another admin resets their second step here, after checking it's really them asking.
+
+00:03:22.197 --> 00:03:25.130
+That's why there should always be two admins.
+
+00:03:26.090 --> 00:03:28.889
+It helps to know what an admin doesn't do.
+
+00:03:28.889 --> 00:03:32.022
+Admins don't choose volunteers: nonprofits do.
+
+00:03:32.022 --> 00:03:36.354
+They don't confirm hours: only the nonprofit that was there can.
+
+00:03:36.354 --> 00:03:41.020
+And background checks stay between each nonprofit and its volunteers.
+
+00:03:42.020 --> 00:03:47.219
+That's the admin's side: check who gets in, answer reports, and watch the numbers.
+
+00:03:47.219 --> 00:03:48.550
+Thanks for watching.

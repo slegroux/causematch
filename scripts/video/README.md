@@ -167,8 +167,12 @@ scripts/video/make_tours.sh nonprofit            # one
 ```
 
 It needs `make_demo_video.sh setup` once. The videos, their captions (`.vtt`), posters and
-chapter times (`.chapters.json`) land in `$CAUSEMATCH_VIDEO_WORK/tours/<role>/`; nothing is
-copied into the repo.
+chapter times (`.chapters.json`) land in `$CAUSEMATCH_VIDEO_WORK/tours/<role>/`. The website
+shows smaller copies, `site/assets/tour-<role>.mp4`, made by hand from them:
+
+```
+ffmpeg -i volunteer.mp4 -vf scale=1280:-2 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 80k -ac 1 -movflags +faststart tour-volunteer.mp4
+```
 
 The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
 `tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence
