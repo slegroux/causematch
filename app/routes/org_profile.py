@@ -170,8 +170,8 @@ def OrgSection(org, f=None, error=None):
                 cls="space-y-1",
             ),
             P(
-                "Hours certificates print these, so a school or a benefits office knows "
-                "whom to ask. The app shows them nowhere else.",
+                "Hours certificates print the address and email below, so a school or a "
+                "benefits office knows whom to ask. The app shows them nowhere else.",
                 cls=TextPresets.muted_sm,
             ),
             Field(
