@@ -589,6 +589,29 @@ def test_a_screening_opening_stores_its_kind_and_its_card_says_so(coord, user):
     )
 
 
+def test_a_screening_link_is_https_and_goes_when_screening_does(coord):
+    steps = {
+        "screening": "1",
+        "screening_kind": "background_check",
+        "screening_note": "Fill in the form.",
+    }
+    r = post(coord, **steps, screening_url="javascript:alert(1)")
+    assert r.status_code == 200 and "starting with https://" in r.text
+    assert post(coord, **steps, screening_url="https://example.org/check").is_redirect
+    (o,) = openings(
+        where="screening_url IS NOT NULL AND title = ?",
+        where_args=["Saturday fridge restock"],
+    )
+    assert (o.screening_url, o.screening_note) == (
+        "https://example.org/check",
+        "Fill in the form.",
+    )
+    assert "https://example.org/check" in coord.get(f"/org/openings/{o.id}/edit").text
+    off = {**steps, "screening": "", "screening_url": "https://example.org/check"}
+    assert edit(coord, o, **off).is_redirect
+    assert (openings[o.id].screening_url, openings[o.id].screening_note) == (None, None)
+
+
 def test_kind_of_work_fields_are_optional_and_stored(coord):
     post(coord)
     (o,) = openings(where="title = ?", where_args=["Saturday fridge restock"])

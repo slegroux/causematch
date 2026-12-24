@@ -4,7 +4,7 @@ coordinator confirms it (data.decide, data.confirm_screening)."""
 from html import unescape
 
 import pytest
-from conftest import PANTRY, coordinator, coordinator_for, volunteer
+from conftest import PANTRY, coordinator, coordinator_for, uid_of, volunteer
 from test_match import opening
 
 from app import data, notify
@@ -302,3 +302,25 @@ def test_closing_releases_the_held_matches_and_a_held_full_opening_leaves_the_de
         f"The opening closed before {data.org_name_of(oid)} confirmed your screening."
     )
     assert matches[m1.id].status == "accepted"  # cleared: closing leaves their shift
+
+
+def test_only_a_held_volunteer_sees_how_to_do_the_screening(user):
+    """The link and the instructions: not on the card or a waiting like, on Matches once
+    accepted, and gone when the nonprofit confirms."""
+    oid = screened_opening()
+    url = "https://example.org/start"
+    openings.update(id=oid, screening_url=url, screening_note="Bring <b>ID</b>")
+    coord, _ = coordinator_for(0)
+    m = data.swipe(uid_of(user), oid, True)
+    assert url not in user.get(f"/deck?card={oid}").text
+    assert url not in user.get("/matches").text
+    data.decide(coord, m.id, True)
+    page = user.get("/matches").text
+    assert f'href="{url}"' in page and "Start on example.org" in page
+    assert "Bring &lt;b&gt;ID" in page
+    assert "How to do your screening" in user.get(f"/chat/{m.id}").text
+    # it may be corrected while they wait
+    data.update_opening(coord, oid, screening_url="https://example.org/new")
+    assert "https://example.org/new" in user.get("/matches").text
+    data.confirm_screening(coord, m.id)
+    assert "https://example.org/new" not in user.get("/matches").text

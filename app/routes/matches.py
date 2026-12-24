@@ -175,6 +175,7 @@ def MatchRow(m):
                 f"Waiting for {m['org']} to confirm your screening",
                 cls="text-sm font-semibold text-ink",
             ),
+            ScreeningSteps(m["org"], m["screening_steps"]),
             Meta(PIN, m["neighborhood"]) if m["neighborhood"] else None,
             cls="space-y-1.5",
         )
@@ -234,6 +235,26 @@ def MatchRow(m):
             ),
         ),
         cls="w-full space-y-1.5 p-4 " + CARD,
+    )
+
+
+def ScreeningSteps(org, steps):
+    """How a held volunteer does the nonprofit's own screening: its instructions and its
+    link, or where to ask when it gave neither. The link names its site, so nobody is
+    sent somewhere unexpected."""
+    if not steps["url"] and not steps["note"]:
+        return P("Ask in the chat how to do it.", cls=TextPresets.muted_sm)
+    return Div(
+        P(f"How to do your {steps['words']}", cls="text-sm font-bold text-ink"),
+        P(steps["note"], cls="whitespace-pre-line break-words text-sm text-ink")
+        if steps["note"]
+        else None,
+        EventLink(steps["url"], label="Start on"),
+        P(
+            f"{org} runs this, not Causematch. We never see your documents or results.",
+            cls=TextPresets.muted_sm,
+        ),
+        cls="space-y-1.5 rounded-2xl bg-sand px-4 py-3",
     )
 
 
