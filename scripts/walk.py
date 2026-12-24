@@ -608,6 +608,8 @@ def together(w):
         o.locator("[name=adult_only_ok]").check()
         for box in ("screening", "screening_kind"):
             o.locator(f"[name={box}]").first.evaluate("e => e.click()")
+        o.locator("[name=screening_url]").fill("https://example.org/check")
+        o.locator("[name=screening_note]").fill("Fill in the short form.")
         w.press(o, "Post opening")
         w.sees(o, "Posted")
         st["id"] = o.url.split("posted=")[1].split("&")[0]
@@ -636,7 +638,9 @@ def together(w):
 
     def waits_for_screening():
         w.go(v, "/matches")
-        w.sees(v, "to confirm your screening")
+        w.sees(v, "to confirm your screening", "Fill in the short form.")
+        link = v.get_by_role("link", name="Start on example.org").first
+        need(link.get_attribute("href") == "https://example.org/check", "wrong link")
 
     def confirm_screening():
         w.go(o, "/org/inbox")

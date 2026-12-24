@@ -849,6 +849,9 @@ def _screening_opening(coord, org, sample=False):
         reply_channel="email",
         screening_required=True,
         screening_kind="background_check",
+        screening_url="https://example.org/",
+        screening_note="Sample: fill in the short form on our screening partner's site. "
+        "We pay for it, and it takes two or three days.",
     )
 
 

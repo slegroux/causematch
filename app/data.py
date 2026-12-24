@@ -1155,6 +1155,19 @@ def _screening_words(kind):
     return f"screening ({label if kind == 'live_scan' else label.lower()})"
 
 
+def _screening_steps(m, o):
+    """{"words", "url", "note"} of how to do the nonprofit's own screening, for the
+    volunteer of a match held for it; None for any other match, a like still waiting
+    included."""
+    if m.status != "accepted" or m.screening_status != "pending":
+        return None
+    return {
+        "words": _screening_words(o.screening_kind),
+        "url": o.screening_url or None,
+        "note": o.screening_note or None,
+    }
+
+
 def my_screenings(uid):
     """This volunteer's clearances, newest first: [{"org", "kind" (the label), "date"
     ("Nov 8, 2026", in Los Angeles)}]. Only what a Screening row holds
@@ -1483,6 +1496,7 @@ def my_matches(uid):
                 "shift": _next_shift(m.id) if accepted else None,
                 # accepted, its first shift held until the nonprofit confirms (decide)
                 "screening_pending": accepted and m.screening_status == "pending",
+                "screening_steps": _screening_steps(m, o),
                 **_face(org, o),
             }
         )
@@ -3658,10 +3672,13 @@ def create_opening(
     languages=(),
     screening_required=False,
     screening_kind=None,
+    screening_url=None,
+    screening_note=None,
 ):
     """Opening id. Only an org member may post; the status always starts open. The kind
     of work (setting ... languages) is optional: "" is not said. screening_kind
-    (choices.SCREENING_KINDS) is kept only when screening_required.
+    (choices.SCREENING_KINDS), screening_url (https) and screening_note are kept only
+    when screening_required.
 
     ValueError without coordinates: an in-person opening needs a place to be ranked.
     """
@@ -3698,6 +3715,8 @@ def create_opening(
             languages=json.dumps(sorted(set(languages))),
             screening_required=bool(screening_required),
             screening_kind=screening_kind if screening_required else None,
+            screening_url=(screening_url or None) if screening_required else None,
+            screening_note=(screening_note or None) if screening_required else None,
         )
     ).id
 
@@ -3867,6 +3886,9 @@ _OPENING_EDITS = {
     "languages": "kind of work",
     "screening_required": None,
     "screening_kind": None,
+    # how to do it: may change under a held match, whose page always shows the latest
+    "screening_url": None,
+    "screening_note": None,
     "reply_channel": None,
 }
 

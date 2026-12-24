@@ -173,6 +173,9 @@ def ChatPage(uid, match_id, role, notice=""):
                 cls=TextPresets.muted_sm,
             ),
             P(shift_line(head), id="chat-shift", cls="text-sm font-bold text-ink"),
+            A("How to do your screening", href="/matches", cls=SMALL_LINK + " text-sm")
+            if role == "volunteer" and head.get("screening_pending")
+            else None,
             AddToCalendar(head["shift"])
             if role == "volunteer" and head["shift"]
             else None,

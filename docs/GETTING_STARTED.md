@@ -63,7 +63,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 2. After your first Like only, **Liked! One quick question** asks whether you volunteered in the last 12 months. It is optional: **Save** or **Skip**.
 3. On **Matches**, under **Your likes**, the like shows **Waiting for the nonprofit**.
 4. When the nonprofit says yes, you get an email ("You're matched with ...") and **It's a match!** appears in the app. Tap **Say hi** to open the chat. If it says no, the like moves to **Past** as **Not this time**.
-5. **Screening required openings:** you're matched and can chat, but no shift is booked yet. Matches shows "Waiting for (the nonprofit) to confirm your screening". The nonprofit confirms its own screening off the app, then confirms it in Causematch, which books your first shift. A nonprofit that has confirmed you once doesn't hold you again.
+5. **Screening required openings:** you're matched and can chat, but no shift is booked yet. Matches shows "Waiting for (the nonprofit) to confirm your screening", with the nonprofit's link and instructions if it gave any. The nonprofit confirms its own screening off the app, then confirms it in Causematch, which books your first shift. A nonprofit that has confirmed you once doesn't hold you again.
 
 ### Matches and chat
 
@@ -114,7 +114,7 @@ The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organizatio
 2. **The opening:** a title, **What will volunteers do?**, and the **Cause**.
 3. **Where and when:** the **ZIP code** (Los Angeles County only; the **Neighborhood** fills in from it), the **Date and time of the next shift** (Los Angeles time, in the future, within 12 months), **How long is a shift?**, and **Does it repeat?** (**One-time**, **Weekly**, **Monthly** or **Flexible / ongoing**).
 4. **Volunteers:** how many you need (1 to 200), whether an orientation is required, and anything volunteers should know.
-5. **Screening (optional):** tick **Volunteers must clear our screening before their first shift** and pick **Which screening?** (**Background check**, **Live Scan fingerprinting**, **Training** or **Other**). You run the screening yourself; Causematch only records that you confirmed it.
+5. **Screening (optional):** tick **Volunteers must clear our screening before their first shift** and pick **Which screening?** (**Background check**, **Live Scan fingerprinting**, **Training** or **Other**). Add the link where volunteers do it and what they should do, if you like: volunteers see both once you accept them. You run the screening yourself; Causematch only records that you confirmed it.
 6. **The adults rule (required):** tick the box that confirms the opening is for adults (18+). Without screening it also confirms there is no one-to-one contact with vulnerable people; with screening it says you screen each volunteer before their first shift. Homelessness services openings are for group shifts only, unless they require your screening.
 7. **More details (optional)** holds the kind of work, languages and skills. Tap **Post opening**.
 

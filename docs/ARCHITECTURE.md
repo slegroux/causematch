@@ -930,6 +930,7 @@ Current migrations:
 - `0024_login_token_channel`: `login_token.channel`, the sign-up channel an emailed link carries. Links sent before it have none.
 - `0025_shift_claimed_minutes`: `shift.claimed_minutes` and `claimed_at`, the hours a volunteer sent. They confirm nothing.
 - `0026_org_certificate_contact`: `org.street_address` and `hours_email`, which new hours certificates print.
+- `0027_screening_steps`: `opening.screening_url` and `screening_note`, how to do the nonprofit's own screening. Only a volunteer it accepted and holds for that screening sees them (`data._screening_steps`).
 
 A new table needs only its class (the `identity` and `retained_identity_hash` tables came that way). Everything else, a new column included, needs a migration, and `check` is what catches one that was forgotten. `tests/fixtures/schema_since_baseline.sql` holds every table as `app/db.py` first created it since the baseline, and `tests/test_security.py` migrates that and expects the columns of a new database.
 
