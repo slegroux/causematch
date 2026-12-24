@@ -10,6 +10,7 @@ from fasthtml.common import (
     P,
     Redirect,
     Response,
+    Script,
     Span,
     Textarea,
 )
@@ -28,7 +29,7 @@ from app import data, notify
 from app.choices import SHIFT_HOURS, SHIFT_LENGTHS, minutes_label
 from app.config import public_base_url
 from app.forms import query, str_form
-from app.routes.hours import SendHoursForm, certificate_anchor
+from app.routes.hours import SendHoursForm, ShareHours, certificate_anchor
 from app.ui import (
     CARD,
     ORG_SECTION,
@@ -395,15 +396,19 @@ def _sync_new_shift_save(req, form, match_id: int):
     return Redirect("/org/shifts")
 
 
-def CertificateLink(s):
-    """An Attended card's way to the nonprofit's card on the Hours page."""
+def AttendedActions(s):
+    """An Attended card's way to the nonprofit's card on the Hours page, and Share."""
     if s["status"] != "completed" or not s["confirmed_minutes"]:
         return []
     return [
-        A(
-            "Get a certificate",
-            href=f"/me/hours#{certificate_anchor(s['org_id'])}",
-            cls="uk-btn uk-btn-default inline-flex",
+        Div(
+            A(
+                "Get a certificate",
+                href=f"/me/hours#{certificate_anchor(s['org_id'])}",
+                cls="uk-btn uk-btn-default inline-flex",
+            ),
+            ShareHours(s["org"], s["confirmed_minutes"]),
+            cls="flex flex-wrap gap-2",
         )
     ]
 
@@ -428,7 +433,7 @@ def history(req):
                 ShiftCard(
                     s,
                     SendHoursForm(s) if s["can_send"] else None,
-                    *CertificateLink(s),
+                    *AttendedActions(s),
                     for_org=False,
                 )
                 for s in mine["past"]
@@ -440,6 +445,7 @@ def history(req):
             href="/me/hours",
             cls=SMALL_LINK + " inline-flex min-h-11 items-center",
         ),
+        Script(src="/static/share.js", defer=True),
         uid=req.scope["uid"],
     )
 

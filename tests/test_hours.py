@@ -353,6 +353,25 @@ def test_the_hours_page_lists_ones_own_certificates_by_nonprofit():
     assert mine not in a.get("/me/hours").text
 
 
+def test_share_names_the_nonprofit_and_the_hours_and_nobody():
+    a, m, org = _hired("Zelda")
+    _shift(m, 3, 180, org.uid)
+    cert = _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1]
+    for path in ("/me/hours", "/history"):
+        r = a.get(path)
+        (text,) = re.findall(r'data-share="([^"]*)"', r.text)
+        assert text == (
+            f"I volunteered 3 hours with {orgs()[0].name} through Causematch. "
+            f"{public_base_url()}/login?from=share"
+        )
+        assert "Zelda" not in text and "Lee" not in text and cert not in text
+        assert 'src="/static/share.js"' in r.text
+        assert (
+            r.headers["content-security-policy"]
+            == a.get("/matches").headers["content-security-policy"]
+        )
+
+
 def test_certificate_needs_a_last_name():
     a, m, org = _hired("Zelda")
     profiles.update(id=a.uid, last_name=None)
