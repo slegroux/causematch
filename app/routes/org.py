@@ -48,7 +48,14 @@ from app.choices import (
     SHIFT_LENGTHS,
     SKILLS,
 )
-from app.forms import HIDDEN_CHARS_MESSAGE, hidden_chars, query, str_form
+from app.forms import (
+    HIDDEN_CHARS_MESSAGE,
+    MAX_URL,
+    hidden_chars,
+    https_url,
+    query,
+    str_form,
+)
 from app.geo import zip_latlon, zip_neighborhood
 from app.match import LA
 from app.routes.deck import OpeningCard
@@ -130,7 +137,13 @@ def DetailsForm(profile, error=None, back="/org"):
     )
 
 
-LIMITS = {"title": 100, "about": 1000, "neighborhood": 80, "notes": 500}
+LIMITS = {
+    "title": 100,
+    "about": 1000,
+    "neighborhood": 80,
+    "notes": 500,
+    "screening_note": 500,
+}
 ADULT_ONLY = (
     "I confirm this opening is for adults (18+) and involves no one-to-one contact "
     "with vulnerable people"
@@ -556,6 +569,8 @@ def opening_fields(o):
         "skills": json.loads(o.skills or "[]"),
         "screening": "1" if o.screening_required else "",
         "screening_kind": o.screening_kind or "",
+        "screening_url": o.screening_url or "",
+        "screening_note": o.screening_note or "",
     }
 
 
@@ -787,6 +802,37 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     ),
                     cls="cm-screening-kinds",
                 ),
+                Div(
+                    Field(
+                        "Link where volunteers do it (optional)",
+                        TextInput(
+                            name="screening_url",
+                            type="url",
+                            inputmode="url",
+                            maxlength=str(MAX_URL),
+                            placeholder="https://",
+                            value=f.get("screening_url", ""),
+                        ),
+                    ),
+                    Field(
+                        "What should they do? (optional)",
+                        Textarea(
+                            f.get("screening_note", ""),
+                            name="screening_note",
+                            rows=3,
+                            maxlength=str(LIMITS["screening_note"]),
+                            placeholder="Which form to fill in, who pays, how long it takes",
+                            cls="uk-textarea",
+                        ),
+                    ),
+                    P(
+                        "Volunteers see these once you accept them. Results go to you, "
+                        "never to Causematch. Please don't ask for documents or Social "
+                        "Security numbers in the chat.",
+                        cls=TextPresets.muted_sm,
+                    ),
+                    cls="cm-screening-kinds space-y-3",
+                ),
                 LabelCheckboxX(
                     Span(
                         Span(ADULT_ONLY, cls="cm-adult-plain"),
@@ -940,6 +986,7 @@ def opening_input(form):
         "languages": form.getlist("languages"),
         "screening": form.get("screening"),
         "screening_kind": text("screening_kind"),
+        "screening_url": text("screening_url"),
     }
 
 
@@ -953,7 +1000,7 @@ def opening_error(f, profile, skip=()):
     for k, n in LIMITS.items():
         if len(f[k]) > n:
             return Wrong(k, f"Too long: {n} characters at most."), None, None
-        if hidden_chars(f[k], multiline=k in ("about", "notes")):
+        if hidden_chars(f[k], multiline=k in ("about", "notes", "screening_note")):
             return Wrong(k, HIDDEN_CHARS_MESSAGE), None, None
     if not f["title"]:
         return Wrong("title", "Give the opening a title."), None, None
@@ -1058,6 +1105,18 @@ def opening_error(f, profile, skip=()):
             None,
             None,
         )
+    if screened and f["screening_url"]:
+        url = https_url(f["screening_url"])
+        if not url:
+            return (
+                Wrong(
+                    "screening_url",
+                    "The link must be a full web address starting with https://.",
+                ),
+                None,
+                None,
+            )
+        f["screening_url"] = url
     if "reply" not in skip and f["reply_channel"] not in {
         v for v, _ in reply_options(bool(profile.contact_phone))
     }:
@@ -1118,6 +1177,8 @@ def _sync_new_opening_save(req, form):
             languages=f["languages"],
             screening_required=f["screening"] == "1",
             screening_kind=f["screening_kind"] or None,
+            screening_url=f["screening_url"],
+            screening_note=f["screening_note"],
         )
     except PermissionError:
         return Refusal(403)
@@ -1190,6 +1251,8 @@ def _sync_edit_opening_save(req, opening_id, form):
             "screening_kind": (f["screening_kind"] or None)
             if f["screening"] == "1"
             else None,
+            "screening_url": f["screening_url"] if f["screening"] == "1" else None,
+            "screening_note": f["screening_note"] if f["screening"] == "1" else None,
         }
         if "cause" not in skip:
             changes["cause"] = f["cause"]

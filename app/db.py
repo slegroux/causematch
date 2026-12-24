@@ -93,6 +93,9 @@ class Opening:
     # stores only that it is required and its kind, never a result
     screening_required: bool
     screening_kind: str  # choices.SCREENING_KINDS key; NULL when not required
+    # how to do it, both optional (migration 0027), for a volunteer held for it
+    screening_url: str  # https only (forms.https_url): the nonprofit's own provider
+    screening_note: str
 
 
 class Profile:

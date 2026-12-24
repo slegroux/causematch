@@ -703,13 +703,14 @@ def Avatar(name, photo_key=None, size="md", **kwargs):
     )
 
 
-def EventLink(url, cls=""):
-    """The opening as the nonprofit advertises it, in a new tab: "See it on example.org ↗".
+def EventLink(url, cls="", label="See it on"):
+    """A nonprofit's own link, in a new tab, naming its site: "See it on example.org ↗"
+    (the opening as it advertises it).
     `url` was checked as https when it was saved (forms.https_url)."""
     if not url:
         return None
     return A(
-        f"See it on {domain(url)}",
+        f"{label} {domain(url)}",
         Span(" ↗", aria_hidden="true"),
         Span(" (opens in a new tab)", cls="sr-only"),
         href=url,
