@@ -25,6 +25,7 @@ from app.ui import (
     SHIFT_STATUS,
     SMALL_LINK,
     TITLE,
+    AddToCalendar,
     Choice,
     Field,
     OrgFace,
@@ -379,7 +380,10 @@ def history(req):
         H1("Shifts and hours", cls=TITLE),
         Section(
             "Upcoming",
-            [ShiftCard(s, for_org=False, state="upcoming") for s in mine["upcoming"]],
+            [
+                ShiftCard(s, AddToCalendar(s), for_org=False, state="upcoming")
+                for s in mine["upcoming"]
+            ],
             "No upcoming shifts. Like an opening to get one.",
         ),
         Section(
@@ -509,6 +513,7 @@ def confirm_page(req, shift_id: int):
         P("You told them you're coming. Thanks!", cls="text-sm font-semibold text-ink")
         if s["confirmed_at"]
         else None,
+        AddToCalendar(s),
         Div(
             None
             if s["confirmed_at"]

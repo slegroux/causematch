@@ -252,7 +252,7 @@ def test_the_match_card_keeps_its_ways_out_under_more_and_links_to_the_chat_once
     assert page.count(f'href="/chat/{mid}"') == 1
 
 
-def test_the_match_card_leads_with_chat_and_folds_the_rest_into_more(user):
+def test_the_match_card_shows_the_calendar_and_folds_only_the_ways_out_into_more(user):
     user.post("/swipe", data={"opening_id": opening().id, "liked": "1"})
     mid = matches()[0].id
     data.decide(coordinator_for(0)[0], mid, True)
@@ -261,8 +261,9 @@ def test_the_match_card_leads_with_chat_and_folds_the_rest_into_more(user):
     card, more = page[: page.index("<details")], page[page.index("<details") :]
     assert f'href="/chat/{mid}"' in card  # above More, not below the links
     assert "Next shift" not in page  # it repeats the opening's own time
-    for link in (f"/shifts/{shift['id']}/cancel", f"/shifts/{shift['id']}.ics"):
-        assert f'href="{link}"' in more and link not in card
+    assert f'href="/shifts/{shift["id"]}.ics"' in card  # on the card, not under More
+    assert ".ics" not in more and "Add to calendar" not in more
+    assert f'href="/shifts/{shift["id"]}/cancel"' in more
     # a shift on another day is not a repeat of the opening's time: it is named
     shifts.update(id=shift["id"], starts_at="2099-01-02T09:00")
     assert "Next shift: Fri Jan 2" in user.get("/matches").text

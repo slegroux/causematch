@@ -33,7 +33,6 @@ from app.ui import (
     CHAT,
     HEART,
     MATCH_STATUS,
-    NEXT,
     ORG_SECTION,
     PIN,
     SMALL_LINK,
@@ -186,6 +185,8 @@ def MatchRow(m):
             ),
             cls="space-y-1.5",
         ),
+        # the date's own line: add it without opening anything
+        AddToCalendar(shift) if shift else None,
         A(  # the card's one job: right under the title block, before anything to read
             Icon(CHAT, size=18),
             "Chat",
@@ -194,38 +195,31 @@ def MatchRow(m):
         )
         if accepted
         else None,
+        EventLink(m.get("event_url")),
         Div(*extras, cls="space-y-1.5") if extras else None,
         Details(  # the rarely wanted ways out, behind one tap (no script)
             Summary(
-                "More",
-                Icon(NEXT, size=16, cls="rotate-90"),
-                cls="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 "
-                "text-sm font-semibold text-ink-muted underline underline-offset-4 "
-                "hover:text-ink [&::-webkit-details-marker]:hidden",
+                "More …",
+                cls="uk-btn uk-btn-default min-h-11 cursor-pointer list-none "
+                "[&::-webkit-details-marker]:hidden",
             ),
             Div(
-                AddToCalendar(shift) if shift else None,
-                Div(
-                    A(
-                        "Can't make this one",
-                        href=f"/shifts/{shift['id']}/cancel",
-                        cls=SMALL_LINK,
-                    )
-                    if shift
-                    else None,
-                    EventLink(m.get("event_url")),
-                    A("Withdraw", href=f"/matches/{m['id']}/withdraw", cls=SMALL_LINK)
-                    if m["status"] in ("pending", "accepted") and not m["held"]
-                    else None,
-                    A("Report", href=f"/matches/{m['id']}/report", cls=SMALL_LINK),
-                    None
-                    if m["blocked"]
-                    else A("Block", href=f"/matches/{m['id']}/block", cls=SMALL_LINK),
-                    cls="flex flex-wrap items-center gap-x-5 text-sm",
-                ),
-                cls="space-y-1.5",
+                A(
+                    "Can't make this one",
+                    href=f"/shifts/{shift['id']}/cancel",
+                    cls=SMALL_LINK,
+                )
+                if shift
+                else None,
+                A("Withdraw", href=f"/matches/{m['id']}/withdraw", cls=SMALL_LINK)
+                if m["status"] in ("pending", "accepted") and not m["held"]
+                else None,
+                A("Report", href=f"/matches/{m['id']}/report", cls=SMALL_LINK),
+                None
+                if m["blocked"]
+                else A("Block", href=f"/matches/{m['id']}/block", cls=SMALL_LINK),
+                cls="mt-1 flex flex-wrap items-center gap-x-5 text-sm",
             ),
-            cls="border-t border-line",
         ),
         cls="w-full space-y-1.5 p-4 " + CARD,
     )

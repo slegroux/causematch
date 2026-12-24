@@ -17,14 +17,25 @@ def test_tapping_an_accepted_cards_chat_button_opens_its_chat(phone):
     chat = phone.get_by_role("link", name="Chat")
     # the card leads with Chat: it is the first link, above More and what is folded in it
     card = chat.locator("xpath=ancestor::div[contains(@class, 'rounded-3xl')][1]")
-    first_link = card.get_by_role("link").first
-    assert first_link.inner_text().strip() == "Chat"
     assert (
         chat.bounding_box()["y"]
-        < card.get_by_text("More", exact=True).bounding_box()["y"]
+        < card.get_by_text("More …", exact=True).bounding_box()["y"]
     )
     chat.click()
     phone.wait_for_url(f"**/chat/{match_id}")
+
+
+def test_the_card_shows_add_to_calendar_and_an_outlined_more_button(phone):
+    p = sign_in_page(phone, "(310) 555-0183")
+    accepted_match(p.id)
+    phone.goto("/matches")
+    phone.get_by_role("button", name="Close").click()
+    # visible with nothing opened
+    assert phone.get_by_role("link", name="Apple").is_visible()
+    more = phone.get_by_text("More …", exact=True)
+    assert more.bounding_box()["height"] >= 44
+    assert more.evaluate("e => getComputedStyle(e).borderTopWidth") != "0px"
+    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_the_card_leaves_withdraw_clickable_under_more(phone):
@@ -33,7 +44,7 @@ def test_the_card_leaves_withdraw_clickable_under_more(phone):
     phone.goto("/matches")
     phone.get_by_role("button", name="Close").click()
     assert phone.locator("dialog").evaluate("d => !d.open")
-    phone.get_by_text("More", exact=True).click()
+    phone.get_by_text("More …", exact=True).click()
     phone.get_by_role("link", name="Withdraw").click()
     phone.wait_for_url(f"**/matches/{match_id}/withdraw")
     phone.get_by_role("button", name="Withdraw").click()
