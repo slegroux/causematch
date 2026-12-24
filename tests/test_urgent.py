@@ -271,6 +271,14 @@ def test_post_page_prefills_a_soon_opening_start(shelter):
     assert f'value="{tomorrow("10:00")}"' in page.text
 
 
+def test_post_page_speaks_of_texts_only_when_the_app_sends_them(shelter, monkeypatch):
+    path = f"/org/openings/{shelter.opening.id}/urgent"
+    assert "get a text or email." in shelter.get(path).text
+    monkeypatch.setattr(notify, "_sms", None)  # as in the beta
+    page = shelter.get(path).text
+    assert "get an email." in page and "a text" not in page
+
+
 def test_close_by_the_org_takes_it_out_of_the_deck(shelter, user):
     openings.update(id=shelter.opening.id, starts_at=tomorrow("10:00"))
     post_call(shelter)

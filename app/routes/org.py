@@ -1307,8 +1307,9 @@ def UrgentPage(uid, opening_id, f=None, error=None):
         Form(
             P(
                 "Short of people in the next 48 hours? Volunteers nearby who are free "
-                "and turned on last-minute calls see this opening first, and get a "
-                f"text or email. You can post {data.URGENT_PER_DAY} a day.",
+                "and turned on last-minute calls see this opening first, and get "
+                + ("a text or email" if notify.texts_on() else "an email")
+                + f". You can post {data.URGENT_PER_DAY} a day.",
                 cls=TextPresets.muted_sm,
             ),
             Field(
