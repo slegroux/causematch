@@ -1,13 +1,21 @@
 """Walk every role's flows in a demo, pressing the buttons as a person would.
 
-uv run python scripts/walk.py [--desktop] [--screenshots DIR] [--only volunteer signup nonprofit admin together]
+uv run python scripts/walk.py [--desktop] [--screenshots DIR] [--only volunteer signup nonprofit admin together safety]
+PREVIEW_PASSWORD=... uv run python scripts/walk.py --at https://<service>.run.app
 
 Starts a throwaway copy (scripts/demo.py) for each walk and opens it at http://localhost,
 the address people type, not the one the app is configured with. Each step prints `ok` or
 `FAIL <step>: <why>`; a refused request (400 or more), a script error or a page that
 scrolls sideways fails the step it happened in. Exit code 0 only when every step passed.
 Run it before handing a copy to anyone: opening pages doesn't show that their buttons
-work. scripts/smoke_preview.py checks the deployed preview.
+work.
+
+--at walks the deployed preview instead, one walk after the other, since they share its
+data: they suspend a volunteer and close down the demo nonprofit, so reset the demo data
+afterwards (Admin, Reset demo data) and never run it during a demo. It never sends real
+email: every address is a demo one, whose sign-in link the preview shows on the page.
+PREVIEW_PASSWORD comes from the environment only and is never printed.
+scripts/smoke_preview.py is the short check after a deploy.
 """
 
 import argparse
@@ -24,6 +32,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from PIL import Image
@@ -33,6 +42,15 @@ ROOT = Path(__file__).resolve().parents[1]
 PHONE = {"width": 390, "height": 844}
 DESKTOP = {"width": 1280, "height": 900}
 LA = ZoneInfo("America/Los_Angeles")
+RILEY = "riley.walk@demo.causematch.test"
+JORDAN = "jordan.walk@demo.causematch.test"
+SECRET = ""
+
+
+def scrub(text):
+    for form in (SECRET, quote(SECRET, safe="")):
+        text = text.replace(form, "***") if form else text
+    return text
 
 
 def need(ok, why):
@@ -52,16 +70,18 @@ def local(days, hour=9):
 
 
 class Walk:
-    def __init__(self, name, browser, port, log, shots, size):
+    def __init__(self, name, browser, base, log, shots, size):
         self.size = size
         self.name, self.browser, self.log, self.shots = name, browser, log, shots
-        self.base = f"http://localhost:{port}"
+        self.base = base  # with no log, a deployed preview
         self.trouble, self.expected, self.lines, self.failed = [], set(), [], 0
         self.stuck = False
 
     def person(self):
         page = self.browser.new_context(viewport=self.size).new_page()
-        page.set_default_timeout(6000)
+        page.set_default_timeout(6000 if self.log else 20000)
+        if not self.log:
+            page.goto(f"{self.base}/?access={quote(SECRET, safe='')}")
         page.on("response", self._response)
         page.on("pageerror", lambda e: self.trouble.append(f"script error: {e}"))
         return page
@@ -84,7 +104,7 @@ class Walk:
             need(wide <= 0, f"{page.url} scrolls sideways by {wide}px")
             need(not self.trouble, "; ".join(self.trouble))
         except Exception as e:  # noqa: BLE001 - a failing step must not stop the next
-            why = " ".join([*self.trouble, *str(e).split("\n")[:3]])[:400]
+            why = scrub(" ".join([*self.trouble, *str(e).split("\n")[:3]]))[:400]
         self.failed += bool(why)
         # "together" is one story: each step needs the one before
         self.stuck = bool(why) and (
@@ -109,10 +129,13 @@ class Walk:
             page.get_by_text(t).first.wait_for()
 
     def emailed_link(self, page, path, email):
-        before = self.log.read_text().count("FAKE EMAIL")
+        before = self.log.read_text().count("FAKE EMAIL") if self.log else 0
         self.go(page, path)
         page.get_by_label("Email").fill(email)
         self.press(page, "Email me a link")
+        if not self.log:
+            self.press(page, "Open your sign-in link", "link")
+            return self.press(page, "Sign in")
         for _ in range(40):
             sent = self.log.read_text().split("FAKE EMAIL")[before + 1 :]
             for mail in sent:
@@ -290,7 +313,7 @@ def signup(w):
     p, g = w.person(), w.person()
 
     def by_email():
-        w.emailed_link(p, "/login", "riley@example.org")
+        w.emailed_link(p, "/login", RILEY)
         p.wait_for_url("**/onboarding")
 
     def onboarding():
@@ -310,7 +333,7 @@ def signup(w):
     def back_in():
         w.go(p, "/profile")
         w.press(p, "Sign out")
-        w.emailed_link(p, "/login", "riley@example.org")
+        w.emailed_link(p, "/login", RILEY)
         p.wait_for_url("**/deck")
 
     def delete_account():
@@ -323,8 +346,9 @@ def signup(w):
         w.go(g, "/login")
         w.press(g, "Continue with Google", "link")
         need("consent" in g.url, f"no Google page, at {g.url}")
-        g.get_by_label("Subject").fill("ana")
-        g.get_by_label("Email", exact=True).fill("ana@example.org")
+        if w.log:  # a preview asks for none: the account is the browser's own
+            g.get_by_label("Subject").fill("ana")
+        g.get_by_label("Email", exact=True).fill("ana.walk@demo.causematch.test")
         g.locator("button[type=submit]").first.click()
         g.wait_for_url("**/onboarding")
 
@@ -518,7 +542,7 @@ def admin(w):
         c.locator("[name=ein]").fill("99-0000001")
         c.locator("[name=org_name], [name=name]").first.fill("Echo Park Tool Library")
         c.get_by_label("Your name").fill("Jordan Reyes")
-        c.get_by_label("Your email").fill("jordan@toollibrary.example")
+        c.get_by_label("Your email").fill(JORDAN)
         c.get_by_text("I'm authorized to represent this organization").click()
         w.press(c, "Request access")
         w.sees(c, "What happens next")
@@ -564,7 +588,7 @@ def admin(w):
         w.press(p, "Decline")
 
     def claimant_gets_in():
-        w.emailed_link(c, "/org/login", "jordan@toollibrary.example")
+        w.emailed_link(c, "/org/login", JORDAN)
         c.wait_for_url("**/org")
 
     def dismiss_report():
@@ -706,7 +730,7 @@ def together(w):
         v.wait_for_url("**/hours/certificate/*")
         w.sees(v, "Sam Lee", title)
 
-    for page, fn in (
+    steps = (
         (o, front_door),
         (o, post),
         (v, volunteer),
@@ -720,11 +744,127 @@ def together(w):
         (v, send_hours),
         (o, confirm_hours),
         (v, certificate),
-    ):
+    )
+    # a deployed preview's shift can't be moved into the past
+    for page, fn in steps if w.log else steps[:-3]:
         w.step(fn.__name__.replace("_", " "), page, fn)
 
 
-WALKS = {f.__name__: f for f in (volunteer, signup, nonprofit, admin, together)}
+def safety(w):
+    """What an admin does about a report, and what the people it is about then see."""
+    a, o, v, v2 = w.person(), w.person(), w.person(), w.person()
+
+    def front_door():
+        for page in (v, v2):
+            w.go(page, "/login")
+            w.press(page, "Try it as a volunteer")
+            page.wait_for_url("**/deck")
+        w.go(o, "/org/login")
+        w.press(o, "Try it as a nonprofit")
+        o.wait_for_url("**/org")
+        w.go(a, "/org/login")
+        w.press(a, "Try it as an admin")
+        a.wait_for_url("**/admin")
+
+    def match_of(page):
+        w.go(page, "/matches")
+        link = page.locator("a[href^='/chat/']").last.get_attribute("href")
+        return re.search(r"/chat/(\d+)", link).group(1)
+
+    def report(page, path):
+        w.go(page, path)
+        page.locator("[name=reason]").first.evaluate(
+            "e => e.tagName == 'SELECT' ? (e.selectedIndex = 1) : e.click()"
+        )
+        w.press(page, "Send report")
+
+    def act(button, match=""):
+        """Press a report's button; the report then leaves the list."""
+        w.go(a, "/admin/reports")
+        found = a.get_by_role("button", name=button, exact=True)
+        card = a.locator("div", has_text=f"match {match}").filter(has=found).last
+        before = found.count()
+        need(before, f"no report offers {button}")
+        card.get_by_role("button", name=button, exact=True).click()
+        a.wait_for_load_state()
+        w.go(a, "/admin/reports")
+        need(found.count() < before, f"{button} left the report open")
+
+    def remove_photo():
+        act("Remove photo")
+
+    def suspend():
+        match = match_of(v)
+        report(o, f"/org/matches/{match}/report")
+        act("Suspend user", f"{match},")
+        w.go(v, "/deck")
+        need("/login" in v.url, f"a suspended volunteer is still in, at {v.url}")
+
+    def unblock():
+        w.go(v2, f"/matches/{match_of(v2)}/block")
+        w.press(v2, "Block")
+        w.go(a, "/admin/blocks")
+        buttons = a.get_by_role("button", name="Unblock")
+        before = buttons.count()
+        need(before, "the block isn't listed")
+        buttons.first.click()
+        a.wait_for_load_state()
+        w.go(a, "/admin/blocks")
+        need(buttons.count() == before - 1, "still blocked")
+
+    def wrong_ein():
+        w.go(a, "/admin/orgs")
+        a.locator("[name=ein]").first.fill("123")
+        w.press(a, "Look up")
+        w.sees(a, "An EIN is nine digits")
+
+    def look_up():  # asks ProPublica for real, so not in CI
+        w.go(a, "/admin/orgs")
+        a.locator("[name=ein]").first.fill("53-0196605")
+        w.press(a, "Look up")
+        w.sees(a, "ProPublica:")
+
+    def deactivate():
+        w.go(v2, "/login")
+        w.press(v2, "Try it as a volunteer")
+        v2.wait_for_url("**/deck")
+        match = match_of(v2)
+        report(v2, f"/matches/{match}/report")
+        act("Deactivate org", f"{match},")
+        w.go(a, "/admin/orgs")
+        w.sees(a, "· Deactivated")
+        # its openings are closed, and pressing Reopen is refused
+        w.go(o, "/org")
+        closed = o.get_by_role("button", name="Reopen").count()
+        need(closed, "a deactivated nonprofit's openings are still open")
+        w.press(o, "Reopen")
+        w.go(o, "/org")
+        need(
+            o.get_by_role("button", name="Reopen").count() == closed,
+            "a deactivated nonprofit reopened an opening",
+        )
+
+    steps = [front_door, remove_photo, suspend, unblock, wrong_ein, deactivate]
+    if not w.log:
+        steps.insert(-1, look_up)
+    for fn in steps:
+        refused = 403 if fn is deactivate else None
+        w.step(fn.__name__.replace("_", " "), a, fn, refused)
+
+
+WALKS = {f.__name__: f for f in (volunteer, signup, nonprofit, admin, together, safety)}
+
+
+def walk_at(base, names, shots, size):
+    done = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for name in names:
+            w = Walk(name, browser, base, None, shots, size)
+            WALKS[name](w)
+            done.append(w)
+        browser.close()
+    return done
 
 
 def walk(name, shots, size=PHONE):
@@ -749,7 +889,7 @@ def walk(name, shots, size=PHONE):
                 time.sleep(0.5)
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            w = Walk(name, browser, port, log, shots, size)
+            w = Walk(name, browser, f"http://localhost:{port}", log, shots, size)
             WALKS[name](w)
             browser.close()
     finally:
@@ -763,13 +903,22 @@ def main():
     p.add_argument("--screenshots", metavar="DIR", help="save one PNG per step here")
     p.add_argument("--only", nargs="+", choices=WALKS, default=list(WALKS))
     p.add_argument("--desktop", action="store_true", help="not a phone: a laptop")
+    p.add_argument("--at", metavar="URL", help="walk this deployed preview (see above)")
     a = p.parse_args()
     size = DESKTOP if a.desktop else PHONE
     shots = Path(a.screenshots) if a.screenshots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(len(a.only)) as pool:
-        done = list(pool.map(lambda n: walk(n, shots, size), a.only))
+    if a.at:
+        global SECRET
+        SECRET = os.environ.get("PREVIEW_PASSWORD", "")
+        host = urlsplit(a.at).hostname or ""
+        if not SECRET or not a.at.startswith("https://") or "preview" not in host:
+            p.error("--at needs PREVIEW_PASSWORD and a preview's https address")
+        done = walk_at(a.at.rstrip("/"), a.only, shots, size)
+    else:
+        with ThreadPoolExecutor(len(a.only)) as pool:
+            done = list(pool.map(lambda n: walk(n, shots, size), a.only))
     for w in done:
         print(f"--- {w.name}", *w.lines, sep="\n")
     failed = sum(w.failed for w in done)
