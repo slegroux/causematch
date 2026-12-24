@@ -5,14 +5,18 @@ import time
 
 from fasthtml.common import (
     H1,
+    H2,
+    H3,
     A,
     Button,
     Div,
     Form,
     Hidden,
     HttpHeader,
+    Img,
     P,
     Redirect,
+    Span,
 )
 from monsterui.all import Alert, AlertT, TextPresets
 from starlette.concurrency import run_in_threadpool
@@ -29,11 +33,18 @@ from app.config import (
 )
 from app.forms import EMAIL, abuse_key, bad_request, query, str_form
 from app.ui import (
-    CARD,
+    CALENDAR,
+    CROSS,
+    HEART,
+    PEOPLE,
+    PIN,
+    Avatar,
     BigButton,
     CauseChip,
     DemoSignIn,
     Field,
+    Icon,
+    Meta,
     PrivacyFooter,
     Refusal,
     Router,
@@ -223,55 +234,153 @@ def SentPage(email, link=None):
     )
 
 
-def Door(text, href, *what):
-    """One of the front page's two choices: what you get, then the button."""
+def PhonePicture():
+    """A volunteer's phone on an opening, drawn with the deck card's own art and parts. No
+    date, so it never looks out of date."""
+
+    def round_mark(icon, cls):
+        return Span(icon, cls="grid place-items-center rounded-full shadow-warm " + cls)
+
     return Div(
-        *[P(w, cls="text-ink") for w in what],
-        A(
-            text,
-            href=href,
-            cls="uk-btn uk-btn-primary mt-2 h-12 w-full text-lg shadow-warm",
+        Div(Wordmark(small=True), cls="origin-left scale-75 pb-1"),
+        Div(
+            Img(
+                src="/static/img/causes/environment-parks.svg",
+                alt="",
+                cls="h-28 w-full object-cover",
+            ),
+            Div(
+                CauseChip("environment-parks", "Environment & parks"),
+                P(
+                    "Garden planting day",
+                    cls="font-display text-lg font-extrabold leading-snug text-ink",
+                ),
+                Meta(CALENDAR, "Saturday, 10 AM to 2 PM"),
+                Meta(PIN, "18 min by car"),
+                Meta(PEOPLE, "8 spots"),
+                cls="space-y-2 p-4",
+            ),
+            cls="overflow-hidden rounded-3xl border border-line bg-white",
         ),
-        cls="space-y-2 p-6 " + CARD,
+        Div(
+            round_mark(Icon(CROSS, size=24), "h-14 w-14 bg-white text-ink-muted"),
+            round_mark(
+                Icon(HEART, size=28, filled=True), "h-16 w-16 bg-brand text-white"
+            ),
+            cls="flex items-center justify-center gap-8 pt-4",
+        ),
+        cls="absolute left-0 top-0 h-[33rem] w-72 overflow-hidden rounded-[2.5rem] "
+        "border-8 border-ink bg-cream p-3 shadow-warm sm:left-14",
     )
+
+
+def AnswerPicture():
+    """The nonprofit's side of the same day: a volunteer waiting for an answer."""
+    return Div(
+        P("Waiting for you", cls="text-sm font-extrabold text-brand"),
+        Div(
+            Avatar("Jordan", None, "sm"),
+            Div(
+                P("Jordan R.", cls="font-bold leading-tight text-ink"),
+                P("Garden planting day", cls="text-sm text-ink-muted"),
+            ),
+            cls="flex items-center gap-3",
+        ),
+        P("Retired teacher. Happy to drive and to garden.", cls="text-sm text-ink"),
+        Div(
+            Span(
+                "Accept",
+                cls="rounded-full bg-brand px-5 py-2 font-extrabold text-white",
+            ),
+            Span(
+                "Decline",
+                cls="text-sm font-semibold text-ink-muted underline underline-offset-4",
+            ),
+            cls="flex items-center justify-between pt-1",
+        ),
+        cls="absolute bottom-0 right-0 w-72 space-y-2 rounded-3xl border border-line "
+        "bg-white p-5 shadow-warm",
+    )
+
+
+# what a nonprofit does here, in order
+FOR_NONPROFITS = (
+    (
+        "Post what you need",
+        "Say what, where and when. You see the card volunteers will see.",
+    ),
+    (
+        "Choose who comes",
+        "Read a short profile, then accept or decline. Chat once you've said yes.",
+    ),
+    (
+        "Confirm their hours",
+        "One tap after the shift. Volunteers can get a certificate for school or work.",
+    ),
+)
 
 
 @ar("/welcome", methods=["GET"])
 def welcome():
-    """The front page, where "/" sends a signed-out visitor: what Causematch is, then
-    the volunteer's sign-in or the nonprofit's, side by side on a desk."""
+    """The front page, where "/" sends a signed-out visitor: what Causematch is, the
+    volunteer's sign-in or the nonprofit's, and a picture of both sides of a match (made
+    up, and only a picture: nothing in it can be tapped or is read out)."""
     return Div(
-        Div(Wordmark(), cls="flex justify-center pt-10 pb-6"),
-        H1(
-            "Volunteers and nonprofits, matched",
-            cls="text-center font-display text-3xl font-extrabold leading-tight text-ink",
-        ),
-        P(
-            "For Los Angeles County nonprofits that need a hand, and people who want "
-            "to give one.",
-            cls="mt-2 text-center text-lg text-ink-muted",
+        Div(Wordmark(), cls="py-5"),
+        Div(
+            Div(
+                H1(
+                    "Where LA's volunteers and nonprofits ",
+                    Span("meet.", cls="text-brand"),
+                    cls="cm-headline font-display font-black text-ink",
+                ),
+                P(
+                    "Volunteers find openings close to home. Nonprofits choose who "
+                    "comes, and confirm their hours.",
+                    cls="mt-4 max-w-md text-lg text-ink-muted sm:text-xl",
+                ),
+                Div(
+                    A(
+                        "I want to volunteer",
+                        href="/login",
+                        cls="uk-btn uk-btn-primary h-14 px-7 text-lg shadow-warm",
+                    ),
+                    A(
+                        "I'm with a nonprofit",
+                        href="/org/login",
+                        cls="uk-btn uk-btn-default h-14 border-2 border-ink px-7 "
+                        "text-lg",
+                    ),
+                    cls="mt-7 flex flex-col gap-3 sm:flex-row",
+                ),
+            ),
+            Div(
+                Div(
+                    cls="absolute inset-x-0 bottom-6 top-10 rounded-[2.5rem] bg-brand-soft"
+                ),
+                PhonePicture(),
+                AnswerPicture(),
+                aria_hidden="true",
+                cls="relative mx-auto h-[41rem] w-full max-w-md",
+            ),
+            cls="grid items-center gap-10 pb-12 pt-2 lg:grid-cols-2",
         ),
         Div(
-            Door(
-                "I want to volunteer",
-                "/login",
-                "See openings near you that fit your free time. Like one, and the "
-                "nonprofit answers.",
+            H2("For nonprofits", cls="font-display text-2xl font-extrabold text-ink"),
+            Div(
+                *[
+                    Div(
+                        H3(title, cls="text-lg font-extrabold text-ink"),
+                        P(text, cls="mt-1 text-ink-muted"),
+                    )
+                    for title, text in FOR_NONPROFITS
+                ],
+                cls="mt-5 grid gap-6 sm:grid-cols-3",
             ),
-            Door(
-                "I'm with a nonprofit",
-                "/org/login",
-                "Post what you need, choose who comes, and confirm their hours "
-                "after the shift.",
-            ),
-            cls="mt-8 grid items-end gap-4 sm:grid-cols-2",
+            cls="border-t border-line pt-10",
         ),
-        Div(
-            *[CauseChip(c.slug, c.label) for c in data.active_causes()],
-            cls="mt-8 flex flex-wrap justify-center gap-2",
-        ),
-        Div(PrivacyFooter(), cls="text-center"),
-        cls="mx-auto max-w-2xl px-4 pb-10",
+        PrivacyFooter(),
+        cls="mx-auto max-w-6xl px-5 pb-10",
     )
 
 
