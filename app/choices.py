@@ -165,14 +165,15 @@ INTERESTS = [
     ("faith", "Faith communities"),
     ("neighbors", "Meeting neighbors"),
 ]
+MAX_INTERESTS = 6
+MAX_BIO = 280
+MAX_PRONOUNS = 30
+MAX_NAME = 80  # a first or last name
+PRONOUNS = ["she/her", "he/him", "they/them", "she/they", "he/they"]  # suggestions only
+
 # Opening.orientation_required, as volunteers read it before and after they like (an
 # opening without one says nothing)
 ORIENTATION_SHORT = {
     "same_day": "Orientation the same day",
     "separate": "Orientation session first",
 }
-MAX_INTERESTS = 6
-MAX_BIO = 280
-MAX_PRONOUNS = 30
-MAX_NAME = 80  # a first or last name
-PRONOUNS = ["she/her", "he/him", "they/them", "she/they", "he/they"]  # suggestions only
