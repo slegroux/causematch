@@ -1,4 +1,4 @@
-from fasthtml.common import A, Div, P, Script, Ul
+from fasthtml.common import A, Div, Li, Ol, P, Script, Ul
 from monsterui.all import AT, Form, LabelCheckboxX, TextPresets
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
@@ -12,8 +12,9 @@ ar = Router()
 
 # The same words for every EIN: known, unknown or already claimed.
 RECEIVED = (
-    "We'll review your request. If it is approved, we'll email the address you gave "
-    "with where to sign in."
+    "We check that every request comes from the nonprofit itself.",
+    "When yours is approved, we email you a link to the sign-in page.",
+    "Then you can post your first volunteer opening.",
 )
 AUTHORIZED = "I'm authorized to represent this organization"
 
@@ -21,12 +22,12 @@ AUTHORIZED = "I'm authorized to represent this organization"
 def ClaimForm(values=None, error=None):
     v = values or {}
     return SignInPage(
-        "Claim your organization",
+        "Add your nonprofit",
         Form(
             # static/claim.js shows it: without the script, the EIN is typed as before
             Div(
                 Field(
-                    "Find your organization",
+                    "Find your nonprofit",
                     TextInput(
                         id="org-search",
                         type="search",
@@ -46,7 +47,7 @@ def ClaimForm(values=None, error=None):
                 cls="space-y-2",
             ),
             Field(
-                "Organization's EIN",
+                "EIN (its nine-digit tax number)",
                 TextInput(
                     name="ein",
                     value=v.get("ein", ""),
@@ -56,7 +57,7 @@ def ClaimForm(values=None, error=None):
                 ),
             ),
             Field(
-                "Organization name",
+                "Nonprofit's name",
                 TextInput(
                     name="org_name",
                     value=v.get("org_name", ""),
@@ -89,7 +90,7 @@ def ClaimForm(values=None, error=None):
             LabelCheckboxX(AUTHORIZED, name="authorized", value="1"),
             BigButton("Request access"),
             P(
-                "An admin reviews every request before anyone is added.",
+                "We check every request before anyone is added.",
                 cls=TextPresets.muted_sm,
             ),
             action="/org/claim",
@@ -98,7 +99,7 @@ def ClaimForm(values=None, error=None):
         ),
         Script(src="/static/claim.js", defer=True),
         error=error,
-        intro="Ask to manage your nonprofit's volunteer openings.",
+        intro="For nonprofits in Los Angeles County. Post openings and choose who comes.",
         aside=P(
             A(
                 "Already have access? Sign in",
@@ -199,5 +200,12 @@ def _sync_claim_submit(req, form):
         return security.too_many()
     else:
         data.submit_claim(ein, v["org_name"], v["name"], email, "")
-        return SignInPage("Request received", P(RECEIVED, cls="text-ink"))
+        return SignInPage(
+            "Request received",
+            P("What happens next:", cls="text-ink"),
+            Ol(
+                *[Li(x) for x in RECEIVED],
+                cls="cm-steps space-y-2 text-ink",
+            ),
+        )
     return ClaimForm(v, error)

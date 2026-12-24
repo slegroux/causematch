@@ -314,7 +314,9 @@ def Fold(title, *content, open=False, sub=None):
             cls=SUMMARY_SUB,
         )
     else:
-        summary = Summary(title, cls=SUMMARY)
+        # the arrow says there is something to open
+        arrow = Icon(NEXT, size=16, cls="ml-1 rotate-90")
+        summary = Summary(title, arrow, cls=SUMMARY)
     return Details(summary, *content, open=open, cls="space-y-3")
 
 
@@ -577,7 +579,7 @@ def TopNav(tabs, active, label, home, badges=None, badge_words=None):
             Nav(
                 *[tab(*t) for t in tabs],
                 aria_label=label,
-                cls="order-3 -mx-2 flex w-full gap-1 overflow-x-auto lg:order-2 "
+                cls="cm-tabs order-3 -mx-2 flex w-full gap-1 overflow-x-auto lg:order-2 "
                 "lg:mx-0 lg:ml-6 lg:w-auto lg:flex-1",
             ),
             # uk-container: the same side padding as the page below
