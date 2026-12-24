@@ -920,6 +920,7 @@ Current migrations:
 - `0021_identity_authoritative`: `identity.authoritative`. Existing rows are judged by their address: HOLDER (1) for emailed-link rows, Gmail and googlemail rows on Google, and iCloud, me.com and mac.com rows on Apple; Workspace rows stay NULL, because `hd` was never stored, so they hold nothing, as a JOINER would. The next sign-in by each identity sets the column anew.
 - `0022_screening`: `opening.screening_required` and `opening.screening_kind`, the nonprofit's own screening before a first shift. Existing openings are set to 0, not required; their kind stays NULL. (Merged as `0021_screening`, renumbered since `0021_identity_authoritative` had the number.)
 - `0023_screening_hold`: `match.screening_status` and the `screening` table with its `(volunteer_id, org_id)` index. Existing matches keep NULL: no screening was asked of them. `pending` holds the first shift until a coordinator confirms (`data.confirm_screening`), and a held match takes no spot (`data._filling`).
+- `0024_login_token_channel`: `login_token.channel`, the sign-up channel an emailed link carries. Links sent before it have none.
 
 A new table needs only its class (the `identity` and `retained_identity_hash` tables came that way). Everything else, a new column included, needs a migration, and `check` is what catches one that was forgotten. `tests/fixtures/schema_since_baseline.sql` holds every table as `app/db.py` first created it since the baseline, and `tests/test_security.py` migrates that and expects the columns of a new database.
 
