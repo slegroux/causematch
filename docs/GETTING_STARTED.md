@@ -29,7 +29,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 
 ### Sign up
 
-1. Open `/login` ("Sign in"). Type your email and tap **Email me a link**.
+1. Open the site and tap **I want to volunteer** (`/login`, "Sign in"). Type your email and tap **Email me a link**.
 2. You see **Check your email**. Open the email and tap the link.
 3. A page titled **Sign in to Causematch** says **Sign in as** and your address. Tap **Sign in**.
 4. The first time, you land on onboarding, **Welcome to Causematch**.

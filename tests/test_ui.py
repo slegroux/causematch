@@ -145,6 +145,7 @@ def pages(anon, user, coord):
         (anon, "/auth/fake/consent"),  # the fake Google page (CAUSEMATCH_FAKE_OAUTH=1)
         (anon, "/org/claim"),
         (anon, "/privacy"),
+        (anon, "/welcome"),
         (anon, f"/urgent/off/{data.urgent_off_key(uid)}"),
         (anon, f"/check/{certificate}"),
         (user, f"/hours/certificate/{certificate}/withdraw"),
