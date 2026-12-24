@@ -31,6 +31,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import demo  # scripts/demo.py: refuse_production
 
+from app import totp  # demo put the repo on sys.path
+
 BASE, LOG = sys.argv[1], Path(sys.argv[2])
 # The app's own origin must stay the local one (it refuses posts from any other), so the
 # check link's origin is swapped in the page's text as the page is built (PUBLIC_TEXT), and
@@ -269,6 +271,11 @@ def story(vol, org, adm, gst):
     adm.get_by_role("button", name="Email me a link").click()
     adm.goto(link_after(before, "a***@d"))
     adm.get_by_role("button", name="Sign in").click()
+    adm.wait_for_url("**/admin/second-step")
+    key = adm.locator("code").inner_text().replace(" ", "")
+    adm.get_by_label("Code").fill(totp.code_at(key, int(time.time()) // totp.STEP))
+    adm.get_by_role("button", name="Turn it on").click()
+    adm.get_by_role("link", name="I've saved them").click()
     adm.wait_for_url("**/admin")
     adm.goto("/admin/claims")
     org.goto("/org/claim")
@@ -549,14 +556,14 @@ def story(vol, org, adm, gst):
     side.wait_for_url("**notice=details**")
     side.close()
 
-    # 14. Riley's hours, at the foot of Shifts and hours
+    # 14. Riley's hours, on their own page
     beat("hours")
     hold(0.4)
     tap(vol, vol.get_by_role("link", name="Me").last)
     vol.wait_for_url("**/profile")
     hold(0.4)
-    tap(vol, vol.get_by_role("link", name="Shifts and hours").first)
-    vol.wait_for_url("**/history")
+    tap(vol, vol.get_by_role("link", name="Hours").first)
+    vol.wait_for_url("**/me/hours")
     vol.get_by_text("Confirmed by").first.wait_for()
     hold(0.6)
     smooth_to(vol, vol.get_by_text("Confirmed by").first)
@@ -565,8 +572,6 @@ def story(vol, org, adm, gst):
     # 15. a certificate for Silver Lake Garden Friends: every confirmed shift, the total,
     # a signature code
     beat("certificate")
-    certificates = vol.get_by_role("heading", name="Certificates")
-    smooth_to(vol, certificates)
     period = vol.locator("select[name=period]").first
     smooth_to(vol, period)
     period.select_option("all")

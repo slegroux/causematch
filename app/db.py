@@ -112,7 +112,9 @@ class Profile:
     # JSON list of day slots, "mon_morning" ... "sun_evening"
     availability: str
     frequency: str
-    heard_from: str  # personal|second_degree|public|other
+    # the sign-up link's channel (choices.CHANNELS); before that, an answer:
+    # personal|second_degree|public|other
+    heard_from: str
     other_causes: str
     onboarded_at: str
     created_at: str
@@ -187,6 +189,7 @@ class LoginToken:
     token_hash: str  # SHA-256 of the emailed token; the token itself is never stored
     user_id: int  # a staff link's profile; NULL for a volunteer's link
     email: str  # a volunteer's link (/login): the lowercased address it signs in or up
+    channel: str  # a volunteer's link: where a new account came from (choices.CHANNELS)
     expires_at: str
     used_at: str
 
@@ -495,6 +498,20 @@ class DatabaseEpoch:
 
 
 database_epochs = db.create(DatabaseEpoch, pk="id")
+
+
+class AdminFactor:
+    """An admin's authenticator (app/totp.py), set up at their first sign-in. No row: not
+    set up yet, or reset."""
+
+    user_id: int
+    secret: str  # base32; the server must recompute codes, so it can't be hashed
+    last_step: int  # the newest code used: it and older ones don't work again
+    recovery_json: str  # SHA-256 of each unused recovery code
+    created_at: str  # UTC
+
+
+admin_factors = db.create(AdminFactor, pk="user_id")
 # One volunteer-side block per volunteer and org; one coordinator-side block per volunteer and
 # org however many coordinators of it pressed the button.
 db.execute("DROP INDEX IF EXISTS block_once")
