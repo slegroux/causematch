@@ -104,7 +104,11 @@ def DetailsForm(profile, error=None, back="/org"):
     return Form(
         Input(type="hidden", name="back", value=back),
         H2("Your details", cls=ORG_SECTION),
-        P("Volunteers see your name and role.", cls=TextPresets.muted_sm),
+        P(
+            "Volunteers see your name and role, and certificates of hours you confirm "
+            "print them.",
+            cls=TextPresets.muted_sm,
+        ),
         Field(
             'Your name and role, e.g. "Maria Lopez, volunteer coordinator"',
             TextInput(

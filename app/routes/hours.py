@@ -22,10 +22,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, security
 from app.certificate import (
+    SIGN_HERE,
     build_pdf,
     ein_label,
     long_date,
     month_name,
+    month_totals,
+    org_lines,
     pdf_filename,
 )
 from app.choices import MAX_NAME, SHIFT_HOURS, minutes_label
@@ -413,14 +416,14 @@ def Certificate(c):
             ". The nonprofit confirmed these hours.",
             cls="text-ink",
         ),
-        P(
-            *([f"EIN {ein_label(org['ein'])}"] if org["ein"] else []),
-            *([" - " if org["ein"] else "", org["website"]] if org["website"] else []),
-            cls=TextPresets.muted_sm,
-        )
-        if org["ein"] or org["website"]
-        else None,
+        *[
+            P(text, cls=TextPresets.muted_sm + " break-words")
+            for text in org_lines(snap)
+        ],
         P(period, cls="pt-2 font-bold text-ink"),
+        P(f"Type of volunteering: {snap['kind']}", cls="text-sm text-ink")
+        if snap.get("kind")
+        else None,
         Ul(
             *(
                 Li(
@@ -436,6 +439,14 @@ def Certificate(c):
             ),
             cls="divide-y divide-line",
         ),
+        *[
+            Div(
+                Span(month, cls="text-ink"),
+                Span(minutes_label(minutes), cls="font-bold text-ink"),
+                cls="flex items-baseline justify-between gap-3 text-sm",
+            )
+            for month, minutes in month_totals(snap)
+        ],
         Div(
             Span("Total", cls="font-bold text-ink"),
             Span(minutes_label(snap["minutes"]), cls="text-lg font-extrabold text-ink"),
@@ -450,6 +461,12 @@ def Certificate(c):
             "Signature code: ",
             Span(c["code"], cls="font-mono font-bold tracking-wide text-ink"),
             cls="pt-3 text-ink",
+        ),
+        # on paper only: some offices ask for a signature by hand
+        Div(
+            P(SIGN_HERE, cls="flex-1 border-t border-ink pt-1"),
+            P("Date", cls="w-32 border-t border-ink pt-1"),
+            cls="cm-print-only gap-6 pt-14 text-xs text-ink-muted",
         ),
         cls="w-full space-y-2 p-5 " + CARD,
     )

@@ -49,6 +49,9 @@ class Org:
     photo_key: str  # Photo ("card"): a picture of the org's work, the cards' fallback
     website: str  # https only (forms.https_url)
     confirms_hours: bool  # the org can confirm volunteer hours (NULL or 0: it doesn't)
+    # printed on hours certificates, shown nowhere else; both optional
+    street_address: str
+    hours_email: str  # where to ask about hours the org confirmed
 
 
 class Opening:

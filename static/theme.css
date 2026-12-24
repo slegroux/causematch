@@ -402,7 +402,13 @@ ol.cm-steps {
 }
 
 /* Printing a certificate (app/routes/hours.py): the page alone, without the tab bar and links */
+.cm-print-only {
+  display: none;
+}
 @media print {
+  .cm-print-only {
+    display: flex;
+  }
   .cm-tabbar,
   .cm-noprint {
     display: none !important;

@@ -2019,7 +2019,7 @@ def _is_period(period):
 
 def _confirmed_rows(uid, org_id=None):
     """This volunteer's attended shifts with confirmed hours, oldest first, one dict each:
-    shift_id, org_id, org, ein, website, starts_at, title, minutes, confirmed_at (UTC, when the
+    shift_id, org_id, org, ein, website, address, email, recurrence, starts_at, title, minutes, confirmed_at (UTC, when the
     hours were last confirmed) and by (the coordinator who last
     confirmed them, as their profile names them, else the org's name; as my_hours says)."""
     where, args = "", [uid]
@@ -2032,6 +2032,9 @@ def _confirmed_rows(uid, org_id=None):
             "org": r["org"],
             "ein": r["ein"],
             "website": r["website"],
+            "address": r["street_address"],
+            "email": r["hours_email"],
+            "recurrence": r["recurrence"],
             "starts_at": r["starts_at"],
             "title": r["title"],
             "minutes": r["confirmed_minutes"],
@@ -2039,7 +2042,10 @@ def _confirmed_rows(uid, org_id=None):
             "by": (r["coordinator"] or "").strip() or r["org"],
         }
         for r in _db.db.query(
-            "SELECT s.id AS shift_id, g.id AS org_id, g.name AS org, g.ein, g.website, s.starts_at, "
+            "SELECT s.id AS shift_id, g.id AS org_id, g.name AS org, g.ein, g.website, "
+            "g.street_address, g.hours_email, "
+            "CASE WHEN m.urgent_call_id IS NULL THEN o.recurrence ELSE 'one_time' END "
+            "AS recurrence, s.starts_at, "
             "s.confirmed_minutes, o.title, c.display_name AS coordinator, "
             "coalesce(s.corrected_at, s.marked_at) AS confirmed_at "
             "FROM shift s JOIN match m ON m.id = s.match_id "
@@ -2085,6 +2091,31 @@ def certificate_options(uid):
         }
         for o in sorted(out.values(), key=lambda o: (o["org"].lower(), o["org_id"]))
     ]
+
+
+def _says_the_same(old, new):
+    """Whether an issued certificate's snapshot says what a new one would, apart from the
+    issue date. One from before the nonprofit's address and email and the kind were on
+    certificates counts them as not given, so asking again withdraws it (and its check
+    link) only once the nonprofit has given one of them."""
+    if not old:
+        return False
+    old = {**old, "issued": new["issued"], "kind": old.get("kind", new["kind"])}
+    old["org"] = {"address": "", "email": "", **old["org"]}
+    return old == new
+
+
+def _volunteering_kind(rows):
+    """ "one-time", "ongoing", or "one-time and ongoing": by how often the openings of these
+    hours repeat; a last-minute call's shift is one-time whatever its opening. "" when one
+    of them doesn't say."""
+    kinds = {r["recurrence"] for r in rows}
+    if not all(kinds):
+        return ""
+    once = "one_time" in kinds
+    if kinds == {"one_time"}:
+        return "one-time"
+    return "one-time and ongoing" if once else "ongoing"
 
 
 def _full_name(p):
@@ -2163,7 +2194,10 @@ def issue_certificate(uid, org_id, period, last_name=""):
                 "name": rows[0]["org"],
                 "ein": rows[0]["ein"] or "",
                 "website": rows[0]["website"] or "",
+                "address": rows[0]["address"] or "",
+                "email": rows[0]["email"] or "",
             },
+            "kind": _volunteering_kind(rows),
             "coordinators": sorted({r["by"] for r in rows}, key=str.lower),
             "shifts": [
                 {
@@ -2178,13 +2212,12 @@ def issue_certificate(uid, org_id, period, last_name=""):
             "period": period,
             "issued": _local_now()[:10],
         }
-        same = {k: v for k, v in snapshot.items() if k != "issued"}
         for c in _db.certificates(
             where="volunteer_id = ? AND org_id = ? AND period = ? AND withdrawn_at IS NULL",
             where_args=[uid, org_id, period],
         ):
             old = _verified_snapshot(c) or {}  # one that no longer verifies is no match
-            if {k: v for k, v in old.items() if k != "issued"} == same:
+            if _says_the_same(old, snapshot):
                 return {"id": c.id, "created": False}
         since = (datetime.now(UTC) - timedelta(hours=24)).isoformat(timespec="seconds")
         (issued,) = _db.db.execute(
@@ -5471,13 +5504,21 @@ def set_org_picture(coordinator_uid, org_id, which, processed):
     return key
 
 
-def set_org_details(coordinator_uid, org_id, about, website, confirms_hours):
-    """About text, website (https, or None) and whether the org can confirm volunteer
-    hours, of an org this coordinator belongs to."""
+def set_org_details(
+    coordinator_uid, org_id, about, website, confirms_hours, address="", email=""
+):
+    """About text, website (https, or None), whether the org can confirm volunteer hours,
+    and the street address and contact email its hours certificates print, of an org this
+    coordinator belongs to."""
     with _db.db.conn:
         coordinator_org(coordinator_uid, org_id)
         _db.orgs.update(
-            id=org_id, about=about, website=website, confirms_hours=confirms_hours
+            id=org_id,
+            about=about,
+            website=website,
+            confirms_hours=confirms_hours,
+            street_address=address or None,
+            hours_email=email or None,
         )
 
 
