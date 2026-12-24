@@ -162,7 +162,7 @@ Everything else (the checks before approving, reports, suspensions, blocks, read
 The preview is a separate copy of Causematch filled with sample data, for trying the three roles before you use the live site. Open it with the preview link you were sent, and don't pass the link on.
 
 - **Try it as a volunteer** on `/login` signs you in as Sam, a fresh copy for each tap, with matches, a chat, shifts and hours already confirmed, so a certificate is ready. Nonprofits there answer a like within a few seconds.
-- **Try it as a nonprofit**, on `/login` or `/org/login`, signs you in as the sample coordinator, Pat.
+- **Try it as a nonprofit** on `/org/login` signs you in as the sample coordinator, Pat.
 - **Try it as an admin** on `/org/login` signs you in as the sample admin.
 
 You can also walk through every role with your own addresses. When the preview sends email, you get real emails, marked **[Staging]** in the subject; when it doesn't, each sign-in link appears on the page instead, under "Staging only: no email is sent here".

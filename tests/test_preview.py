@@ -1396,8 +1396,9 @@ def test_the_demo_buttons_sign_in_each_role_in_one_tap(demo):
     assert demo_seed.COORDINATOR[0] == DEMO_COORDINATOR
     browser = TestClient(app, headers={"Authorization": basic()})
     page = browser.get("/login").text
-    for text in ("Demo: you", "Try it as a volunteer", "Try it as a nonprofit"):
-        assert text in page.replace("&#x27;", "'")
+    # each page offers its own role, below the sign-in itself
+    assert "Try it as a nonprofit" not in page
+    assert page.index("Email me a link") < page.index("Try it as a volunteer")
     org_page = browser.get("/org/login").text
     assert (
         "Try it as a nonprofit" in org_page and "Try it as a volunteer" not in org_page

@@ -5,7 +5,6 @@ import time
 
 from fasthtml.common import (
     H1,
-    H2,
     A,
     Button,
     Div,
@@ -110,32 +109,30 @@ def ConfirmPage(action, email, sess, owner):
 
 def ProviderSignIn(for_org=False):
     """Continue with Apple, then Google: each when a provider serves it (app/oauth.py
-    enabled_providers), then the emailed link's heading. for_org: the nonprofit sign-in's,
+    enabled_providers), under the emailed link, the page's one main action. for_org: the nonprofit sign-in's,
     for coordinators and admins."""
     providers = oauth.enabled_providers()
     if not providers:
         return None
     return Div(
+        P("or", cls="text-center text-ink-muted"),
         *[
             A(
                 f"Continue with {label}",
                 href=f"/auth/{name}/start" + ("?for=org" if for_org else ""),
-                cls="uk-btn uk-btn-primary w-full h-12 text-lg shadow-warm",
+                cls="uk-btn uk-btn-default h-12 w-full",
             )
             for name, label in providers
         ],
-        H2("Or get an emailed link", cls="pt-6 font-bold text-ink"),
         cls="flex flex-col gap-3",  # one button per line, apart: they never run together
     )
 
 
 def LoginPage(email="", error=None):
-    """/login: the demo's buttons, Google and Apple when configured, then the emailed
-    link, which signs a volunteer in or, for a new address, up."""
+    """/login: the emailed link, which signs a volunteer in or, for a new address, up;
+    then Google and Apple when configured. A demo's shortcut sits apart, below."""
     return SignInPage(
         "Sign in",
-        DemoSignIn(),
-        ProviderSignIn(),
         Form(
             Field(
                 "Email",
@@ -160,6 +157,7 @@ def LoginPage(email="", error=None):
             method="post",
             cls="space-y-4",
         ),
+        ProviderSignIn(),
         error=error,
         intro=INTRO,
         aside=Div(
@@ -172,6 +170,7 @@ def LoginPage(email="", error=None):
                 A("Nonprofit sign in", href="/org/login", cls="text-brand font-bold"),
                 cls="text-ink-muted",
             ),
+            DemoSignIn(),
             cls="mt-8 space-y-6 text-center",
         ),
     )
