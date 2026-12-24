@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Make the narrated tours, one long video per role, at the same time.
+# Make the narrated tours, one video per role, at the same time.
 #
 #   scripts/video/make_tours.sh [volunteer] [nonprofit] [admin]     (none: all three)
 #

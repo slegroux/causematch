@@ -32,9 +32,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import demo  # scripts/demo.py: refuse_production
 from stage import (  # next to this file
     CURSOR,
+    LAPTOP,
+    MAGNIFY,
     fill_in,
     hold,
     link_in_log,
+    looks_of,
     point,
     problems,
     public_text,
@@ -177,16 +180,14 @@ def story(vol, org, adm, gst):
     beat("front")
     gst.goto("/")
     gst.mouse.move(640, 420)
-    hold(1.5)
-    point(gst, gst.get_by_role("link", name="I want to volunteer").first)
-    hold(1.0)
+    hold(2.2)
     point(gst, gst.get_by_role("link", name="I'm with a nonprofit").first)
 
     # 1. Jordan asks for access
     beat("claim")
     hold(0.6)
-    type_in(org, org.get_by_label("EIN (its nine-digit tax number)"), "99-0000001", 60)
-    type_in(org, org.get_by_label("Nonprofit's name"), "Silver Lake Garden Friends", 25)
+    type_in(org, org.get_by_label("EIN (its nine-digit tax number)"), "99-0000001", 40)
+    fill_in(org, org.get_by_label("Nonprofit's name"), "Silver Lake Garden Friends")
     fill_in(org, org.get_by_label("Your name"), "Jordan Reyes")
     fill_in(org, org.get_by_label("Your email"), "jordan@silverlake.example")
     tap(org, org.get_by_text("I'm authorized to represent this organization"))
@@ -367,7 +368,7 @@ def story(vol, org, adm, gst):
     card.get_by_text("Confirms your hours").wait_for()
     card.get_by_text("You're free Sat mornings").wait_for()  # the reason chips
     mark("deck")
-    hold(5.0)  # the reasons are read out; the heart is tapped as the line says so
+    hold(6.8)  # the reasons are read out; the heart is tapped as the line says so
     tap(vol, vol.get_by_role("button", name="Like").first)
     mark("liked")
     # a first like asks two optional questions: skip them, back to the deck
@@ -426,17 +427,7 @@ def story(vol, org, adm, gst):
     type_in(vol, vol.locator("input[name=msg]"), "Great, see you then!", 55)
     tap(vol, vol.get_by_role("button", name="Send"))
 
-    # 12. the reply lands; the dashboard flags it
-    beat("answer")
-    org.get_by_text("see you then").wait_for()
-    hold(1.2)
-    tap(org, org.get_by_role("link", name="Openings").first)
-    org.wait_for_url("**/org")
-    answer = org.get_by_role("link", name="1 message to answer")
-    point(org, answer)
-    hold(0.6)
-    answer.click()
-    org.wait_for_url("**/org/inbox")
+    org.get_by_text("see you then").wait_for()  # the reply lands
 
     # 13. the shift is on the schedule; after it happens Jordan marks it attended, the
     # hours already filled in
@@ -461,22 +452,11 @@ def story(vol, org, adm, gst):
     org.get_by_text(f"{SHIFT_HOURS} hours confirmed").wait_for()
     hold(0.6)
 
-    # 14. Riley's hours, on their own page
-    beat("hours")
-    hold(0.4)
-    tap(vol, vol.get_by_role("link", name="Me").last)
-    vol.wait_for_url("**/profile")
-    hold(0.4)
-    tap(vol, vol.get_by_role("link", name="Hours").first)
-    vol.wait_for_url("**/me/hours")
-    vol.get_by_text("Confirmed by").first.wait_for()
-    hold(0.6)
-    smooth_to(vol, vol.get_by_text("Confirmed by").first)
-    hold(1.0)
-
-    # 15. a certificate for Silver Lake Garden Friends: every confirmed shift, the total,
-    # a signature code
+    # 14. Riley's confirmed hours, then a certificate: every shift, the total, a signature code
     beat("certificate")
+    vol.goto("/me/hours")
+    vol.get_by_text("Confirmed by").first.wait_for()
+    hold(1.5)
     period = vol.locator("select[name=period]").first
     smooth_to(vol, period)
     period.select_option("all")
@@ -534,13 +514,15 @@ def main():
             record_video_size={"width": 390, "height": 664},
         )
         laptop = {
-            "viewport": {"width": 1280, "height": 800},
-            "record_video_size": {"width": 1280, "height": 800},
+            "viewport": LAPTOP,
+            "record_video_size": LAPTOP,
         }
         jordan_ctx = ctx(record_video_dir=str(OUT / "raw-jordan"), **laptop)
         admin_ctx = ctx(record_video_dir=str(OUT / "raw-admin"), **laptop)
         # a fresh browser, never signed in: it opens a certificate's check link
         guest_ctx = ctx(record_video_dir=str(OUT / "raw-guest"), **laptop)
+        for c in (jordan_ctx, admin_ctx, guest_ctx):
+            c.add_init_script(MAGNIFY)
         vol = phone_ctx.new_page()
         t0 = time.monotonic()
         org = jordan_ctx.new_page()
@@ -592,6 +574,7 @@ def main():
                 },
                 "beats": timeline,
                 "marks": marks,
+                "looks": looks_of({"jordan": org, "admin": adm, "guest": gst}, t0),
             },
             indent=1,
         )

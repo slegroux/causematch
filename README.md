@@ -38,9 +38,9 @@
   <em>Watch the 3-minute walkthrough: a nonprofit and a volunteer, from joining to confirmed hours (narrated, with captions).</em>
 </p>
 
-Every feature, explained, one narrated video for each kind of person:
+Follow one person through the app, one short narrated video for each:
 
-<table><tr><td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>8:01</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>8:00</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>3:50</td></tr></table>
+<table><tr><td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>4:00</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>3:52</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>2:01</td></tr></table>
 
 Causematch matches people with nonprofits across Los Angeles County that need a hand: food insecurity, environment and parks, animal shelters, homelessness services. Volunteers swipe through openings ranked for them, the nonprofit says yes too, and a chat opens. Open source, built with [FastHTML](https://fastht.ml), [MonsterUI](https://monsterui.answer.ai) and SQLite. Status: pre-launch; a password-protected preview is live.
 
