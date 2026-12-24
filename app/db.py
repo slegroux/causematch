@@ -702,7 +702,7 @@ OPENINGS = [
     ),
     (
         5,
-        "Paint the garden's mural with neighborhood kids",
+        "Paint the garden's mural with neighbors",
         ["environment-parks"],
         ["arts", "physical"],
         "Baldwin Hills",
@@ -715,7 +715,7 @@ OPENINGS = [
     ),
     (
         0,
-        "Holiday pantry drive (past sign-up deadline)",
+        "Holiday pantry drive",
         ["food-insecurity"],
         [],
         "Sawtelle",
@@ -815,11 +815,11 @@ ABOUT = {
         "Unload the morning delivery and restock the shelves guests choose from.",
         "Closed-toe shoes. Some lifting.",
     ),
-    "Paint the garden's mural with neighborhood kids": (
-        "Help children sketch and paint a mural on the garden wall, one panel each.",
+    "Paint the garden's mural with neighbors": (
+        "Sketch and paint a mural on the garden wall, one panel each.",
         "Wear clothes that can get paint on them. We supply paint and brushes.",
     ),
-    "Holiday pantry drive (past sign-up deadline)": (
+    "Holiday pantry drive": (
         "Collect and sort holiday food donations at the pantry.",
         "",
     ),

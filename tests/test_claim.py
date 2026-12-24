@@ -36,7 +36,7 @@ FORM = {
     "phone": "(310) 555-0123",
     "authorized": "1",
 }
-RECEIVED = "We'll review your request"
+RECEIVED = "What happens next"
 
 
 def imported(ein=EIN, name="Los Angeles Food Bank"):
@@ -67,6 +67,7 @@ def the_claim():
 
 
 def test_the_claim_page_is_public_and_asks_for_the_right_things():
+    assert 'href="/org/claim"' in TestClient(app).get("/org/login").text  # the way in
     r = TestClient(app).get("/org/claim")
     assert r.status_code == 200
     for name in ("ein", "org_name", "name", "email", "authorized"):
