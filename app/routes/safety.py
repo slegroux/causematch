@@ -346,6 +346,7 @@ def profile_page(req):
                 sub="Confirmed by nonprofits",
             ),
             HubRow(SHIELD, "Privacy policy", "/privacy"),
+            HubRow(SHIELD, "Terms of use", "/terms"),
             HubRow(SIGN_OUT, "Sign out"),
             cls="mt-4 divide-y divide-line overflow-hidden " + CARD,
         ),
@@ -643,6 +644,9 @@ def privacy():
                 "signs up again, the blocks still apply, and a suspension stays in force. "
             )
             + "We keep nothing of this kind for an account with no blocks or reports.",
+            "Our backups are copies of the whole database. What you delete, or we erase, "
+            "is gone from the app at once and from the backups within about 40 days. "
+            "Until then we would only use a backup to bring the app back after a failure.",
         ),
         Section(
             "Seeing or correcting your data",
@@ -659,6 +663,102 @@ def privacy():
             "Do Not Track",
             "We don't track you across other sites or services, so we have nothing to "
             "change when your browser sends a Do Not Track signal.",
+        ),
+        Div(
+            H2("Questions", cls=ORG_SECTION + " mt-6"),
+            P(
+                "Write to ",
+                A(contact, href=f"mailto:{contact}", cls=AT.muted),
+                ".",
+                cls="mt-2",
+            ),
+        ),
+        P(A("Back", href="/", cls=SMALL_LINK), cls="pt-6"),
+    )
+
+
+# --- terms -----------------------------------------------------------------------------------
+
+TERMS_UPDATED = "December 23, 2026"
+
+
+@ar("/terms", methods=["GET"])
+def terms():
+    contact = contact_email()
+    return SimplePage(
+        "Terms of use",
+        P(f"Last updated {TERMS_UPDATED}.", cls=TextPresets.muted_sm + " pt-2"),
+        Section(
+            "What Causematch does",
+            "Causematch introduces volunteers to nonprofits in Los Angeles County. It is "
+            "free. We don't run, supervise or insure any volunteer activity, and we are "
+            "not the employer, agent or partner of any volunteer or nonprofit.",
+            "By using Causematch you agree to these terms. The privacy policy says what "
+            "we do with your data.",
+        ),
+        Section(
+            "Who can use it",
+            "You must be 18 or older. Give true information, keep your sign-in email to "
+            "yourself, and use one account.",
+        ),
+        Section(
+            "If you volunteer",
+            "You decide which openings to like and whether to go. Volunteering can carry "
+            "risks, such as lifting, travel, weather, animals and working with people you "
+            "don't know. Ask the nonprofit what the work involves, follow its safety "
+            "rules, and leave if something feels unsafe. In an emergency call 911.",
+            "You aren't paid, and a shift creates no job. Whether you are covered by any "
+            "insurance is between you and the nonprofit: ask before you start.",
+            "If you can't come, say so in the app as early as you can.",
+        ),
+        Section(
+            "If you act for a nonprofit",
+            "You confirm that you are allowed to act for it. You are responsible for your "
+            "openings being accurate, lawful and for adults only, for the safety, "
+            "training and supervision of volunteers, for any insurance you need, and for "
+            "any screening the work calls for.",
+            "Confirm only hours that a volunteer really did. Use what you learn about "
+            "volunteers only to arrange their volunteering.",
+        ),
+        Section(
+            "What we check, and what we don't",
+            "We look up each nonprofit in public IRS records before its openings are "
+            "shown. We don't check volunteers' identity or background, visit nonprofits, "
+            "or check that what people write is true. A nonprofit's note that it "
+            "completed its own screening is its statement, not ours.",
+        ),
+        Section(
+            "Hours certificates",
+            "A certificate records the hours a nonprofit confirmed. It is not a "
+            "government form, and we can't promise that a school, court or agency will "
+            "accept it: ask them first.",
+        ),
+        Section(
+            "How to behave",
+            "Don't harass, threaten, discriminate against or mislead anyone; ask "
+            "volunteers for money; post anything unlawful or that isn't yours to share; "
+            "or try to break or scrape the app. Report a problem from any match. We may "
+            "remove content, or suspend or close an account, to protect people or the app.",
+        ),
+        Section(
+            "What you post",
+            "It stays yours. You let us store it and show it in the app, to the people "
+            "the privacy policy names, so that Causematch works.",
+        ),
+        Section(
+            "No warranty, and limits on liability",
+            'Causematch is provided "as is". We don\'t promise that it will always work, '
+            "that you will find a match, or how any volunteer or nonprofit will behave.",
+            "As far as the law allows, we aren't liable for injury, loss or damage that "
+            "comes from a volunteer activity, from what a volunteer or nonprofit does, or "
+            "from using or not being able to use the app. Nothing here limits liability "
+            "that the law doesn't let us limit.",
+        ),
+        Section(
+            "Changes, ending and law",
+            "We may change these terms, and will put the new date at the top. If a change "
+            "matters we'll tell you by email or in the app before it applies. You can stop "
+            "at any time and delete your account. California law applies.",
         ),
         Div(
             H2("Questions", cls=ORG_SECTION + " mt-6"),

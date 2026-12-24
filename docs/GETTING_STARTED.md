@@ -41,7 +41,7 @@ The page asks, in this order:
 1. **About you:** your **First name**.
 2. **Where:** **Neighborhood or ZIP** (in Los Angeles County), or **Use my location** if your browser offers it. Then **Getting there** (**Car**, **Transit**, **Bike** or **Walk**) and **Up to (minutes)** (15, 30, 45, 60 or **Any**). Only you see where you are. Nonprofits you like see only the neighborhood, which onboarding fills in from this place: a listed neighborhood as you picked it, a ZIP's neighborhood, and nothing for **Use my location**. You can change or clear it later in **Your profile**.
 3. **What:** for each cause (Food insecurity, Environment & parks, Animal shelters, Homelessness services) pick **Love**, **Open to it** or **Not for me**. Pick at least one Love or Open to it. **Not for me** hides that cause's openings. Below the causes, tick **I need proof of my volunteer hours** if you need them for school, court or a work program: only nonprofits that confirm hours are shown, and you can get a certificate. Ticking it needs your **Last name**, because a certificate carries your full name.
-4. Tick **I'm 18 or older and I agree to the privacy policy**, then tap **Start swiping**.
+4. Tick **I'm 18 or older and I agree to the terms and the privacy policy**, then tap **Start swiping**.
 
 Your free times, the kind of work and the rest can be set later under **Me**, **Preferences**, one page with one **Save**.
 

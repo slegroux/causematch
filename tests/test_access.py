@@ -106,6 +106,7 @@ ROUTES = {
     ("GET", "/profile/delete"): ("volunteer", "own-record"),
     ("POST", "/profile/delete"): ("volunteer", "own-record"),
     ("GET", "/privacy"): ("public", None),
+    ("GET", "/terms"): ("public", None),
     ("GET", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("GET", "/org/matches/{match_id}/block"): ("coordinator", "own-org"),

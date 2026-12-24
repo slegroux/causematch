@@ -89,7 +89,9 @@ def ClaimForm(values=None, error=None):
             LabelCheckboxX(AUTHORIZED, name="authorized", value="1"),
             BigButton("Request access"),
             P(
-                "An admin reviews every request before anyone is added.",
+                "By asking you agree to the ",
+                A("terms of use", href="/terms", cls=AT.muted),
+                ". An admin reviews every request before anyone is added.",
                 cls=TextPresets.muted_sm,
             ),
             action="/org/claim",

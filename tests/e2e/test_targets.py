@@ -57,7 +57,7 @@ def check(page, path):
 
 def test_volunteer_and_sign_in_pages_have_big_targets_and_no_overflow(phone):
     found = {}
-    for path in ("/login", "/org/login", "/org/claim", "/privacy"):
+    for path in ("/login", "/org/login", "/org/claim", "/privacy", "/terms"):
         found[path] = check(phone, path)
     sign_up(phone, "(310) 555-0170")
     found["/onboarding"] = check(phone, "/onboarding")
