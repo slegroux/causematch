@@ -413,7 +413,7 @@ def ReportRow(r):
             _post(f"/admin/reports/{r['id']}/remove-photo", "Remove photo")
             if r["photo_key"]
             else None,
-            cls="flex gap-3 pt-2",
+            cls="flex flex-wrap gap-3 pt-2",
         ),
         cls=BOX,
     )

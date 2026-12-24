@@ -83,6 +83,24 @@ def allowed_origin():
     return _origin(public_base_url())
 
 
+def _our_address(scope, headers):
+    """A redirect to the same page at PUBLIC_BASE_URL when a browser opens the site at
+    another address of it (Cloud Run gives a service two; localhost for 127.0.0.1), else
+    None. There every page would show and every form be refused (same_origin). Only a
+    page visit: scripts, checks and tasks are answered where they knock. The target's
+    host is always ours, never the request's."""
+    ours = allowed_origin()
+    if (
+        scope["method"] not in ("GET", "HEAD")
+        or not (_navigation(headers) and "text/html" in headers.get("accept", ""))
+        or _origin(f"{urlsplit(ours).scheme}://{headers.get('host', '')}") == ours
+    ):
+        return None
+    path = quote(scope["path"], safe="/:@!$&'()*+,;=~-._")
+    query = scope.get("query_string", b"").decode("latin-1")
+    return RedirectResponse(ours + path + (f"?{query}" if query else ""), 307)
+
+
 def same_origin(headers):
     """The request came from one of our own pages: its Origin is exactly ours or, when a
     browser sent no Origin, its Referer is on our origin. Neither: refused."""
@@ -251,9 +269,12 @@ class Guard:
                 h["X-Request-Id"] = rid
             await send(message)
 
-        early = None
         limit = max_body(path)
-        if method in UNSAFE and path not in ORIGIN_EXEMPT and not same_origin(headers):
+        if (early := _our_address(scope, headers)) is not None:
+            pass
+        elif (
+            method in UNSAFE and path not in ORIGIN_EXEMPT and not same_origin(headers)
+        ):
             early = _forbidden()
         elif int(headers.get("content-length") or 0) > limit:
             early = _too_large(path)

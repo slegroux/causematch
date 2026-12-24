@@ -314,7 +314,9 @@ def Fold(title, *content, open=False, sub=None):
             cls=SUMMARY_SUB,
         )
     else:
-        summary = Summary(title, cls=SUMMARY)
+        # the arrow says there is something to open
+        arrow = Icon(NEXT, size=16, cls="ml-1 rotate-90")
+        summary = Summary(title, arrow, cls=SUMMARY)
     return Details(summary, *content, open=open, cls="space-y-3")
 
 

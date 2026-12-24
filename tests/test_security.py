@@ -452,6 +452,35 @@ def test_no_origin_needs_a_same_origin_referer(anon):
     assert r.status_code == 200 and len(notify.get_emailer().sent) == 1
 
 
+def test_a_page_opened_at_another_address_moves_to_the_one_where_forms_work(anon):
+    """A browser at the service's second address (or localhost) would see every page and
+    have every button refused: it is sent to PUBLIC_BASE_URL, path and query kept."""
+    page = {
+        "Host": "other.example",
+        "Accept": "text/html,*/*",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document",
+    }
+    r = anon.get("/login?from=katie", headers=page, follow_redirects=False)
+    assert (
+        r.status_code == 307 and r.headers["location"] == ORIGIN + "/login?from=katie"
+    )
+    # the target is never built from the request's own host, whatever the path
+    r = anon.get("//evil.example/x", headers=page, follow_redirects=False)
+    assert r.headers["location"].startswith(ORIGIN + "/")
+    here = page | {"Host": ORIGIN.removeprefix("https://")}
+    assert anon.get("/login", headers=here, follow_redirects=False).status_code == 200
+    # an uptime check or a task is answered at the address it used
+    script = {"Host": "other.example", "Accept": "*/*"}
+    assert anon.get("/login", headers=script, follow_redirects=False).status_code == 200
+    assert (
+        anon.post(
+            "/login/send", headers={"Origin": "https://other.example"}
+        ).status_code
+        == 403
+    )
+
+
 def test_an_origin_is_matched_exactly(anon):
     for origin in (
         ORIGIN + "/",
