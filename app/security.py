@@ -618,6 +618,11 @@ def verify_limits(phone):
     return ((VERIFY_PER_PHONE, phone),)
 
 
+# An admin's second step (app/routes/second_step.py), right codes and wrong, per admin.
+# Recovery codes are counted per client address instead: 80 random bits need no guard from
+# guessing, and whoever holds only the admin's inbox can't use up the way past SECOND_STEP
+SECOND_STEP = (("second-step", 5, 900), ("second-step-day", 30, 24 * 3600))
+RECOVERY_PER_IP = (("recovery-ip", 20, 900),)
 LINK_PER_IP = (("link-ip", 20, 3600),)
 LINK_PER_NET = (("link-net", 40, 3600),)  # IPv6 /48 (IPv4: the address again)
 # Every sign-up link the app sends, subject "all": unknown addresses cost email (Resend's
@@ -651,7 +656,7 @@ assert all(
     + (VERIFY_PER_PHONE, LINK_PER_EMAIL_IP, LINK_PER_EMAIL, LINK_PER_IP, LINK_PER_NET)
     + (LIKE_NOTICES, LINK_PER_EMAIL_SMTP)
     + (SIGNUP_ALL, CLAIM_PER_IP, CLAIM_PER_EMAIL)
-    + (OAUTH_PER_IP,)
+    + (OAUTH_PER_IP, SECOND_STEP, RECOVERY_PER_IP)
     + (PROPUBLICA, CLAIM_SEARCH_PER_IP, CLAIM_SEARCH_ALL, CHECK_PER_IP)
     + (RESET_ALL, RESET_PER_IP)
     for _, _, w in rules
@@ -693,6 +698,11 @@ def allow(*limits, now=None, record=True):
     if over is not None:
         log.warning("rate limit reached: %s", over.split(":")[0])
     return over is None
+
+
+def forget(rules, subject):
+    """Start this subject's count under these rules again."""
+    data.rate_forget([_key(name, subject) for name, _, _ in rules])
 
 
 def ip_subject(req, v6_prefix=64):

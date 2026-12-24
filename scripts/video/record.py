@@ -31,6 +31,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import demo  # scripts/demo.py: refuse_production
 
+from app import totp  # demo put the repo on sys.path
+
 BASE, LOG = sys.argv[1], Path(sys.argv[2])
 # The app's own origin must stay the local one (it refuses posts from any other), so the
 # check link's origin is swapped in the page's text as the page is built (PUBLIC_TEXT), and
@@ -269,6 +271,11 @@ def story(vol, org, adm, gst):
     adm.get_by_role("button", name="Email me a link").click()
     adm.goto(link_after(before, "a***@d"))
     adm.get_by_role("button", name="Sign in").click()
+    adm.wait_for_url("**/admin/second-step")
+    key = adm.locator("code").inner_text().replace(" ", "")
+    adm.get_by_label("Code").fill(totp.code_at(key, int(time.time()) // totp.STEP))
+    adm.get_by_role("button", name="Turn it on").click()
+    adm.get_by_role("link", name="I've saved them").click()
     adm.wait_for_url("**/admin")
     adm.goto("/admin/claims")
     org.goto("/org/claim")
