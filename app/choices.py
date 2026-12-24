@@ -165,6 +165,9 @@ INTERESTS = [
     ("faith", "Faith communities"),
     ("neighbors", "Meeting neighbors"),
 ]
+# Where a new volunteer came from: /login?from=<slug>, on a link we hand out. Stored on the
+# new profile's heard_from; any other value is ignored
+CHANNELS = ("campus", "center", "social", "nonprofit", "share")
 MAX_INTERESTS = 6
 MAX_BIO = 280
 MAX_PRONOUNS = 30
