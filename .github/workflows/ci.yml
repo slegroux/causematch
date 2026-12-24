@@ -53,6 +53,9 @@ jobs:
       - name: Tests
         run: uv run pytest -q -rs
 
+      - name: Walk every role's flow in a browser
+        run: uv run python scripts/walk.py
+
       # On macOS these tests skip (RLIMIT_AS isn't enforced there); Linux is where production
       # runs, so here it must have run and passed, not skipped.
       - name: Photo worker memory cap ran on Linux
