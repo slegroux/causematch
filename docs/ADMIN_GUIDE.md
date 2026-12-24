@@ -47,7 +47,22 @@ There is no password. You get a link by email.
 1. Open `/org/login` on the Causematch site. This is the **nonprofit** sign-in page, and it is the one admins use too.
 2. Type your admin email address and tap **Email me a link**.
 3. Open the email "Your Causematch sign-in link" and tap the link. It works **once** and expires after **15 minutes**. Only the **newest** link works: asking again cancels the one before.
-4. A confirm page opens. Check that it says **Sign in as** and your own address, then tap **Sign in**. You land on the Admin page.
+4. A confirm page opens. Check that it says **Sign in as** and your own address, then tap **Sign in**.
+5. Type the 6-digit code your authenticator app shows for Causematch, then tap **Continue**. You land on the Admin page.
+
+#### The second step
+
+An emailed link alone doesn't open the admin pages, so someone who gets into your inbox still can't. The **first time** you sign in, step 5 sets this up instead:
+
+1. Install an authenticator app if you have none: Google Authenticator, or the one inside your password manager or iPhone Passwords.
+2. Scan the QR code with it (or type the key shown under the code), type the code the app shows, and tap **Turn it on**.
+3. **Save the ten recovery codes** somewhere safe. The page shows them once. Each one works once in place of a code, if you lose your phone.
+
+You have 15 minutes from opening the link. Each code works once: if one is refused, wait for the next. After 5 tries, wait 15 minutes, or use a recovery code.
+
+**Lost your phone and your recovery codes?** Another admin opens **Admin → Admins** and taps **Reset second step** beside your address, after checking that it is really you asking. You are signed out, and your next sign-in sets up a new one. To move to a new phone, reset your own the same way. Every admin gets an email whenever anyone's is set up or reset. **Set yours up right after it goes live**: until you do, whoever opens your inbox first could. If no admin can sign in, the operator can't reset it from the live site: keep at least two admins set up.
+
+The preview and the demo skip this step, since anyone with the preview link can be its admin.
 
 Each sign-in with a link also sends you an email, "New sign-in to your Causematch account", saying when. If it wasn't you, sign in and tap **Sign out**: that ends every session, on every device.
 

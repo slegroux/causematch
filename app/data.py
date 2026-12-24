@@ -18,6 +18,7 @@ from app import match as _match
 from app import photos as _photos
 from app import prefs as _prefs
 from app import signing as _signing
+from app import totp as _totp
 from app.choices import (
     ANY_DISTANCE_KM,
     CHANNELS,
@@ -2039,14 +2040,39 @@ def _full_name(p):
     )
 
 
-def issue_certificate(uid, org_id, period):
+def my_certificates(uid):
+    """The certificates this volunteer issued and hasn't withdrawn, newest first: [{"id",
+    "org_id", "org", "period", "minutes", "issued"}], as each one says. One whose signature
+    no longer matches is left out: its page is a 404."""
+    out = []
+    for c in _db.certificates(
+        where="volunteer_id = ? AND withdrawn_at IS NULL",
+        where_args=[uid],
+        order_by="issued_at DESC, id",
+    ):
+        if snapshot := _verified_snapshot(c):
+            out.append(
+                {
+                    "id": c.id,
+                    "org_id": c.org_id,
+                    "org": snapshot["org"]["name"],
+                    "period": snapshot["period"],
+                    "minutes": snapshot["minutes"],
+                    "issued": snapshot["issued"],
+                }
+            )
+    return out
+
+
+def issue_certificate(uid, org_id, period, last_name=""):
     """The certificate of this volunteer's hours at one nonprofit for a period ("2026-10" or
     "all"), as {"id", "created"}: created is False when the same content was already issued
     and not withdrawn, so that one comes back.
 
     Lists only hours that nonprofit confirmed for this volunteer. LookupError when there
     are none in the period or no such nonprofit; ValueError for a bad period; NameRequired
-    without a last name; NameChanged when any of the hours were confirmed before the last
+    without a last name (last_name, checked by the caller, fills in a missing one in the
+    same transaction and never replaces one); NameChanged when any of the hours were confirmed before the last
     change of the volunteer's name (one person's hours never appear under two names);
     CertificateLimit after CERTIFICATES_PER_DAY issued in 24 hours. The snapshot stores the
     names and shifts as they are now, so the document never changes with a profile. A new
@@ -2064,7 +2090,12 @@ def issue_certificate(uid, org_id, period):
         if not rows:
             raise LookupError("no confirmed hours there in that period")
         if not (p.last_name or "").strip():
-            raise NameRequired("a certificate needs your last name")
+            if not last_name:
+                raise NameRequired("a certificate needs your last name")
+            _db.db.execute(
+                "UPDATE profile SET last_name = ? WHERE id = ?", [last_name, uid]
+            )
+            p.last_name = last_name
         # both are _now() strings (UTC, same format), so they compare as text; hours
         # confirmed in the second of the rename, or with no time recorded, are refused
         if p.name_changed_at and any(
@@ -3253,11 +3284,96 @@ def remove_admin(email):
     if not uid:
         raise LookupError(f"no admin {email}")
     _db.profiles.update(id=uid, deleted_at=_now())
+    _db.admin_factors.delete_where("user_id = ?", [uid])
     return uid
 
 
 def admin_by_email(email):
     return _staff(email, "admin")
+
+
+def has_second_step(uid):
+    return bool(_db.admin_factors(where="user_id = ?", where_args=[uid]))
+
+
+def set_up_second_step(uid, secret, code, now=None):
+    """Keep this authenticator secret for an admin who has none, once `code` proves their
+    app holds it. The recovery codes, to show this once (only their SHA-256 is stored), or
+    None: a wrong code, not an admin, or another secret set up already. The same secret
+    and code again (a double tap, whose first answer the browser dropped) gives fresh
+    recovery codes in place of the ones nobody saw."""
+    profile = get_profile(uid)
+    step = _totp.matching_step(secret, _totp.clean(code), now)
+    if step is None or not profile or profile.role != "admin":
+        return None
+    codes = _totp.new_recovery_codes()
+    hashes = json.dumps([_hash(_totp.clean(c)) for c in codes])
+    found = _db.admin_factors(where="user_id = ?", where_args=[uid])
+    if found:
+        if (found[0].secret, found[0].last_step) != (secret, step):
+            return None
+        _db.admin_factors.update(user_id=uid, recovery_json=hashes)
+        return codes
+    _db.admin_factors.insert(
+        _db.AdminFactor(
+            user_id=uid,
+            secret=secret,
+            last_step=step,
+            recovery_json=hashes,
+            created_at=_now(),
+        )
+    )
+    return codes
+
+
+def pass_second_step(uid, code, now=None):
+    """Whether this is the admin's authenticator code, newer than the last one used, or an
+    unused recovery code. Either way it is used up."""
+    code = _totp.clean(code)
+    found = _db.admin_factors(where="user_id = ?", where_args=[uid])
+    if not found or not code:
+        return False
+    factor = found[0]
+    step = _totp.matching_step(factor.secret, code, now)
+    if step is not None:
+        return bool(
+            _db.db.q(
+                "UPDATE admin_factor SET last_step = ? WHERE user_id = ? "
+                "AND last_step < ? RETURNING user_id",
+                [step, uid, step],
+            )
+        )
+    left = json.loads(factor.recovery_json)
+    if _hash(code) not in left:
+        return False
+    left.remove(_hash(code))
+    return bool(  # only if no other request used one meanwhile
+        _db.db.q(
+            "UPDATE admin_factor SET recovery_json = ? WHERE user_id = ? "
+            "AND recovery_json = ? RETURNING user_id",
+            [json.dumps(left), uid, factor.recovery_json],
+        )
+    )
+
+
+def reset_second_step(uid):
+    """Forget an admin's authenticator and recovery codes and sign them out everywhere:
+    their next sign-in sets up a new one. False when this isn't a live admin."""
+    if uid not in [p.id for p, _ in admins()]:
+        return False
+    with _db.db.conn:
+        _db.admin_factors.delete_where("user_id = ?", [uid])
+        sign_out_everywhere(uid)
+    return True
+
+
+def admins():
+    """[(profile, whether their second step is set up)] of the live admins, by email."""
+    live = _db.profiles(
+        where="role = 'admin' AND deleted_at IS NULL AND suspended_at IS NULL",
+        order_by="lower(email), id",
+    )
+    return [(p, has_second_step(p.id)) for p in live]
 
 
 def staff_by_email(email):
@@ -5412,6 +5528,12 @@ def rate_take(keys, now, record=True):
             for key, _, _ in keys:
                 _db.rate_events.insert(key=key, at=now)
     return None
+
+
+def rate_forget(keys):
+    """Drop every event counted under these keys."""
+    for key in keys:
+        _db.rate_events.delete_where("key = ?", [key])
 
 
 # --- the demo: development, test and a preview only (config.demo_matches) -------------
