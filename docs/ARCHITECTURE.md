@@ -1559,7 +1559,7 @@ flowchart LR
 |---|---|---|
 | `CAUSEMATCH_ENV` | `development`, `test`, `preview` or `production` | always, except on Cloud Run |
 | `SESSION_SECRET` | Signs the session cookie | production, preview (32+) |
-| `PUBLIC_BASE_URL` | The app's origin: emailed links, the same-origin check, CSP. Never read from the request. | production, preview (`https://`, origin only); dev defaults to `http://localhost:5001` |
+| `PUBLIC_BASE_URL` | The app's origin: emailed links, the same-origin check, CSP. Never read from the request. A browser opening a page at another host is redirected here (`security._our_address`), so a proxy that rewrites `Host` would loop: set this to the host the app receives. | production, preview (`https://`, origin only); dev defaults to `http://localhost:5001` |
 | `TASKS_TOKEN` | Bearer token for `/tasks/*` | production, preview (32+) |
 | `PHONE_HASH_KEY` | HMAC key: rate-limit keys, retained phone and identity hashes, the mailbox digest in the session, unsubscribe links | production, preview (32+) |
 | `CERTIFICATE_KEY` | HMAC key that signs hours certificates. Changing it makes every certificate issued before read as not genuine. | production, preview (32+); dev and test default to a fixed dev-only key |
