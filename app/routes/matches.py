@@ -123,7 +123,7 @@ def _sync_swipe(req, form):
             if not m.org_blind and security.allow((security.LIKE_NOTICES, uid)):
                 notify.after(req, notify.on_new_like, m.id)
             notice = like_sent(data.org_name_of(m.opening_id))
-            if not data.get_profile(uid).heard_from:  # the one optional card, once
+            if not data.about_asked(uid):  # the one optional card, once
                 more = (
                     f"/onboarding/more?liked={m.opening_id}"  # it shows the notice too
                 )

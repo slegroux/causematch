@@ -59,7 +59,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 ### After a Like
 
 1. The deck says "Liked! When (the nonprofit) says yes, it's a match. We'll email you."
-2. After your first Like only, **Liked! Two quick questions** asks whether you volunteered in the last 12 months and how you heard about Causematch. Both are optional: **Save** or **Skip**.
+2. After your first Like only, **Liked! One quick question** asks whether you volunteered in the last 12 months. It is optional: **Save** or **Skip**.
 3. On **Matches**, under **Your likes**, the like shows **Waiting for the nonprofit**.
 4. When the nonprofit says yes, you get an email ("You're matched with ...") and **It's a match!** appears in the app. Tap **Say hi** to open the chat. If it says no, the like moves to **Past** as **Not this time**.
 5. **Screening required openings:** you're matched and can chat, but no shift is booked yet. Matches shows "Waiting for (the nonprofit) to confirm your screening". The nonprofit confirms its own screening off the app, then confirms it in Causematch, which books your first shift. A nonprofit that has confirmed you once doesn't hold you again.

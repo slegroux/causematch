@@ -2911,13 +2911,20 @@ def save_onboarding(
         )
 
 
-def save_about(uid, heard_from, volunteered_last_year=""):
-    """The answers of the one optional card after the first Like; heard_from is never
-    blank here, so the card is asked once."""
+def about_asked(uid):
+    """Whether the optional card after the first Like was shown already. It was if
+    volunteered_last_year holds an answer or the "skipped" marker, or, for a profile
+    from before that, if heard_from does."""
+    p = _db.profiles[uid]
+    return bool(p.volunteered_last_year or p.heard_from)
+
+
+def save_about(uid, volunteered_last_year):
+    """The answer of the one optional card after the first Like. It is never blank
+    here (a skip is the "skipped" marker), so the card is asked once. heard_from is
+    left alone."""
     _volunteer(uid)
-    _db.profiles.update(
-        id=uid, heard_from=heard_from, volunteered_last_year=volunteered_last_year
-    )
+    _db.profiles.update(id=uid, volunteered_last_year=volunteered_last_year)
 
 
 def preferences(uid):
