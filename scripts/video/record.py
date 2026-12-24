@@ -286,15 +286,13 @@ def story(vol, org, adm, gst):
     # 1. Jordan asks for access
     beat("claim")
     hold(0.6)
-    type_in(org, org.get_by_label("Organization's EIN"), "99-0000001", 60)
-    type_in(
-        org, org.get_by_label("Organization name"), "Silver Lake Garden Friends", 25
-    )
+    type_in(org, org.get_by_label("EIN (its nine-digit tax number)"), "99-0000001", 60)
+    type_in(org, org.get_by_label("Nonprofit's name"), "Silver Lake Garden Friends", 25)
     fill_in(org, org.get_by_label("Your name"), "Jordan Reyes")
     fill_in(org, org.get_by_label("Your email"), "jordan@silverlake.example")
     tap(org, org.get_by_text("I'm authorized to represent this organization"))
     tap(org, org.get_by_role("button", name="Request access"))
-    org.get_by_text("We'll review your request").wait_for()
+    org.get_by_text("What happens next").wait_for()
     hold(0.5)
     adm.reload()  # off camera: the admin's list now holds Jordan's request
 
