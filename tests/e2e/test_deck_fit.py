@@ -40,7 +40,7 @@ def tall_urgent_card(uid):
         TITLE, causes=["food-insecurity"], lat=34.06, lon=-118.24,
         neighborhood="Central-Alameda", starts_at=start.strftime("%Y-%m-%dT10:00"),
         recurrence="weekly", slots=5, org_id=org.id, first_timer_ok=True, event_url=LINK,
-        about=ABOUT,
+        about=ABOUT, orientation_required="separate",
     ).id  # fmt: skip
     tomorrow = (datetime.now(data.LA) + timedelta(days=1)).date()
     profiles.update(
@@ -121,6 +121,8 @@ def test_the_card_shows_what_you_will_do_and_a_tap_opens_the_sheet(
         TITLE, causes=["food-insecurity"], lat=34.06, lon=-118.24, neighborhood="Palms",
         starts_at=(datetime.now(data.LA) + timedelta(days=5)).strftime("%Y-%m-%dT10:00"),
         about=ABOUT, notes="Park behind the building.",
+        orientation_required="separate", screening_required=True,
+        screening_kind="background_check",
     )  # fmt: skip
     data.dismiss_photo_nudge(p.id)
     page.goto("/deck")

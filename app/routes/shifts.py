@@ -17,7 +17,7 @@ from app import data, notify
 from app.choices import SHIFT_HOURS, SHIFT_LENGTHS, minutes_label
 from app.config import public_base_url
 from app.forms import query, str_form
-from app.routes.hours import HoursSection, certificate_anchor
+from app.routes.hours import certificate_anchor
 from app.ui import (
     CARD,
     ORG_SECTION,
@@ -360,13 +360,13 @@ def _sync_new_shift_save(req, form, match_id: int):
 
 
 def CertificateLink(s):
-    """An Attended card's way to the nonprofit's certificate block further down."""
+    """An Attended card's way to the nonprofit's card on the Hours page."""
     if s["status"] != "completed" or not s["confirmed_minutes"]:
         return []
     return [
         A(
             "Get a certificate",
-            href=f"#{certificate_anchor(s['org_id'])}",
+            href=f"/me/hours#{certificate_anchor(s['org_id'])}",
             cls="uk-btn uk-btn-default inline-flex",
         )
     ]
@@ -377,7 +377,7 @@ def history(req):
     mine = data.my_shifts(req.scope["uid"])
     return VolunteerShell(
         "me",
-        H1("Shifts and hours", cls=TITLE),
+        H1("Shifts", cls=TITLE),
         Section(
             "Upcoming",
             [
@@ -391,7 +391,11 @@ def history(req):
             [ShiftCard(s, *CertificateLink(s), for_org=False) for s in mine["past"]],
             "Nothing yet.",
         ),
-        HoursSection(req.scope["uid"], query(req, "notice")),
+        A(
+            "Hours and certificates",
+            href="/me/hours",
+            cls=SMALL_LINK + " inline-flex min-h-11 items-center",
+        ),
         uid=req.scope["uid"],
     )
 

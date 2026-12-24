@@ -12,6 +12,8 @@ from fasthtml.common import (
     Fieldset,
     Input,
     Legend,
+    Li,
+    Ol,
     P,
     Progress,
     Redirect,
@@ -364,6 +366,23 @@ def org_page(req):
     return org_home(req)
 
 
+POSTED = "Posted. We'll tell you when a volunteer likes it."
+
+
+def FirstOpening():
+    """What a nonprofit with no openings sees: how it works, in three lines."""
+    return Div(
+        P("No openings yet. Here is how it works:", cls="font-bold text-ink"),
+        Ol(
+            Li("Post an opening: what volunteers will do, where and when."),
+            Li("Volunteers who like it show up in your Inbox. You choose who comes."),
+            Li("After the shift, tap Attended to record their hours."),
+            cls="cm-steps space-y-2 text-ink",
+        ),
+        cls="space-y-3 p-5 " + CARD,
+    )
+
+
 def org_home(req, error=""):
     uid = req.scope["uid"]
     profile = data.get_profile(uid)
@@ -372,7 +391,7 @@ def org_home(req, error=""):
     held = data.screening_waiting(uid)
     urgent = data.org_urgent_calls(uid)
     sections = []
-    for org, role in data.coordinator_orgs(uid):
+    for org, _ in data.coordinator_orgs(uid):
         rows = [
             OpeningRow(o, counts.get(o.id, {}), urgent.get(o.id), held.get(o.id, 0))
             for o in waiting_first(by_org.get(org.id, []), counts)
@@ -381,10 +400,9 @@ def org_home(req, error=""):
             Div(
                 Div(
                     H2(org.name, cls=ORG_SECTION),
-                    Pill(role.title(), "off"),
                     cls="flex flex-wrap items-center gap-2",
                 ),
-                *(rows or [P("No openings yet.", cls=TextPresets.muted_sm)]),
+                *(rows or [FirstOpening()]),
                 cls="flex flex-col gap-3",
             )
         )
@@ -417,6 +435,9 @@ def org_home(req, error=""):
         if unanswered
         else None,
         Alert(error, cls=AlertT.error + " mb-4") if error and named else None,
+        Alert(POSTED, cls=AlertT.success + " mb-4")
+        if query(req, "notice") == "posted"
+        else None,
         None
         if named
         else P(
@@ -1008,7 +1029,7 @@ def _sync_new_opening_save(req, form):
         )
     except PermissionError:
         return Refusal(403)
-    return Redirect("/org")
+    return Redirect("/org?notice=posted")
 
 
 @ar("/org/openings/{opening_id}/edit", methods=["GET"])

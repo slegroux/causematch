@@ -671,6 +671,25 @@ def send_sign_in_notice(email, at):
         log.warning("sign-in notice not sent: %s", type(e).__name__)
 
 
+def send_second_step_notice(email, whose, reset):
+    """To an admin: the second step of the admin account `whose` was just set up or reset,
+    so one that person didn't make doesn't go unnoticed. Never raises."""
+    did = "reset" if reset else "set up"
+    try:
+        get_emailer().send(
+            email,
+            f"Admin second step {did} on Causematch",
+            f"The second step of the admin account {whose} was {did}."
+            + (" Its next sign-in sets up an authenticator app again." if reset else "")
+            + "\n\nEvery admin gets this. If you know why, there is nothing to do. If not, "
+            f"check with that person, then sign in at {public_base_url()}/org/login: Admins, "
+            "Reset second step signs the account out everywhere.",
+            kind="staff-notice",
+        )
+    except Exception as e:  # noqa: BLE001  a failed notice never fails the page
+        log.warning("second-step notice not sent: %s", type(e).__name__)
+
+
 def send_volunteer_link(email, token, new):
     """The one place a volunteer's emailed link leaves the app (/login): to sign in, or,
     for an address no account holds (new), to sign up. Returns the link."""

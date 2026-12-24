@@ -533,6 +533,33 @@ def test_stats_script_prints_parseable_lines_and_leaves_the_file_alone(pilot, tm
     assert hashlib.sha256(copy.read_bytes()).hexdigest() == before
 
 
+def test_stats_script_counts_verified_nonprofits_and_volunteers_by_channel(tmp_path):
+    build_pilot()
+    done = shifts(where="status = 'completed'")
+    org_of = {m.id: openings[m.opening_id].org_id for m in matches()}
+    gone = org_of[done[0].match_id]
+    live = profiles(where="role = 'volunteer' AND deleted_at IS NULL")
+    for p in live:
+        profiles.update(id=p.id, onboarded_at=T0)
+    profiles.update(id=live[0].id, heard_from="campus")
+    before, after = tmp_path / "a.db", tmp_path / "b.db"
+    app_db.execute("VACUUM INTO ?", [str(before)])
+    orgs.update(id=gone, verified_at=None)
+    app_db.execute("VACUUM INTO ?", [str(after)])
+    a, b = (
+        dict(x.split(": ", 1) for x in run_stats(p).stdout.splitlines())
+        for p in (before, after)
+    )
+    lost = sum(org_of[s.match_id] == gone for s in done)
+    assert int(a["completed_shifts"]) - int(b["completed_shifts"]) == lost > 0
+    closed = len(openings(where="status = 'open' AND org_id = ?", where_args=[gone]))
+    assert int(a["open_openings"]) - int(b["open_openings"]) == closed > 0
+    assert int(b["onboarded_volunteers"]) == len(live)
+    assert b["onboarded_from_campus"] == "1"
+    by_channel = [int(v) for k, v in b.items() if k.startswith("onboarded_from_")]
+    assert sum(by_channel) == len(live)
+
+
 def test_stats_script_will_not_create_or_migrate_a_database(tmp_path):
     assert run_stats(tmp_path / "missing.db").returncode != 0
     other = tmp_path / "other.db"

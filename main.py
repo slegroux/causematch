@@ -42,6 +42,7 @@ from app.routes import (
     profile,
     pwa,
     safety,
+    second_step,
     shifts,
     tasks,
 )
@@ -156,6 +157,7 @@ for routes in (
     oauth_routes,
     org_auth,
     claim,
+    second_step,
     admin,
     onboarding,
     deck,
