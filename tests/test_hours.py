@@ -353,6 +353,58 @@ def test_the_hours_page_lists_ones_own_certificates_by_nonprofit():
     assert mine not in a.get("/me/hours").text
 
 
+def test_a_certificate_says_whom_to_ask_and_older_ones_stay_as_issued(anon):
+    a, mine, org = _hired("Zelda")
+    profiles.update(id=a.uid, last_name="Lee", email="zelda@example.com")
+    _shift(mine, 3, 180, org.uid)
+    # one from before the nonprofit's address, email and the type were on certificates
+    old = _certify(a, orgs()[0].id, "2026-10").rsplit("/", 1)[1]
+    c = certificates[old]
+    snap = json.loads(c.snapshot)
+    del snap["kind"], snap["org"]["address"], snap["org"]["email"]
+    certificates.update(
+        id=old, snapshot=json.dumps(snap), signature=signing.sign(snap, old)
+    )
+    # asking again gives the same one back: the link already handed out keeps working
+    assert _certify(a, orgs()[0].id, "2026-10").endswith(old)
+    where = {
+        "street_address": "12 Example St, Los Angeles",
+        "hours_email": "ask@example.org",
+    }
+    r = org.post(
+        f"/org/organization/{orgs()[0].id}",
+        data={"about": "", "website": "", "confirms_hours": "1", **where},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    openings.update(id=mine.opening_id, recurrence="weekly")
+    shifts.insert(
+        match_id=mine.id, starts_at="2026-09-05T09:00", status="completed", kind="added",
+        created_by=org.uid, confirmed_minutes=60, marked_by=org.uid,
+        marked_at="2026-10-30T10:00:00",
+    )  # fmt: skip
+    new = _certify(a, orgs()[0].id, "all").rsplit("/", 1)[1]
+
+    page = a.get(f"/hours/certificate/{new}").text
+    drawn = " ".join(_pdf_strings(a.get(f"/hours/certificate/{new}.pdf").content))
+    for shown in (page, drawn):
+        for text in (
+            *where.values(), "ongoing", "September 2026", "October 2026", "Date",
+            "Pat Doe, coordinator", "Signature of the nonprofit",
+        ):  # fmt: skip
+            assert text in shown, text
+        for never in ("zelda@example.com", "Phone", "birth", "Case number", "CalFresh"):
+            assert never not in shown
+    check = anon.get(f"/check/{new}").text
+    assert "Genuine certificate" in check
+    assert not any(v in check for v in where.values())
+
+    assert "Genuine certificate" in anon.get(f"/check/{old}").text
+    before = a.get(f"/hours/certificate/{old}").text
+    assert "ask@example.org" not in before and "Type of volunteering" not in before
+    assert a.get(f"/hours/certificate/{old}.pdf").status_code == 200
+
+
 def test_share_names_the_nonprofit_and_the_hours_and_nobody():
     a, m, org = _hired("Zelda")
     _shift(m, 3, 180, org.uid)
@@ -543,7 +595,8 @@ def _inflate(data):
 def _pdf_content(raw):
     """The page content of a PDF made by app.certificate, inflated: its drawing and text
     operators, so a test can read what was put on the pages without a PDF library."""
-    streams = re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.DOTALL)
+    # only "\n" around the bytes: they may end in "\r" themselves
+    streams = re.findall(rb"stream\n(.*?)\nendstream", raw, re.DOTALL)
     return "\n".join(
         _inflate(s).decode("latin-1") for s in streams if b"BT" in _inflate(s)
     )

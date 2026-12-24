@@ -513,7 +513,8 @@ def privacy():
             "a no-show.",
             "Nonprofits: a coordinator's email and name, the openings "
             "they post, and the organization's logo, photos, about text, website and "
-            "event links, which anyone signed in can see. Someone who asks to manage a "
+            "event links, which anyone signed in can see, and the street address and contact "
+            "email it wants on hours certificates, which only those certificates show. Someone who asks to manage a "
             "nonprofit gives the same, plus the "
             "organization's EIN and name; we blank their name and email 90 days "
             "after we approve or reject the request.",
@@ -551,8 +552,9 @@ def privacy():
             "Hours certificates",
             "If you send your own hours for a shift, that nonprofit's coordinators see "
             "them. When you get a certificate on Hours, we keep a signed copy of it: your "
-            "full name, the nonprofit's name, EIN and website, each confirmed shift (date, "
-            "role and hours), the coordinators who confirmed them, the period, the total, "
+            "full name, the nonprofit's name, EIN, website, street address and contact "
+            "email, each confirmed shift (date, role and hours), whether the volunteering "
+            "is one-time or ongoing, the coordinators who confirmed them, the period, the total, "
             "the issue date and a signature code.",
             "Anyone with the certificate's check link or QR code, signed in or not, sees "
             "your full name, the nonprofit and its EIN, the period, the total hours, the "

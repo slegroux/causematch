@@ -105,7 +105,7 @@ Nobody gets a nonprofit account by signing up: you ask, and an admin approves.
 3. Open "Your Causematch sign-in link", tap the link, then **Sign in** on the confirm page. You land on **Your openings**.
 4. The first time, the page asks you to "Add your name so volunteers know who you are". Type your name and role and tap **Save details**. **Post an opening** appears after that.
 
-The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organization** (your logo, photo, description, website and **We can confirm volunteer hours**).
+The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organization** (your logo, photo, description, website, **We can confirm volunteer hours**, and the street address and contact email your volunteers' hours certificates print).
 
 ### Post an opening
 
