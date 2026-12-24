@@ -440,7 +440,7 @@ def test_sign_in_rotates_the_session(anon):
 def test_the_login_page_offers_the_link_and_no_phone(anon):
     page = anon.get("/login").text
     assert 'action="/login/send"' in page and 'name="email"' in page
-    assert "Or get an emailed link" in page and "Continue with Google" in page
+    assert page.index("Email me a link") < page.index("Continue with Google")
     assert 'name="phone"' not in page and "Text me a code" not in page
 
 

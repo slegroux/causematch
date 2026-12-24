@@ -107,6 +107,7 @@ ROUTES = {
     ("GET", "/profile/delete"): ("volunteer", "own-record"),
     ("POST", "/profile/delete"): ("volunteer", "own-record"),
     ("GET", "/privacy"): ("public", None),
+    ("GET", "/welcome"): ("public", None),
     ("GET", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("GET", "/org/matches/{match_id}/block"): ("coordinator", "own-org"),
@@ -268,6 +269,8 @@ def home_of(role):
 
 
 def login_of(path):
+    if path == "/":
+        return "/welcome"  # the front page
     return "/org/login" if is_org_path(path) or is_admin_path(path) else "/login"
 
 

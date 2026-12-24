@@ -3,7 +3,17 @@ import hmac
 import logging
 import time
 
-from fasthtml.common import H2, A, Button, Div, Form, Hidden, HttpHeader, P, Redirect
+from fasthtml.common import (
+    H1,
+    A,
+    Button,
+    Div,
+    Form,
+    Hidden,
+    HttpHeader,
+    P,
+    Redirect,
+)
 from monsterui.all import Alert, AlertT, TextPresets
 from starlette.concurrency import run_in_threadpool
 
@@ -19,14 +29,17 @@ from app.config import (
 )
 from app.forms import EMAIL, abuse_key, bad_request, query, str_form
 from app.ui import (
+    CARD,
     BigButton,
     CauseChip,
     DemoSignIn,
     Field,
+    PrivacyFooter,
     Refusal,
     Router,
     SignInPage,
     TextInput,
+    Wordmark,
 )
 
 ar = Router()
@@ -99,32 +112,30 @@ def ConfirmPage(action, email, sess, owner):
 
 def ProviderSignIn(for_org=False):
     """Continue with Apple, then Google: each when a provider serves it (app/oauth.py
-    enabled_providers), then the emailed link's heading. for_org: the nonprofit sign-in's,
+    enabled_providers), under the emailed link, the page's one main action. for_org: the nonprofit sign-in's,
     for coordinators and admins."""
     providers = oauth.enabled_providers()
     if not providers:
         return None
     return Div(
+        P("or", cls="text-center text-ink-muted"),
         *[
             A(
                 f"Continue with {label}",
                 href=f"/auth/{name}/start" + ("?for=org" if for_org else ""),
-                cls="uk-btn uk-btn-primary w-full h-12 text-lg shadow-warm",
+                cls="uk-btn uk-btn-default h-12 w-full",
             )
             for name, label in providers
         ],
-        H2("Or get an emailed link", cls="pt-6 font-bold text-ink"),
         cls="flex flex-col gap-3",  # one button per line, apart: they never run together
     )
 
 
 def LoginPage(email="", error=None):
-    """/login: the demo's buttons, Google and Apple when configured, then the emailed
-    link, which signs a volunteer in or, for a new address, up."""
+    """/login: the emailed link, which signs a volunteer in or, for a new address, up;
+    then Google and Apple when configured. A demo's shortcut sits apart, below."""
     return SignInPage(
         "Sign in",
-        DemoSignIn(),
-        ProviderSignIn(),
         Form(
             Field(
                 "Email",
@@ -149,6 +160,7 @@ def LoginPage(email="", error=None):
             method="post",
             cls="space-y-4",
         ),
+        ProviderSignIn(),
         error=error,
         intro=INTRO,
         aside=Div(
@@ -161,6 +173,7 @@ def LoginPage(email="", error=None):
                 A("Nonprofit sign in", href="/org/login", cls="text-brand font-bold"),
                 cls="text-ink-muted",
             ),
+            DemoSignIn(),
             cls="mt-8 space-y-6 text-center",
         ),
     )
@@ -207,6 +220,58 @@ def SentPage(email, link=None):
             cls=TextPresets.muted_sm + " text-center",
         ),
         intro=SENT,
+    )
+
+
+def Door(text, href, *what):
+    """One of the front page's two choices: what you get, then the button."""
+    return Div(
+        *[P(w, cls="text-ink") for w in what],
+        A(
+            text,
+            href=href,
+            cls="uk-btn uk-btn-primary mt-2 h-12 w-full text-lg shadow-warm",
+        ),
+        cls="space-y-2 p-6 " + CARD,
+    )
+
+
+@ar("/welcome", methods=["GET"])
+def welcome():
+    """The front page, where "/" sends a signed-out visitor: what Causematch is, then
+    the volunteer's sign-in or the nonprofit's, side by side on a desk."""
+    return Div(
+        Div(Wordmark(), cls="flex justify-center pt-10 pb-6"),
+        H1(
+            "Volunteers and nonprofits, matched",
+            cls="text-center font-display text-3xl font-extrabold leading-tight text-ink",
+        ),
+        P(
+            "For Los Angeles County nonprofits that need a hand, and people who want "
+            "to give one.",
+            cls="mt-2 text-center text-lg text-ink-muted",
+        ),
+        Div(
+            Door(
+                "I want to volunteer",
+                "/login",
+                "See openings near you that fit your free time. Like one, and the "
+                "nonprofit answers.",
+            ),
+            Door(
+                "I'm with a nonprofit",
+                "/org/login",
+                "Post what you need, choose who comes, and confirm their hours "
+                "after the shift.",
+            ),
+            cls="mt-8 grid items-end gap-4 sm:grid-cols-2",
+        ),
+        Div(
+            *[CauseChip(c.slug, c.label) for c in data.active_causes()],
+            cls="mt-8 flex flex-wrap justify-center gap-2",
+        ),
+        Div(PrivacyFooter(), cls="text-center"),
+        cls="mx-auto max-w-2xl px-4 pb-10",
     )
 
 

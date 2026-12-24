@@ -29,6 +29,7 @@ SECOND_STEP_TTL = 15 * 60  # seconds from sign-in to do it
 PENDING_TTL = 15 * 60  # seconds Me's add-a-number keeps the number a code went to
 
 PUBLIC = [
+    r"/welcome",  # the front page: two links, no data of anyone's
     r"/login",
     r"/login/send",  # the emailed link (app/routes/auth.py), rate-limited
     r"/login/verify",  # GET shows a button, POST uses the link up
@@ -196,6 +197,8 @@ def check_session(req, sess):
     ):
         sess.pop("uid", None)
         staff = is_org_path(path) or is_admin_path(path)
+        if path == "/":
+            return Redirect("/welcome")  # a first visit: what this is, then who you are
         return Redirect("/org/login" if staff else "/login")
     if _too_old(sess, profile):
         sess.clear()
