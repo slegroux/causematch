@@ -38,6 +38,11 @@ def answer(c, code):
     return c.post(STEP, data={"code": code}, follow_redirects=False)
 
 
+def used_code(secret):
+    """The code just accepted, whichever one the authenticator shows by now."""
+    return totp.code_at(secret, admin_factors()[0].last_step)
+
+
 def test_codes_are_rfc_6238():
     # appendix B's SHA-1 vectors, cut to 6 digits
     secret = base64.b32encode(b"1234567890" * 2).decode()
@@ -63,7 +68,7 @@ def test_a_valid_link_alone_never_reaches_an_admin_page():
 
 def test_each_code_works_once():
     boss = admin_client()
-    used = second_step_code(boss.secret)
+    used = used_code(boss.secret)
     c = link_only()
     for code in (used, "", "123", "ABCD-EFGH-IJKL-MNOP"):
         assert answer(c, code).status_code == 200 and blocked(c)
@@ -86,7 +91,7 @@ def test_a_double_tap_on_turn_it_on_still_shows_codes_that_work():
     before = dict(c.cookies)
     secret, lost = set_up_second_step(c)
     again = TestClient(app, cookies=before)
-    r = answer(again, second_step_code(secret))
+    r = answer(again, used_code(secret))
     codes = re.findall(r"<code>([A-Z2-7-]{19})</code>", r.text)
     assert len(codes) == totp.RECOVERY_CODES and lost[0] not in codes
     assert answer(link_only(), codes[0]).status_code == 303
