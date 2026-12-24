@@ -499,6 +499,10 @@ def seed(seed_file=None):
     # the match with the coordinator holds a chat and shifts already
     _matches(me, org.id, ("calendar", "waiting"))
     _pending_claim()
+    # last, so nothing above (the moved shifts, the matches) picks from them
+    _first_deck_openings(
+        next(g for g in orgs() if g.name == CONFIRMING_ORG), sample=bool(seed_file)
+    )
     return {
         "org": org.name,
         "match_id": m.id,
@@ -677,6 +681,95 @@ def _soon_shifts(me, coordinator_org_id):
         if len(moved) == len(SOON_TIMES):
             break
     return moved
+
+
+# An opening per cause, built to pass every filter of the deck (data._deck_openings), so a
+# tester's first deck is never empty whatever they pick at onboarding: remote (no distance
+# gate), flexible (any "when I'm free", either commitment), with no setting, effort or
+# group size said (any kind-of-work choice), no separate orientation, at a nonprofit that
+# confirms hours. Each is a task done from home, on a computer: nothing by phone or text.
+# cause -> (title, about)
+FIRST_DECK = {
+    "food-insecurity": (
+        "Write recipe cards for the pantry boxes",
+        (
+            "Turn the week's produce box into a simple, low-cost recipe card in plain English. "
+            "We print your cards and add them to each box."
+        ),
+    ),
+    "environment-parks": (
+        "Plan the kitchen garden's composting schedule",
+        (
+            "Help us cut food waste: from the kitchen's weekly scrap log, build a simple "
+            "schedule of what goes to the compost bins and what feeds the community garden, "
+            "in a shared spreadsheet. No outdoor work."
+        ),
+    ),
+    "animal-shelters": (
+        "Make the pet-food shelf's weekly wish list",
+        (
+            "We stock a pet-food shelf with a neighborhood animal shelter for guests who "
+            "can't afford to feed their pets. Check the shelf's inventory sheet and write "
+            "the weekly wish list we share with donors."
+        ),
+    ),
+    "homelessness-services": (
+        "Check the neighborhood resource guide",
+        (
+            "Read each listed shower, clinic and meal site's own website and mark which hours "
+            "and addresses in our printed guide are out of date."
+        ),
+    ),
+}
+
+
+def _first_deck_openings(org, sample=False):
+    """FIRST_DECK's openings at `org` (the nonprofit that confirms hours), which takes
+    every one of those causes. They sit on a weekday afternoon, so they never rank above
+    the openings the demo's volunteers are free for, and in the week ahead, so the
+    shortest "how far ahead" setting keeps them. The ids."""
+    from app.db import Opening, now, openings
+    from app.db import orgs as org_table
+
+    merged = json.loads(org.causes or "[]")
+    merged += [s for s in FIRST_DECK if s not in merged]
+    org_table.update(id=org.id, causes=json.dumps(merged))
+    day = next(  # the last weekday of the next 3 to 6 days
+        d
+        for d in (datetime.now(LA).date() + timedelta(days=n) for n in (6, 5, 4, 3))
+        if d.weekday() < 5
+    )
+    return [
+        openings.insert(
+            Opening(
+                org_id=org.id,
+                title=("Sample: " if sample else "") + title,
+                about=about,
+                causes=json.dumps([cause]),
+                skills="[]",
+                lat=org.lat,
+                lon=org.lon,
+                neighborhood="From home",
+                remote=True,
+                starts_at=f"{day}T{13 + i:02d}:00",
+                duration_minutes=120,
+                recurrence="flexible",
+                slots=5,
+                orientation_required="no",
+                status="open",
+                notes="",
+                reply_channel="email",
+                adult_confirmed=True,
+                created_at=now(),
+                setting="",
+                effort="",
+                group_size="",
+                first_timer_ok=True,
+                languages="[]",
+            )
+        ).id
+        for i, (cause, (title, about)) in enumerate(FIRST_DECK.items())
+    ]
 
 
 def _urgent_call(coord, org, first, sample=False):
