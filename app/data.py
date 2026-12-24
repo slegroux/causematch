@@ -1815,12 +1815,8 @@ def complete_shift(
             raise ValueError("this shift has not started")
         if attended and confirmed is None and require_hours:
             raise HoursRefused("pick the hours: this shift has no length")
-        if confirmed is not None:
-            elapsed = _parse_local(_local_now()) - _parse_local(sh.starts_at)
-            if confirmed > max(sh.duration_minutes or 0, elapsed.total_seconds() // 60):
-                raise HoursRefused(
-                    "more hours than the shift and the time since it began"
-                )
+        if confirmed is not None and confirmed > _most_minutes(sh):
+            raise HoursRefused("more hours than the shift and the time since it began")
         if sh.status == status and sh.confirmed_minutes == confirmed:
             return sh
         if sh.status != "scheduled":
@@ -1849,6 +1845,44 @@ def complete_shift(
         return _db.shifts[shift_id]
 
 
+def _has_ended(starts_at, duration_minutes):
+    """Whether a shift is over by the wall clock (one with no known length: has begun)."""
+    end = _parse_local(starts_at) + timedelta(minutes=duration_minutes or 0)
+    return end <= _parse_local(_local_now())
+
+
+def send_hours(uid, shift_id, minutes):
+    """The volunteer says how long they stayed at their own shift; sending again replaces
+    it. Only a coordinator's mark confirms hours (complete_shift): these reach no total and
+    no certificate.
+
+    PermissionError unless the shift is theirs. ValueError unless it has ended, isn't
+    marked or cancelled, its nonprofit confirms hours, and `minutes` is one of
+    choices.SHIFT_HOURS; HoursRefused above what a coordinator could confirm now."""
+    with _db.db.conn:
+        sh, org_id = _shift_org(shift_id)
+        if _db.matches[sh.match_id].volunteer_id != uid:
+            raise PermissionError("not yours")
+        if str(minutes) not in dict(SHIFT_HOURS):
+            raise ValueError("pick the hours from the list")
+        if (
+            sh.status != "scheduled"
+            or not _has_ended(sh.starts_at, sh.duration_minutes)
+            or not _db.orgs[org_id].confirms_hours
+        ):
+            raise ValueError("no hours to send for this shift")
+        if int(minutes) > _most_minutes(sh):
+            raise HoursRefused("more hours than the shift and the time since it began")
+        _db.shifts.update(id=sh.id, claimed_minutes=int(minutes), claimed_at=_now())
+
+
+def _most_minutes(sh):
+    """The most a started shift can count for now: its length, or the time since it began
+    when that is longer."""
+    elapsed = _parse_local(_local_now()) - _parse_local(sh.starts_at)
+    return max(sh.duration_minutes or 0, elapsed.total_seconds() // 60)
+
+
 # 1 when the volunteer p and the org of opening o blocked each other, either way
 _BLOCKED = (
     "EXISTS (SELECT 1 FROM block b WHERE b.blocked_org_id = o.org_id AND "
@@ -1856,7 +1890,7 @@ _BLOCKED = (
 )
 _SHIFT_SELECT = (
     "SELECT s.id, s.match_id, s.starts_at, s.duration_minutes, s.confirmed_minutes, "
-    "s.status, s.marked_at, "
+    "s.status, s.marked_at, s.claimed_minutes, g.confirms_hours, "
     "s.corrected_at, s.confirmed_at, o.title, o.recurrence, o.org_id, g.name AS org, "
     "o.neighborhood, p.display_name, "
     "p.last_name, p.photo_key, "
@@ -1874,7 +1908,9 @@ def my_shifts(uid):
 
     Upcoming: scheduled, soonest first. Past: everything else but cancelled, latest first;
     a past shift nobody marked yet has status "scheduled". Rows carry the org's face
-    (_face's keys) and what ui.AddToCalendar reads (neighborhood, and shift_event's keys).
+    (_face's keys) and what ui.AddToCalendar reads (neighborhood, and shift_event's keys),
+    the hours the volunteer sent (claimed_minutes) and whether they can send some
+    ("can_send", as send_hours decides).
     """
     now = _local_now()
     out = {"upcoming": [], "past": []}
@@ -1897,8 +1933,14 @@ def my_shifts(uid):
                 "org_id",
                 "neighborhood",
                 "confirmed_at",
+                "claimed_minutes",
             )
         }
+        row["can_send"] = bool(
+            r["status"] == "scheduled"
+            and r["confirms_hours"]
+            and _has_ended(r["starts_at"], r["duration_minutes"])
+        )
         row["logo"], row["photo"] = r["org_logo"], r["opening_photo"]
         row["slug"] = next(iter(json.loads(r["causes"] or "[]")), None)
         upcoming = r["status"] == "scheduled" and r["starts_at"] > now
@@ -2305,6 +2347,7 @@ def org_shifts(coordinator_uid):
                 "starts_at",
                 "duration_minutes",
                 "confirmed_minutes",
+                "claimed_minutes",
                 "status",
                 "title",
                 "org",

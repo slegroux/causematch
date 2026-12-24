@@ -267,6 +267,10 @@ class Shift:
     # The hours a coordinator confirmed when marking it attended (choices.SHIFT_HOURS);
     # NULL: not attended, or attended with the hours unknown
     confirmed_minutes: int
+    # The hours the volunteer sent for it (data.send_hours): shown to the coordinator
+    # until the shift is marked, and never counted in a total or a certificate
+    claimed_minutes: int
+    claimed_at: str  # UTC; when they last sent them
 
 
 class Screening:

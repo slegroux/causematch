@@ -73,7 +73,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 ### Shifts, hours and certificates
 
 1. **Me**, then **Shifts** (also **Your shifts** at the top of Matches) lists **Upcoming** and **Past** shifts.
-2. After a shift starts, it reads **Waiting for the nonprofit to mark you present**. Once the nonprofit marks it, it reads **Attended** with the hours confirmed.
+2. After a shift starts, it reads **Waiting for the nonprofit to mark you present**. If the nonprofit confirms hours, once the shift has ended you can pick how long you stayed and tap **Send my hours** (here or on **Hours**), and change them until the nonprofit marks it. Sent hours don't count until then. Once the nonprofit marks it, it reads **Attended** with the hours confirmed.
 3. **Me**, then **Hours** (`/me/hours`) shows your total confirmed hours, then a card for each nonprofit, then your hours by month. On a nonprofit's card, pick a month or **All my hours here** and tap **Get a certificate**. A certificate carries your full name: if your profile has no last name, the card asks for it, and **Save and get the certificate** does both. Certificates you already have are links on the same card.
 4. The certificate page has a check link (`/check/...`) that anyone can open to see it is genuine, a **Download PDF** button, and **Withdraw this certificate**.
 
@@ -136,7 +136,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 
 ### Shifts
 
-- **Did they come?** lists shifts that have started. Check the hours (the list starts at the shift's length; pick another if they stayed longer or left early), then tap **Attended** or **No-show**. You can correct a mark once, within 7 days.
+- **Did they come?** lists shifts that have started. Check the hours (the list starts at the shift's length; pick another if they stayed longer or left early), then tap **Attended** or **No-show**. When the volunteer sent their hours, the card says so: **Confirm 3 hours** accepts them in one tap. You can correct a mark once, within 7 days.
 - **Upcoming** lists booked shifts, each with **Chat** and **Cancel this shift**.
 - **Later shifts:** only the first shift is booked automatically. For a weekly opening, tap **Same time next week**. For any other date, open the volunteer's card in **Inbox**, tap **More**, then **Schedule another shift**, pick the date and time and the length, and tap **Schedule**.
 

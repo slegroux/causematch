@@ -169,6 +169,7 @@ ROUTES = {
     ("POST", "/shifts/{shift_id}/cancel"): ("volunteer", "own-record"),
     ("GET", "/shifts/{shift_id}/confirm"): ("volunteer", "own-record"),
     ("POST", "/shifts/{shift_id}/confirm"): ("volunteer", "own-record"),
+    ("POST", "/shifts/{shift_id}/hours"): ("volunteer", "own-record"),
     ("GET", "/chat/{match_id}"): ("volunteer", "own-record"),
     ("POST", "/chat/{match_id}/send"): ("volunteer", "own-record"),
     ("WS", "/chat/{match_id}/ws"): ("volunteer", "own-record"),
@@ -752,6 +753,35 @@ def check_mark_shift(w):
     assert r.status_code == 303 and shifts[sid].status == "completed"
 
 
+def check_send_hours(w):
+    """B, and A's own org's coordinator, can't send hours for A's shift; A can, and that
+    alone confirms nothing."""
+    sid = shifts(where="match_id = ?", where_args=[accepted_match(w)])[0].id
+    shifts.update(id=sid, starts_at="2020-01-01T09:00")  # long past
+    orgs.update(id=w.opening.org_id, confirms_hours=True)
+
+    def send(client, i):
+        return client.post(
+            f"/shifts/{i}/hours", data={"minutes": "180"}, follow_redirects=False
+        )
+
+    for i in (sid, *GONE):
+        r = send(w.b, i)
+        assert r.status_code == 404, (i, r.status_code)
+        no_secrets(r)
+    assert_turned_away(send(w.org0, sid), "coordinator", f"/shifts/{sid}")
+    assert_turned_away(send(w.admin, sid), "admin", f"/shifts/{sid}")
+    assert shifts[sid].claimed_minutes is None
+    r = send(w.a, sid)
+    assert r.headers["location"] == "/me/hours?notice=sent"
+    s = shifts[sid]
+    assert (s.claimed_minutes, s.status, s.confirmed_minutes) == (
+        180,
+        "scheduled",
+        None,
+    )
+
+
 def confirmed_hours(w):
     """A's attended shift with 3 confirmed hours at org 0; the org's id."""
     profiles.update(id=w.a.uid, last_name="Lee")  # a certificate carries the full name
@@ -1162,6 +1192,7 @@ OWNERSHIP = {
         for method in ("GET", "POST")
         for action in ("cancel", "confirm")
     },
+    ("POST", "/shifts/{shift_id}/hours"): check_send_hours,
     ("GET", "/chat/{match_id}"): chat_id_check("b", "a", "/chat", "page"),
     ("POST", "/chat/{match_id}/send"): chat_id_check("b", "a", "/chat", "send"),
     ("WS", "/chat/{match_id}/ws"): chat_id_check("b", "a", "/chat", "ws"),
