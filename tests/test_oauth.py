@@ -215,7 +215,10 @@ def test_staff_sign_in_needs_the_provider_to_host_the_mailbox(
         return
     lands = "/org" if who == "coordinator" else "/admin"
     assert r.status_code == 303 and r.headers["location"] == lands
-    assert anon.get(lands).status_code == 200
+    if who == "admin":  # Google is no way round the second step
+        assert anon.get("/admin").url.path == "/admin/second-step"
+    else:
+        assert anon.get(lands).status_code == 200
     monkeypatch.setattr(oauth_routes, "is_preview", lambda: True)
     c = TestClient(app)  # on a preview the fake signs in no admin, and nobody off the
     r, _ = google_sign_in(c, STAFF, email=email, hd=hd)  # demo's domains
