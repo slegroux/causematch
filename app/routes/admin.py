@@ -194,6 +194,7 @@ def admin_home():
                     ("Reports", "What people reported", "/admin/reports"),
                     ("Organizations", "Verify nonprofits", "/admin/orgs"),
                     ("Claims", "Requests to manage a nonprofit", "/admin/claims"),
+                    ("Admins", "Who is one, and second steps", "/admin/admins"),
                     *([] if _no_reset() else [RESET_CARD]),
                     *([OUTBOX_CARD] if _outbox() is not None else []),
                 )

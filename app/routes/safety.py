@@ -31,6 +31,7 @@ from app.choices import SHARED_WITH_NONPROFIT
 from app.config import contact_email, gmail_purge
 from app.forms import bad_request, str_form
 from app.ui import (
+    CALENDAR,
     CARD,
     CLOCK,
     HEART,
@@ -334,10 +335,16 @@ def profile_page(req):
                 HEART, "Preferences", "/me/preferences", sub="What you see, and when"
             ),
             HubRow(
-                CLOCK,
-                "Shifts and hours",
+                CALENDAR,
+                "Shifts",
                 "/history",
-                sub="Upcoming, past, confirmed hours",
+                sub="Upcoming and past",
+            ),
+            HubRow(
+                CLOCK,
+                "Hours",
+                "/me/hours",
+                sub="Confirmed hours and certificates",
             ),
             HubRow(
                 SHIELD,
@@ -483,7 +490,8 @@ def privacy():
             "your last name, pronouns, a short bio, your interests and a photo; the "
             "neighborhood you show nonprofits; the other "
             "causes you type and whether you volunteered last year; how you heard of "
-            "Causematch; and your confirmation that you are 18 or over.",
+            "Causematch, or which kind of link you signed up from (a campus's, say); and "
+            "your confirmation that you are 18 or over.",
             "Your match preferences: up to two places you help from (each a neighborhood "
             "or ZIP area, or your device's location rounded to about 1 km: never an "
             "address), how you get there and how far you'd go; how much you care about "
@@ -542,7 +550,7 @@ def privacy():
         ),
         Section(
             "Hours certificates",
-            "When you get a certificate on Shifts and hours, we keep a signed copy of it: your "
+            "When you get a certificate on Hours, we keep a signed copy of it: your "
             "full name, the nonprofit's name, EIN and website, each confirmed shift (date, "
             "role and hours), the coordinators who confirmed them, the period, the total, "
             "the issue date and a signature code.",
