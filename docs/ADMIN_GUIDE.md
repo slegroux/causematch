@@ -222,6 +222,8 @@ How to read the page:
 - A row with fewer than 5 volunteers is merged into **"other (small groups)"**, and a rate may show **"withheld"**, so nobody can work out one person's result by subtraction.
 - The page is split **Overall**, **by cause**, **by how the org was introduced** (warm or cold) and **by how the volunteer heard of us**.
 
+To count where new volunteers come from, add the channel to the link you hand out: `/login?from=campus`, `from=center` (a volunteer center), `from=social`, `from=nonprofit` or `from=share`. Anything else after `from=` is ignored, and people who already have an account keep the channel they first came with.
+
 The columns, in plain words:
 
 | Column | What it tells you |

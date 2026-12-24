@@ -112,7 +112,9 @@ class Profile:
     # JSON list of day slots, "mon_morning" ... "sun_evening"
     availability: str
     frequency: str
-    heard_from: str  # personal|second_degree|public|other
+    # the sign-up link's channel (choices.CHANNELS); before that, an answer:
+    # personal|second_degree|public|other
+    heard_from: str
     other_causes: str
     onboarded_at: str
     created_at: str
@@ -187,6 +189,7 @@ class LoginToken:
     token_hash: str  # SHA-256 of the emailed token; the token itself is never stored
     user_id: int  # a staff link's profile; NULL for a volunteer's link
     email: str  # a volunteer's link (/login): the lowercased address it signs in or up
+    channel: str  # a volunteer's link: where a new account came from (choices.CHANNELS)
     expires_at: str
     used_at: str
 

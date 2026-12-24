@@ -20,6 +20,7 @@ from app import prefs as _prefs
 from app import signing as _signing
 from app.choices import (
     ANY_DISTANCE_KM,
+    CHANNELS,
     DEFAULT_DEALBREAKERS,
     INTERESTS,
     LANGUAGES,
@@ -2505,7 +2506,7 @@ def get_or_create_volunteer(phone):
         return _db.profiles(**where)[0].id
 
 
-def volunteer_for_identity(claims, trusted=True):
+def volunteer_for_identity(claims, trusted=True, channel=""):
     """Profile id for this provider sign-in (app/oauth.py Claims), creating a volunteer on
     the first one: no phone, the provider's verified email, the given name as first name.
     An identity whose profile was deleted reads as absent. A suspended profile's id is
@@ -2521,7 +2522,8 @@ def volunteer_for_identity(claims, trusted=True):
     profile's typed email. Nothing joins when the address's mailbox is suspended: that is
     refused as before. Each sign-in by an existing identity refreshes its stored address
     from the claims. trusted: False when the provider's "verified" means nothing (the fake
-    on a preview takes any typed email); such an identity neither joins nor is joined."""
+    on a preview takes any typed email); such an identity neither joins nor is joined.
+    channel: the sign-up link's (choices.CHANNELS), kept on a new profile only."""
     where = {
         "where": "provider = ? AND subject = ?",
         "where_args": [claims.provider, claims.subject],
@@ -2570,6 +2572,7 @@ def volunteer_for_identity(claims, trusted=True):
                     phone=None,
                     email=claims.email,
                     display_name=name if name and not hidden_chars(name) else None,
+                    heard_from=channel if channel in CHANNELS else None,
                     session_version=1,
                     created_at=_now(),
                     suspended_at=_now() if suspended else None,
@@ -2908,7 +2911,8 @@ def save_onboarding(
             availability=json.dumps(list(availability)),
             skills=json.dumps(list(skills)),
             frequency=frequency,
-            heard_from=heard_from,
+            # onboarding doesn't ask: the sign-up link's channel stays
+            heard_from=heard_from or _db.profiles[uid].heard_from or "",
             onboarded_at=_now(),
         )
 
@@ -2916,9 +2920,11 @@ def save_onboarding(
 def about_asked(uid):
     """Whether the optional card after the first Like was shown already. It was if
     volunteered_last_year holds an answer or the "skipped" marker, or, for a profile
-    from before that, if heard_from does."""
+    from before that, if heard_from does (a channel there came from the sign-up link)."""
     p = _db.profiles[uid]
-    return bool(p.volunteered_last_year or p.heard_from)
+    return bool(
+        p.volunteered_last_year or (p.heard_from and p.heard_from not in CHANNELS)
+    )
 
 
 def save_about(uid, volunteered_last_year):
@@ -3281,14 +3287,16 @@ def create_login_token(uid):
     return _new_login_token("user_id", uid)
 
 
-def create_email_token(email):
+def create_email_token(email, channel=""):
     """A fresh single-use token for a volunteer's emailed link (/login), tied to the
     lowercased address, not to a profile: none is created until the link is used
-    (volunteer_for_identity). Only its SHA-256 is stored; it replaces the address's last."""
-    return _new_login_token("email", email)
+    (volunteer_for_identity). Only its SHA-256 is stored; it replaces the address's last.
+    channel (choices.CHANNELS, anything else is dropped) travels with it, so a link opened
+    in another browser still says where the sign-up came from."""
+    return _new_login_token("email", email, channel if channel in CHANNELS else None)
 
 
-def _new_login_token(column, value):
+def _new_login_token(column, value, channel=None):
     """The replacement is one transaction, so two requests at once leave one live token."""
     token = secrets.token_urlsafe(32)
     with _db.db.conn:
@@ -3299,6 +3307,7 @@ def _new_login_token(column, value):
             _db.LoginToken(
                 token_hash=_hash(token),
                 **{column: value},
+                channel=channel,
                 expires_at=(
                     datetime.now(UTC) + timedelta(minutes=TOKEN_MINUTES)
                 ).isoformat(timespec="seconds"),
@@ -3333,14 +3342,14 @@ def consume_login_token(token):
 
 
 def consume_email_token(token):
-    """The address a volunteer's link was sent to, or None; create_email_token's half of
-    consume_login_token, which leaves a staff link's token alone."""
+    """(address, channel or "") of a volunteer's link, or (None, ""); create_email_token's
+    half of consume_login_token, which leaves a staff link's token alone."""
     rows = _db.db.q(
         "UPDATE login_token SET used_at = ? WHERE token_hash = ? AND email IS NOT NULL "
-        "AND used_at IS NULL AND expires_at > ? RETURNING email",
+        "AND used_at IS NULL AND expires_at > ? RETURNING email, channel",
         [_now(), _hash(token), _now()],
     )
-    return rows[0]["email"] if rows else None
+    return (rows[0]["email"], rows[0]["channel"] or "") if rows else (None, "")
 
 
 # identity.provider of a volunteer's emailed link: its subject is the lowercased address,
