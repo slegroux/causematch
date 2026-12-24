@@ -55,6 +55,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 - The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, and **Only this week**. Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
 - If you ticked **I need proof of my volunteer hours** and no nonprofit near you confirms hours yet, the deck reads "No nonprofit near you confirms hours yet". **Also show nonprofits that can't confirm hours (N)** shows them, and turns the proof-of-hours choice off in your preferences, so hours with them won't go on a certificate.
 - A card marked **Screening required** means the nonprofit runs its own screening (a background check, Live Scan, a training or other) before your first shift.
+- **Orientation first** or **Orientation same day** means the nonprofit holds an orientation. Matches and the chat say it again after you like.
 
 ### After a Like
 

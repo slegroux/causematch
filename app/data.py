@@ -1193,12 +1193,23 @@ def screening_to_confirm(coordinator_uid, match_id):
     }
 
 
+_ORIENTATION_LINES = {
+    "same_day": "There is an orientation the same day, before your first shift.",
+    "separate": "There is an orientation session before your first shift. Settle the date "
+    "here in the chat.",
+}
+
+
 def _book_first_shift(m, o, coordinator_uid):
     """What an accept books: the fill, the urgent call, and the shift the like was for (an
     opening that already started gets none: the coordinator schedules one). The Shift, or
-    None."""
+    None. The chat says when an orientation comes with it."""
     _sync_fill(o.id)
     _sync_urgent(m.urgent_call_id)
+    if line := _ORIENTATION_LINES.get(o.orientation_required):
+        _db.messages.insert(
+            match_id=m.id, sender_id=SYSTEM_SENDER, body=line, created_at=_now()
+        )
     starts_at = _like_starts_at(m, o)
     if starts_at > _local_now():
         return _new_shift(m.id, starts_at, "accept", coordinator_uid)
@@ -1468,6 +1479,7 @@ def my_matches(uid):
                 "neighborhood": o.neighborhood,
                 "event_url": o.event_url,
                 "notes": o.notes if accepted else None,
+                "orientation": o.orientation_required,
                 "shift": _next_shift(m.id) if accepted else None,
                 # accepted, its first shift held until the nonprofit confirms (decide)
                 "screening_pending": accepted and m.screening_status == "pending",
