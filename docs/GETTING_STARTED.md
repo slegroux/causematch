@@ -73,7 +73,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
 1. **Me**, then **Shifts** (also **Your shifts** at the top of Matches) lists **Upcoming** and **Past** shifts.
 2. After a shift starts, it reads **Waiting for the nonprofit to mark you present**. If the nonprofit confirms hours, once the shift has ended you can pick how long you stayed and tap **Send my hours** (here or on **Hours**), and change them until the nonprofit marks it. Sent hours don't count until then. Once the nonprofit marks it, it reads **Attended** with the hours confirmed.
-3. **Me**, then **Hours** (`/me/hours`) shows your total confirmed hours, then a card for each nonprofit, then your hours by month. On a nonprofit's card, pick a month or **All my hours here** and tap **Get a certificate**. A certificate carries your full name: if your profile has no last name, the card asks for it, and **Save and get the certificate** does both. Certificates you already have are links on the same card.
+3. **Me**, then **Hours** (`/me/hours`) shows your total confirmed hours, then a card for each nonprofit, then your hours by month. On a nonprofit's card, pick a month or **All my hours here** and tap **Get a certificate**. A certificate carries your full name: if your profile has no last name, the card asks for it, and **Save and get the certificate** does both. Certificates you already have are links on the same card. **Share** opens your phone's share sheet with a short text naming the nonprofit and your hours there. It never includes your name, and nothing is sent until you choose where.
 4. The certificate page has a check link (`/check/...`) that anyone can open to see it is genuine, a **Download PDF** button, and **Withdraw this certificate**.
 
 ### Me

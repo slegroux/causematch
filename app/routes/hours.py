@@ -12,6 +12,7 @@ from fasthtml.common import (
     P,
     Redirect,
     Response,
+    Script,
     Span,
     Ul,
 )
@@ -155,6 +156,19 @@ def CertificateForm(o, last_name):
     )
 
 
+def ShareHours(org, minutes):
+    """A button whose text static/share.js hands to the phone's share sheet, or copies. It
+    names the nonprofit and the hours, never the volunteer, a shift or a certificate."""
+    return Button(
+        "Share",
+        type="button",
+        hidden=True,
+        data_share=f"I volunteered {minutes_label(minutes)} with {org} through "
+        f"Causematch. {public_base_url()}/login?from=share",
+        cls=ButtonT.default,
+    )
+
+
 def OrgHoursCard(o, issued, last_name):
     """One nonprofit: the hours it confirmed, the certificates already issued for it, and
     the form for another (none when it no longer confirms any hours)."""
@@ -167,6 +181,7 @@ def OrgHoursCard(o, issued, last_name):
             cls="flex items-baseline justify-between gap-3",
         ),
         CertificateForm(o, last_name) if o["months"] else None,
+        ShareHours(o["org"], o["minutes"]) if o["minutes"] else None,
         Div(
             P("Your certificates", cls="text-sm font-bold text-ink"),
             *(
@@ -340,6 +355,7 @@ def my_hours_page(req):
             if left
             else None,
             BackLink("/history", "Upcoming and past shifts"),
+            Script(src="/static/share.js", defer=True),
             cls="flex flex-col gap-3 pb-6",
         ),
         uid=uid,
