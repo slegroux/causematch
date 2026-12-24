@@ -145,7 +145,7 @@ def test_withdraw_pending_and_only_own_match():
 def test_swipe_on_unavailable_openings_is_refused(homelessness_off):
     v = volunteer()
     for title in (
-        "Holiday pantry drive (past sign-up deadline)",  # closed
+        "Holiday pantry drive",  # closed
         "Pack hygiene kits for outreach",
     ):  # inactive cause
         with pytest.raises(LookupError):

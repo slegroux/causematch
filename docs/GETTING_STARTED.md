@@ -92,11 +92,11 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
 Nobody gets a nonprofit account by signing up: you ask, and an admin approves.
 
-1. Open `/org/claim` ("Claim your organization").
-2. Under **Find your organization**, start typing its name and pick it from the IRS records. That fills in **Organization's EIN** and **Organization name**. You can also type the EIN.
+1. On **Nonprofit sign in**, tap **Add your nonprofit** (`/org/claim`).
+2. Under **Find your nonprofit**, start typing its name and pick it from the IRS records. That fills in the **EIN** and **Nonprofit's name**. You can also type the EIN.
 3. Fill in **Your name** and **Your email**, the address you'll sign in with.
 4. Tick **I'm authorized to represent this organization** and tap **Request access**.
-5. You see **Request received**: "If it is approved, we'll email the address you gave with where to sign in." No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
+5. You see **Request received** and what happens next: we check the request, then email you where to sign in. No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
 
 ### Sign in after approval
 
