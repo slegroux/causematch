@@ -33,6 +33,11 @@
   <em>The volunteer's deck, a match chat, and the nonprofit's inbox (demo data, invented organizations).</em>
 </p>
 
+<p align="center">
+  <a href="https://slegroux.github.io/causematch/#demo"><img alt="Play the 3-minute walkthrough on the Causematch website" src="docs/assets/demo-video.jpg" width="640"></a><br>
+  <em>Watch the 3-minute walkthrough: a nonprofit and a volunteer, from joining to confirmed hours (narrated, with captions).</em>
+</p>
+
 Causematch matches people with nonprofits across Los Angeles County that need a hand: food insecurity, environment and parks, animal shelters, homelessness services. Volunteers swipe through openings ranked for them, the nonprofit says yes too, and a chat opens. Open source, built with [FastHTML](https://fastht.ml), [MonsterUI](https://monsterui.answer.ai) and SQLite. Status: pre-launch; a password-protected preview is live.
 
 ## Features

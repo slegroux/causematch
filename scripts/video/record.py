@@ -30,6 +30,20 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import demo  # scripts/demo.py: refuse_production
+from stage import (  # next to this file
+    CURSOR,
+    fill_in,
+    hold,
+    link_in_log,
+    point,
+    problems,
+    public_text,
+    server_errors,
+    smooth_to,
+    tap,
+    type_in,
+    watch,
+)
 
 from app import totp  # demo put the repo on sys.path
 
@@ -51,79 +65,6 @@ OUT.mkdir(parents=True, exist_ok=True)
 GAP = 0.8  # seconds of quiet after each line
 SHIFT_HOURS = 3  # the opening's length: "3 hours", which Attended confirms in one tap
 
-CURSOR = """
-(() => {
-  const go = () => {
-    if (document.getElementById('cm-cursor')) return;
-    const d = document.createElement('div');
-    d.id = 'cm-cursor';
-    Object.assign(d.style, {position: 'fixed', left: '-100px', top: '-100px', width: '26px',
-      height: '26px', margin: '-13px 0 0 -13px', borderRadius: '50%', zIndex: 2147483647,
-      background: 'rgba(192,69,42,0.30)', border: '2px solid rgba(192,69,42,0.85)',
-      pointerEvents: 'none', transition: 'transform 120ms ease'});
-    document.documentElement.appendChild(d);
-    const at = (x, y) => { d.style.left = x + 'px'; d.style.top = y + 'px'; };
-    addEventListener('mousemove', e => { at(e.clientX, e.clientY);
-      sessionStorage.setItem('cm-xy', e.clientX + ',' + e.clientY); }, true);
-    addEventListener('mousedown', () => { d.style.transform = 'scale(0.65)'; }, true);
-    addEventListener('mouseup', () => { d.style.transform = 'scale(1)'; }, true);
-    const last = sessionStorage.getItem('cm-xy');
-    if (last) { const [x, y] = last.split(','); at(x, y); }
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-})();
-"""
-
-# Runs in every page before it is drawn: the app's own (local) origin, wherever the page
-# prints it as text (the certificate's check link), becomes the public one. Only text nodes
-# change, so not even the first frames show a local address, and the app is untouched.
-PUBLIC_TEXT = """
-(() => {
-  const from = location.origin, to = __PUBLIC__;
-  if (!from.startsWith('http')) return;
-  const fix = n => {
-    if (n.nodeType === 3) { if (n.nodeValue.includes(from)) n.nodeValue = n.nodeValue.split(from).join(to); }
-    else n.childNodes.forEach(fix);
-  };
-  new MutationObserver(ms => ms.forEach(m => {
-    m.addedNodes.forEach(fix);
-    if (m.type === 'characterData') fix(m.target);
-  })).observe(document, {childList: true, subtree: true, characterData: true});
-})();
-""".replace("__PUBLIC__", json.dumps(PUBLIC))
-
-problems = []
-
-
-def watch(name, page):
-    """Collect what a person watching the browser's console would see go wrong."""
-    page.on(
-        "console",
-        lambda m: (
-            problems.append(
-                f"{name} console {m.type}: {m.text} ({m.location.get('url')})"
-            )
-            if m.type in ("error", "assert")
-            else None
-        ),
-    )
-    page.on("pageerror", lambda e: problems.append(f"{name} page error: {e}"))
-    page.on(
-        "requestfailed", lambda r: problems.append(f"{name} request failed: {r.url}")
-    )
-    page.on(
-        "response",
-        lambda r: (
-            problems.append(f"{name} HTTP {r.status}: {r.url}")
-            if r.status >= 500
-            else None
-        ),
-    )
-
-
-def hold(s):
-    time.sleep(s)
-
 
 def link_text(page):
     return page.get_by_text("/check/").first.inner_text()
@@ -143,45 +84,6 @@ def no_local_address(*pages):
             problems.append(f"local address on screen ({page.url})")
 
 
-def point(page, loc, steps=12):
-    """Move the cursor onto loc, first scrolling it clear of the fixed top bar and the
-    phone's bottom tab bar (a tap under the tab bar would hit the tab instead)."""
-    loc.scroll_into_view_if_needed()
-    box = loc.bounding_box()
-    vh = page.viewport_size["height"]
-    if box["y"] < 80 or box["y"] + box["height"] > vh - 120:
-        loc.evaluate("e => e.scrollIntoView({behavior: 'smooth', block: 'center'})")
-        hold(0.8)
-        box = loc.bounding_box()
-    page.mouse.move(
-        box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=steps
-    )
-    hold(0.2)
-
-
-def tap(page, loc):
-    point(page, loc)
-    loc.click()
-
-
-def smooth_to(page, loc):
-    loc.evaluate("e => e.scrollIntoView({behavior: 'smooth', block: 'center'})")
-    hold(0.7)
-
-
-def type_in(page, loc, text, delay=45):
-    tap(page, loc)
-    loc.press_sequentially(text, delay=delay)
-    hold(0.3)
-
-
-def fill_in(page, loc, text):
-    """Fill a field at once (no typing), the cursor on it first."""
-    point(page, loc)
-    loc.fill(text)
-    hold(0.2)
-
-
 def email_count():
     return LOG.read_text().count("FAKE EMAIL")
 
@@ -189,19 +91,7 @@ def email_count():
 def link_after(before, masked, path="/org/login/verify"):
     """The sign-in link in the fake emailer's log line for the masked address (the
     nonprofit sign-in's by default, the volunteer's with path="/login/verify")."""
-    deadline = time.time() + 15
-    while time.time() < deadline:
-        text = LOG.read_text()
-        if text.count("FAKE EMAIL") > before:
-            hits = re.findall(
-                rf"FAKE EMAIL to {re.escape(masked)}.*?({re.escape(path)}\?token=[\w-]+)",
-                text,
-                re.DOTALL,
-            )
-            if hits:
-                return hits[-1]
-        time.sleep(0.2)
-    raise RuntimeError(f"no sign-in link for {masked}")
+    return link_in_log(LOG, before, masked, path)
 
 
 def days_pass():
@@ -283,6 +173,15 @@ def story(vol, org, adm, gst):
     for p, xy in ((vol, (195, 560)), (org, (640, 420)), (adm, (640, 420))):
         p.mouse.move(*xy)
 
+    # the front page: one place to start, two doors
+    beat("front")
+    gst.goto("/")
+    gst.mouse.move(640, 420)
+    hold(1.5)
+    point(gst, gst.get_by_role("link", name="I want to volunteer").first)
+    hold(1.0)
+    point(gst, gst.get_by_role("link", name="I'm with a nonprofit").first)
+
     # 1. Jordan asks for access
     beat("claim")
     hold(0.6)
@@ -362,10 +261,25 @@ def story(vol, org, adm, gst):
     ):
         org.locator(sel).evaluate("(e, v) => { e.value = v; }", value)
     org.locator("input[name=adult_only_ok]").evaluate("e => { e.checked = true; }")
+    # a nonprofit with its own background check says so, with its own link; Jordan's
+    # garden needs none, so the box is ticked to show it, then unticked
+    beat("screening")
+    box = org.locator("input[name=screening]")
+    row = org.get_by_text("Volunteers must clear our screening").first
+    smooth_to(org, row)
+    tap(org, row)
+    org.locator("[name=screening_kind][value=background_check]").evaluate(
+        "e => e.click()"
+    )
+    fill_in(org, org.locator("[name=screening_url]"), "https://example.org/start")
+    hold(2.5)
+    tap(org, row)
+    if box.is_checked():
+        raise RuntimeError("the screening box is still ticked")
     submit = org.locator("form button[type=submit]").last
     smooth_to(org, submit)
     tap(org, submit)
-    org.wait_for_url("**/org")
+    org.wait_for_url("**/org?posted=**")
     point(
         org, org.get_by_role("link", name="Edit").first
     )  # the new opening is editable
@@ -474,11 +388,11 @@ def story(vol, org, adm, gst):
     org.wait_for_url("**/org/inbox")
     row = (
         org.locator("div")
-        .filter(has=org.get_by_text("Riley", exact=True))
+        .filter(has=org.get_by_text("Riley R.", exact=True))
         .filter(has=org.get_by_role("button", name="Accept"))
         .last
     )
-    point(org, row.get_by_text("Riley", exact=True))
+    point(org, row.get_by_text("Riley R.", exact=True))
 
     # 10. accept, say hi; Riley's phone sits on the deck, which asks /deck/news every 10 s
     # (the fetch that brings the takeover, with no tap). The tab-visible trigger is fired
@@ -546,15 +460,6 @@ def story(vol, org, adm, gst):
     tap(org, org.get_by_role("button", name="Attended").first)
     org.get_by_text(f"{SHIFT_HOURS} hours confirmed").wait_for()
     hold(0.6)
-    # off camera, on a page of its own: a certificate carries the full name, so Riley's
-    # last name is added now (the recorded phone screen is untouched)
-    side = vol.context.new_page()  # its own recording is never composed
-    watch("riley (side page)", side)
-    side.goto("/me/profile")
-    side.get_by_label("Last name (optional)").fill("Chen")
-    side.get_by_role("button", name="Save profile").click()
-    side.wait_for_url("**notice=details**")
-    side.close()
 
     # 14. Riley's hours, on their own page
     beat("hours")
@@ -591,6 +496,13 @@ def story(vol, org, adm, gst):
     mark("link")
     hold(1.5)
 
+    # how to hand the hours in: the steps under the certificate
+    beat("send")
+    smooth_to(vol, vol.get_by_role("heading", name="Send your hours"))
+    hold(3.0)
+    smooth_to(vol, vol.get_by_text("Could you sign and date").first)
+    hold(1.0)
+
     # 16. anyone with the link: a fresh browser, signed out, on the laptop side
     beat("check")
     gst.goto(check_path)
@@ -613,7 +525,7 @@ def main():
         def ctx(**kw):
             c = browser.new_context(base_url=BASE, **kw)
             c.add_init_script(CURSOR)
-            c.add_init_script(PUBLIC_TEXT)
+            c.add_init_script(public_text(PUBLIC))
             return c
 
         phone_ctx = ctx(
@@ -684,13 +596,7 @@ def main():
             indent=1,
         )
     )
-    log = LOG.read_text()
-    server = [
-        line
-        for line in log.splitlines()
-        if "Traceback" in line or re.search(r"\b(ERROR|CRITICAL)\b", line)
-    ]
-    problems.extend(f"server: {line}" for line in server)
+    problems.extend(server_errors(LOG))
     (OUT / "problems.txt").write_text("\n".join(problems))
     if failure:
         print(f"RECORDING FAILED: {failure!r}; see {OUT}/failed-*.png", file=sys.stderr)

@@ -84,11 +84,11 @@ scripts/video/make_demo_video.sh voice record compose install
 ```
 
 `voice` voices only the changed line. `record` has to run again for a line of `beats.json`,
-because every beat is paced by its line's length (about 2 minutes 20 seconds). A line of
+because every beat is paced by its line's length (about 3 minutes). A line of
 `beats-short.json` needs only `voice compose install`: the short cut takes its footage from
 the same recording and lasts as long as its lines. Keep the words about hours to "hours a
-nonprofit confirms" and the one example the preference page gives, school: the
-video says nothing more about why anyone needs them.
+nonprofit confirms". Name only what the "Send your hours" page names (a school, a job,
+CalFresh, Medi-Cal), and never say that an office will accept them.
 
 To change only a caption, the colours or a card, run `compose install`: the recordings
 are reused. To change what happens on screen, edit `record.py` and run
@@ -107,13 +107,6 @@ neutral about how many days passed. `days_pass()` refuses to run in production, 
 inside the repo, or on a database without the demo seed; it opens the file read-write only
 (never creates one), changes exactly one row in one transaction (rolled back otherwise)
 and closes the connection.
-
-## Riley's last name is added off camera
-
-A certificate carries the volunteer's full name, so Riley needs a last name. At the end of
-the `attend` beat (a laptop-only beat), `record.py` opens a second page in the phone's
-browser context, saves "Chen" on the profile form there and closes it. The recorded phone
-screen is untouched; that page's own recording is never composed.
 
 ## Why the takeover is nudged
 
@@ -162,11 +155,42 @@ recorded beat it comes from: lengthen the line less, raise `speed`, or move `pre
 new `record`, check the short cut's stills: the marks move by a second or so from take to
 take, and the narration is lined up with them (the heart is tapped as the line says so).
 
+## The tours: one long video per role
+
+`tours.py` makes three more videos, for someone who watches alone instead of being shown
+the app: every feature of the volunteer's side (on a phone), the nonprofit's and the
+admin's (on a laptop), each shown and explained, in chapters.
+
+```
+scripts/video/make_tours.sh                      # all three, at the same time
+scripts/video/make_tours.sh nonprofit            # one
+```
+
+It needs `make_demo_video.sh setup` once. The videos, their captions (`.vtt`), posters and
+chapter times (`.chapters.json`) land in `$CAUSEMATCH_VIDEO_WORK/tours/<role>/`; nothing is
+copied into the repo.
+
+The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
+`tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence
+of that beat's narration. A function marked `@off` runs between two beats, off camera (the
+other side says yes, a shift moves into the past), and is cut. To try a changed tour without
+waiting for the voice, and get a picture of each beat:
+
+```
+uv run python scripts/video/tours.py record admin /path/to/work fast
+```
+
+The narration says what the app does today. Day-before reminders and last-minute emails wait
+for a timer that isn't set up yet, so the tours say they start at launch: change those lines
+(`coming`, `last_minute`, `call_live`) when it is.
+
 ## Timing
 
-The result of one run (2026-11-07): the full video 2:45 (164.7 s), 1920x1080, 7.2 MB; the
-short cut 1:11 (71.1 s), 2.8 MB; both -16.1 LUFS. Recording the story takes about 2 minutes
-20 seconds (paced by the voice lines), composing both videos about 40 seconds, and voicing a
-changed line or two about 20 seconds. The first volunteer appears at about 0:47, and no
-stretch of the full video is silent for more than 3 seconds (the longest gap between caption
-cues in `demo.vtt` is 2.3 seconds).
+The result of one run (2026-12-24): the full video 3:14 (193.6 s), 1920x1080, 8.6 MB; the
+short cut 1:11 (71.1 s), 2.8 MB. The tours: volunteer 7:47, nonprofit 7:56, admin 3:50. Recording
+takes as long as the video, since the voice lines pace it, and composing both demo videos
+about 40 seconds. The volunteer appears at about 1:05 in the full video. When the length
+changes, change it in `site/index.html` too (four places).
+
+The README's picture, `docs/assets/demo-video.jpg`, is `demo-poster.jpg` with a play button
+drawn on it.

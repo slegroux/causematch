@@ -16,6 +16,11 @@ lasts as long as its voice line. Optional per beat: "mark" (start at that named 
 the take, in timeline.json), "pre" (seconds before it), "speed" (play the footage faster),
 "poster" (a mark: the poster is taken just after it). A beat with "then" and "switch" shows
 its "src" until the mark "switch", then "then".
+
+A tour (tours.py) brings its own words for the cards ("lines") and the address bar ("url"),
+numbers its beats by chapter ("n", "chapter"), and its timeline gives each beat's "end": what
+happens between two beats is off camera and is cut. Its chapters' start times are written to
+OUT.chapters.json.
 """
 
 import json
@@ -125,7 +130,10 @@ def caption_bar(d, n, role, text):
         (122 - d.textlength(str(n), font=f) / 2, top + 10), str(n), font=f, fill="white"
     )
     w = chip(d, 166, top + 9, role)
-    d.text((166 + w + 20, top + 10), text, font=font(29), fill=INK)
+    size = 29
+    while d.textlength(text, font=font(size)) > 1640 - (166 + w + 20) and size > 20:
+        size -= 1  # clear of the wordmark on the right
+    d.text((166 + w + 20, top + 10 + (29 - size) / 2), text, font=font(size), fill=INK)
 
 
 def frame_art(b, n):
@@ -139,6 +147,7 @@ def frame_art(b, n):
     }.get(b.get("src"), "causematch / nonprofit dashboard")
     if "then" in b:
         url = "causematch"
+    url = b.get("url", url)
     if lay == "laptop":
         laptop_frame(d, BIG_LAPTOP, url)
         caption_bar(d, n, role, b["caption"])
@@ -156,8 +165,10 @@ def frame_art(b, n):
             fill="white",
         )
         chip(d, x0 + 84, 310, role, 20)
+        if "chapter" in b:
+            d.text((x0, 392), b["chapter"], font=font(30), fill=MUTED)
         big = font(54)
-        y = 410
+        y = 440 if "chapter" in b else 410
         for line in wrap(d, b["caption"], big, 860):
             d.text((x0, y), line, font=big, fill=INK)
             y += 74
@@ -212,6 +223,7 @@ def card_art(name, lines):
 
 tl = json.loads((TAKE / "timeline.json").read_text())
 starts = {b["id"]: b["t"] for b in tl["beats"]}
+ends = {b["id"]: b["end"] for b in tl["beats"] if "end" in b}
 marks = tl.get("marks", {})
 order = [b["id"] for b in tl["beats"] if b["id"] != "end"]
 offsets = tl["offsets"]
@@ -261,6 +273,8 @@ for i, b in enumerate(BEATS):
         dur = voice_len[bid] + 2.0
     elif short or standalone:
         dur = voice_len[bid] + b.get("tail", 1.0)
+    elif bid in ends:
+        dur = ends[bid] - start
     else:
         dur = starts[order[order.index(bid) + 1]] - start
     if short and b["layout"] != "card":
@@ -272,12 +286,12 @@ for i, b in enumerate(BEATS):
                 f"of the recorded beat {src_id} ({end:.1f}s)"
             )
     if b["layout"] == "card":
-        art = card_art(bid, CARDS[bid])
+        art = card_art(bid, b.get("lines") or CARDS[bid])
         inputs = ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", str(art)]
         graph = "[0:v]format=yuv420p[v]"
         voice_idx = 1
     else:
-        n += 1
+        n = b.get("n", n + 1)
         art = frame_art(b, n)
         inputs = ["-loop", "1", "-framerate", "30", "-t", f"{dur:.3f}", "-i", str(art)]
         layers = []
@@ -402,6 +416,14 @@ for b in BEATS:
         cues += [f"{stamp(t)} --> {stamp(t + span)}", x.strip(), ""]
         t += span
 OUT.with_suffix(".vtt").write_text("\n".join(cues))
+chapters = {}
+for b in BEATS:
+    if "chapter" in b:
+        chapters.setdefault(b["chapter"], round(begins[b["id"]], 1))
+if chapters:
+    OUT.with_suffix(".chapters.json").write_text(
+        json.dumps([{"t": t, "title": c} for c, t in chapters.items()], indent=1)
+    )
 
 # loudness: measure, then apply the measured values (linear), so the result lands on target
 TARGET = "I=-16:TP=-1.5:LRA=11"
