@@ -390,7 +390,9 @@ Off unless `CAUSEMATCH_TEENS=1`. The preview and `scripts/demo.py` set it; produ
 - **The parent hears** of every chat message, and of each shift booked or cancelled. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).
 - **Known limit.** An emailed yes shows that whoever holds that inbox agreed, not that they are the parent. The permission form is the second check.
 - **Turning it off again** stops new students and new openings for them. Existing students keep every limit and can't like anything.
-- **Deletion** erases the parent's email, name and answer, and sends the parent one last note.
+- **Deletion** erases the parent's email, name and answer, and sends the parent one last note. After a parent's no or withdrawal, a keyed hash of the student's sign-in is kept (reason `parent`), so the same sign-in can't open a new account, as a student or an adult. If the parent changes their mind after that, delete that row from `retained_identity_hash`.
+- **Mail to parents** has its own share of the day's ceiling (`PARENT_SHARE`, a quarter). A chat copy that couldn't go out is sent by the hourly sweep. Raise `SMTP_MAX_PER_DAY` or use Resend before many students chat: each message is one email.
+- **Don't roll back** to a release from before students once any have signed up: it would treat them as adults.
 
 ## Admin
 

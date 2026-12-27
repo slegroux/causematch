@@ -190,7 +190,10 @@ STAGING_MARK = (
 # Sent for real from a preview to any address off the demo's: a sign-in or sign-up link
 # (receiving it is the proof of the inbox), and a claim's decision (app-written, once per
 # claim, to the claim's own address, under the claim limits)
-OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim")
+# and mail to a student's parent: the request for permission carries nothing a visitor wrote
+# but a checked first name (_child), and the rest goes only to the parent who agreed from
+# that very link, which proves the inbox
+OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim", "parent")
 STAGING_MAX_PER_DAY = 50  # a preview's SMTP ceiling, whatever SMTP_MAX_PER_DAY says
 
 
@@ -273,9 +276,20 @@ DAY = 24 * 3600
 # ceiling) and sign-up links each have a cap, so volunteers' links to existing accounts
 # always have room too.
 PUBLIC_SHARE, NOTICE_SHARE, SIGNUP_SHARE, URGENT_SHARE = 0.9, 0.5, 0.25, 0.25
+PARENT_SHARE = 0.25  # mail to students' parents, apart from the notices
 # what an emailer's send(kind=) takes: "staff" is send_login_link's, "staff-notice"
 # send_sign_in_notice's (the same share), "claim" a claim's decision (a notice's shares)
-KINDS = ("staff", "staff-notice", "sign-in", "sign-up", "notice", "claim", "urgent")
+# "parent" everything a student's parent gets
+KINDS = (
+    "staff",
+    "staff-notice",
+    "sign-in",
+    "sign-up",
+    "notice",
+    "claim",
+    "urgent",
+    "parent",
+)
 SMTP_BREAK = 60  # seconds without connecting after a deadline or a failed connect
 SMTP_AUTH_BREAK = (
     600  # after Gmail refuses the password: it won't fix itself in a minute
@@ -379,6 +393,7 @@ class SMTPEmailer:
             "notice": (whole, public, notices),
             "claim": (whole, public, notices),
             "urgent": (whole, public, notices, share("urgent", URGENT_SHARE)),
+            "parent": (whole, public, share("parents", PARENT_SHARE)),
         }
 
     @contextmanager
@@ -866,7 +881,9 @@ def _deliver(kind, key, recipient_id, send, window=None, opt_out=None, gate=None
             status = "unknown"
         except Exception as e:  # noqa: BLE001  a failed notice never fails the request
             log.warning("%s notification failed: %s", kind, type(e).__name__)
-            status = "failed"
+            # a parent's mail over the day's ceiling waits, using up no try
+            put_off = kind == "parent" and isinstance(e, EmailCeiling)
+            status = "deferred" if put_off else "failed"
         else:
             status = "sent"
         data.notification_done(nid, status)
@@ -936,9 +953,11 @@ def on_accepted(match_id):
 
 
 def _child(uid):
-    """The student's first name as an email to an inbox nobody proved may carry it."""
+    """The student's first name as an email to an inbox nobody proved may carry it: short
+    and only letters, so it can't be a message or a phone number."""
     name = (data.get_profile(uid).display_name or "").strip()
-    return name if name and re.fullmatch(r"[\w' -]{1,40}", name) else "Your child"
+    letters = re.fullmatch(r"[^\W\d_]+(?:[ '-][^\W\d_]+)?", name)
+    return name if letters and len(name) <= 20 else "Your child"
 
 
 def _parent_footer(key):
@@ -964,6 +983,7 @@ def send_parent_link(uid):
             f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
             "If you don't know them, open the link and choose No, or ignore this email. "
             f"Questions? Write to {contact_email()}.",
+            kind="parent",
         )
     except Exception as e:  # noqa: BLE001  the student can send it again
         log.warning("parent link not sent: %s", type(e).__name__)
@@ -979,7 +999,9 @@ def _tell_parent(kind, key, uid, subject, body):
         kind,
         key,
         uid,
-        lambda: get_emailer().send(to, subject, body + _parent_footer(link)),
+        lambda: get_emailer().send(
+            to, subject, body + _parent_footer(link), kind="parent"
+        ),
     )
 
 
@@ -1012,14 +1034,22 @@ def on_student_message(match_id, message_id, sender, text):
     """A copy of each chat message, either side's, to the student's parent."""
     uid = data.match_student(match_id)
     info = uid and data.match_notice(match_id)
-    if not info or info["silent"]:
-        return
-    _tell_parent(
+    if not info:
+        return False
+    return _tell_parent(
         "parent",
         f"parent-msg:{message_id}",
         uid,
         f"Causematch chat: {info['org']}",
         f"{sender} wrote in the chat about {info['opening']} with {info['org']}:\n\n{text}",
+    )
+
+
+def resend_parent_copies():
+    """The chat copies that failed to go out: the hourly sweep's."""
+    return sum(
+        bool(on_student_message(*copy))
+        for copy in data.failed_parent_copies(MAX_ATTEMPTS)
     )
 
 
@@ -1056,16 +1086,35 @@ def on_student_shifts_all():
 
 
 def on_student_deleted(contact, name):
-    """A student deleted their account: the last email to the parent, whose address
-    (contact, read before) is already erased, and whose link no longer opens."""
+    """A student deleted their account; the parent's address is already erased."""
+    _last_to_parent(
+        contact,
+        "A Causematch account was deleted",
+        f"{name} deleted their Causematch account. Any upcoming shifts are cancelled "
+        "and we no longer keep your email address.",
+    )
+
+
+def on_student_suspended(contact, name):
+    _last_to_parent(
+        contact,
+        "A Causematch account was suspended",
+        f"{name}'s Causematch account is suspended after a report. Any upcoming shifts "
+        f"are cancelled. Questions? Write to {contact_email()}.",
+    )
+
+
+def _last_to_parent(contact, subject, body):
+    """The last email to a parent (contact: data.parent_contact, read before the account
+    ended), whose link no longer opens."""
     if not contact:
         return
     try:
         get_emailer().send(
             contact[0],
-            "A Causematch account was deleted",
-            f"{name} deleted their Causematch account. Any upcoming shifts are cancelled "
-            "and we no longer keep your email address.",
+            subject,
+            body,
+            kind="parent",
         )
     except Exception as e:  # noqa: BLE001  a failed notice never fails the page
         log.warning("parent's last notice not sent: %s", type(e).__name__)
@@ -1297,7 +1346,7 @@ def _send_due_reminders():
             f"Still coming? Let them know: {confirm}",
         ):
             reminded.add(volunteer_id)
-    return sent + len(reminded) + on_student_shifts_all()
+    return sent + len(reminded) + resend_parent_copies() + on_student_shifts_all()
 
 
 def send_urgent_waves():

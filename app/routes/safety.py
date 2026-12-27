@@ -571,7 +571,10 @@ def privacy():
             "upcoming shifts are cancelled and the student can't like openings any more. "
             "The nonprofit keeps its own signed permission form; we only keep that it "
             "confirmed having one.",
-            "Deleting the student's account erases the parent's email, name and answer.",
+            "Deleting the student's account erases the parent's email, name and answer. If "
+            "the parent had said no or withdrawn, we keep a one-way keyed hash of the "
+            "student's sign-in (not the address itself), so the same sign-in can't open a "
+            "new account.",
         )
         if teens_on()
         else None,
@@ -679,7 +682,10 @@ def privacy():
                 "Google or Apple account's id and email. If the same address or account "
                 "signs up again, the blocks still apply, and a suspension stays in force. "
             )
-            + "We keep nothing of this kind for an account with no blocks or reports.",
+            + (
+                "We keep nothing of this kind for an account with no blocks or reports"
+                + (", except after a parent's no (below)." if teens_on() else ".")
+            ),
         ),
         Section(
             "Seeing or correcting your data",

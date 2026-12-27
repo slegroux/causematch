@@ -237,6 +237,9 @@ def _sync_onboarding_save(req, form, sess):
     if f["consent"] != "1":  # one box records both: 18 or older, and the privacy policy
         return fail(NO_CONSENT_TEENS if teens_on() else NO_CONSENT)
     teen = None
+    if not teens_on() and f["age"] not in ("", "adult"):
+        # a page opened before students were turned off: never an adult by default
+        return fail(NO_CONSENT)
     if teens_on():
         if f["age"] == "under":
             return fail(TOO_YOUNG)
@@ -294,12 +297,11 @@ def _sync_onboarding_save(req, form, sess):
         )
     except ValueError as e:  # the student's own address as the parent's
         return fail(str(e))
-    if teen:
-        ask_parent(req, req.scope["uid"])
+    asked = not teen or ask_parent(req, req.scope["uid"])
     if picture and f["google_photo"] == "1":
         _import_google_photo(req.scope["uid"], picture)
     sess.pop("oauth_picture", None)
-    return Redirect("/deck")
+    return Redirect("/deck" if asked else "/deck?parent=wait")
 
 
 # --- the one optional card after the first Like ---------------------------------------------

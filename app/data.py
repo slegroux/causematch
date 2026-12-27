@@ -279,16 +279,15 @@ def _deck_openings(uid, today=False, p=None, calls=None):
 
 
 def _held_full_openings():
-    """The ids of the open screening-required openings whose spots are all taken by
-    cleared plus held matches (_filling holds=True): a like could not be accepted, so the
+    """The ids of the open openings whose spots are all taken by cleared plus held
+    matches (_filling holds=True; a student is held on any opening): a like could not be accepted, so the
     deck leaves them out, as a filled opening. Their reported fill status is unchanged."""
     skip, args = _filling(holds=True)
     return {
         r["id"]
         for r in _db.db.query(
             "SELECT o.id AS id FROM opening o WHERE o.status = 'open' "
-            "AND o.screening_required = 1 AND "
-            "(SELECT count(*) FROM match WHERE opening_id = o.id "
+            "AND (SELECT count(*) FROM match WHERE opening_id = o.id "
             f"AND status = 'accepted'{skip}) >= o.slots",
             args,
         )
@@ -967,6 +966,8 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
             raise LookupError("no such opening")
         if liked and not may_like(uid):
             raise NeedsParent("a parent or guardian hasn't agreed")
+        if teen_of(uid):
+            call_id = None  # never booked at a last-minute call's time
         live = _open_calls().get(opening_id)
         if liked and live and call_id != live.id:
             raise CallPosted(live)
@@ -1021,15 +1022,16 @@ def _auto_accept(m, call):
     if _db.openings[m.opening_id].screening_required or teen_of(m.volunteer_id):
         return
     skip, args = _filling()
+    held, held_args = _filling(holds=True)  # a student's spot, waiting for their form
     _db.db.execute(
         "UPDATE match SET status = 'accepted', decided_at = ?, decided_by = ? "
         "WHERE id = ? AND status = 'pending' "
         f"AND (SELECT count(*) FROM match WHERE urgent_call_id = ? AND status = 'accepted'{skip}) "
         "< (SELECT needed FROM urgent_call WHERE id = ? AND status = 'open' "
         "AND auto_accept = 1) "
-        f"AND (SELECT count(*) FROM match WHERE opening_id = ? AND status = 'accepted'{skip}) "
+        f"AND (SELECT count(*) FROM match WHERE opening_id = ? AND status = 'accepted'{held}) "
         "< (SELECT slots FROM opening WHERE id = ?)",
-        [_now(), call.created_by, m.id, call.id, *args, call.id, m.opening_id, *args,
+        [_now(), call.created_by, m.id, call.id, *args, call.id, m.opening_id, *held_args,
          m.opening_id],
     )  # fmt: skip
     if _db.db.conn.changes() != 1:
@@ -1364,6 +1366,9 @@ def undo_decline(coordinator_uid, match_id):
     its window, or when the opening has closed since."""
     _decidable(coordinator_uid, match_id)
     with _db.db.conn:
+        m = _db.matches[match_id]
+        if not _age_ok(m.volunteer_id, m.opening_id):
+            raise ValueError("this opening no longer takes them")
         _db.db.execute(
             "UPDATE match SET status = 'pending', decided_at = NULL, decided_by = NULL, "
             "undo_until = NULL WHERE id = ? AND status = 'declined' AND undo_until > ? "
@@ -3110,8 +3115,9 @@ def _set_min_age(coordinator_uid, opening_id, age):
         raise ValueError("Please choose a minimum age from the list.")
     if any(
         (t := teen_of(m.volunteer_id)) and _youngest(t) < age
-        for m in _db.matches(
-            where="opening_id = ? AND status IN ('pending', 'accepted')",
+        for m in _db.matches(  # not a blocked student's like: the nonprofit never sees it
+            where="opening_id = ? AND status IN ('pending', 'accepted') "
+            "AND NOT coalesce(org_blind, 0)",
             where_args=[opening_id],
         )
     ):
@@ -3144,6 +3150,32 @@ def _parent_address(uid, email):
             "That's your own email. Please give your parent's or guardian's."
         )
     return email
+
+
+# Kept in a hash's reason when a student whose parent said no deletes the account
+NO_FROM_PARENT = "parent"
+PARENT_SAID_NO = (
+    "A parent or guardian said no to an account with this sign-in, so we can't open a new "
+    "one. If that changed, please ask them to write to us."
+)
+
+
+def _parent_said_no(uid):
+    """Whether this sign-in belonged to a deleted student account whose parent refused or
+    withdrew: deleting it and signing up again, as a student or as an adult, must not undo
+    that."""
+    p = _db.profiles[uid]
+    hashes = [_phone_hash(p.phone)] if p.phone else []
+    for i in _db.identities(where="user_id = ?", where_args=[uid]):
+        hashes.append(_identity_hash(i.provider, i.subject))
+        if i.email:
+            hashes.append(_identity_hash(EMAIL_SIGN_IN, i.email))
+    marks = ",".join("?" * len(hashes))
+    return any(
+        NO_FROM_PARENT in r["reason"].split(", ")
+        for table in RETAINED
+        for r in _db.db.q(f"SELECT reason FROM {table} WHERE hash IN ({marks})", hashes)
+    )
 
 
 def _add_teen(uid, age_group, parent_email):
@@ -3242,6 +3274,11 @@ def parent_stop(key):
         )
         for m in ended:
             _end_match(m, teen.user_id, "withdrawn")
+        # a form signed under the old yes doesn't count for a later one
+        _db.db.execute(
+            "DELETE FROM screening WHERE volunteer_id = ? AND kind = ?",
+            [teen.user_id, PARENT_FORM],
+        )
         if teen.status not in ("refused", "withdrawn"):
             _db.teens.update(
                 user_id=teen.user_id,
@@ -3286,6 +3323,32 @@ def was_told(key):
     )
 
 
+def failed_parent_copies(max_attempts):
+    """[(match id, message id, sender, text)] of the chat copies a student's parent didn't
+    get: the send failed or was put off, and has tries left."""
+    out = []
+    for r in _db.db.q(
+        "SELECT key FROM notification WHERE key LIKE 'parent-msg:%' "
+        "AND status IN ('failed', 'deferred') AND coalesce(attempts, 0) < ? ORDER BY id",
+        [max_attempts],
+    ):
+        msg = _db.messages[int(r["key"].split(":")[1])]
+        m = _db.matches[msg.match_id]
+        row = _message_row(
+            msg, m.volunteer_id, _names([msg.sender_id]), _match_blocked(m)
+        )
+        out.append((m.id, msg.id, row["sender"], row["body"]))
+    return out
+
+
+def report_student(admin_uid, report_id):
+    """The student an open report is about, or None."""
+    _admin(admin_uid)
+    rows = _db.reports(where="id = ? AND status = 'open'", where_args=[report_id])
+    uid = rows[0].target_user_id if rows else None
+    return uid if uid and teen_of(uid) else None
+
+
 def match_student(match_id):
     """The student of this match, or None when it is an adult's."""
     try:
@@ -3325,6 +3388,10 @@ def save_onboarding(
         cause_prefs if cause_prefs is not None else dict.fromkeys(causes, _prefs.LOVE)
     )
     with _db.db.conn:
+        if teen_of(uid):  # sent twice: the first one stands
+            return
+        if _parent_said_no(uid):
+            raise ValueError(PARENT_SAID_NO)
         if teen:
             _add_teen(uid, *teen)
         renamed = _renamed(_db.profiles[uid], display_name, last_name)
@@ -4408,7 +4475,7 @@ def _end_urgent(opening_id, status):
 def open_spots(coordinator_uid, opening_id):
     """How many more people the opening can take (slots - accepted), for the call form."""
     o = coordinator_opening(coordinator_uid, opening_id)
-    return max(0, o.slots - _accepted(o.id))
+    return max(0, o.slots - _accepted(o.id, holds=True))
 
 
 def post_urgent_call(coordinator_uid, opening_id, starts_at, needed, auto_accept):
@@ -4440,7 +4507,7 @@ def _call_refused(o, starts_at, needed):
     latest = (now + timedelta(hours=URGENT_HOURS)).strftime(_LOCAL_FORMAT)
     if not now.strftime(_LOCAL_FORMAT) < starts_at <= latest:
         return "time"
-    if not 1 <= needed <= o.slots - _accepted(o.id):
+    if not 1 <= needed <= o.slots - _accepted(o.id, holds=True):
         return "needed"
     since = (datetime.now(UTC) - timedelta(days=1)).isoformat(timespec="seconds")
     if (
@@ -5617,14 +5684,21 @@ def _reports_against(uid):
 
 def _retain(table, key_hash, uid, suspended):
     """Keep a keyed hash of a deleted account's phone or sign-in only when a block, a
-    report that is open or actioned, or a suspension must outlive the account. Never the
-    number or the subject."""
+    report that is open or actioned, a suspension or a parent's no must outlive the
+    account. Never the number or the subject."""
     blocks, reports = _blocks_against(uid), _reports_against(uid)
-    if not (blocks or reports or suspended):
+    teen = teen_of(uid)
+    no = teen is not None and teen.status in ("refused", "withdrawn")
+    if not (blocks or reports or suspended or no):
         return
     reason = ", ".join(
         x
-        for x, on in (("block", blocks), ("report", reports), ("suspended", suspended))
+        for x, on in (
+            ("block", blocks),
+            ("report", reports),
+            ("suspended", suspended),
+            (NO_FROM_PARENT, no),
+        )
         if on
     )
     _db.db.execute(
@@ -5650,7 +5724,7 @@ def _refresh_retained(uid, suspended=False):
         (table, row)
         for table in RETAINED
         for row in _db.db.q(
-            f"SELECT hash, suspended FROM {table} WHERE profile_id = ?", [uid]
+            f"SELECT hash, suspended, reason FROM {table} WHERE profile_id = ?", [uid]
         )
     ]
     if not rows:
@@ -5658,7 +5732,7 @@ def _refresh_retained(uid, suspended=False):
     blocks, reports = _blocks_against(uid), _reports_against(uid)
     for table, row in rows:
         sus = bool(row["suspended"]) or suspended
-        if blocks or sus or reports:
+        if blocks or sus or reports or NO_FROM_PARENT in row["reason"].split(", "):
             _db.db.execute(
                 f"UPDATE {table} SET blocks_json = ?, suspended = ? WHERE hash = ?",
                 [json.dumps(blocks), int(sus), row["hash"]],

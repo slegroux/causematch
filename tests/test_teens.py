@@ -4,7 +4,14 @@ import itertools
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import FORM, TestClient, coordinator_for, make_opening, uid_of
+from conftest import (
+    FORM,
+    TestClient,
+    coordinator_for,
+    make_opening,
+    sign_in,
+    uid_of,
+)
 from test_openings import form
 
 from app import data, notify
@@ -222,3 +229,101 @@ def test_switch_off_shows_none_of_it(new_user, coord, monkeypatch):
 def test_deleting_the_account_erases_the_parent(student):
     data.delete_account(student)
     assert not teens(where="user_id = ?", where_args=[student])
+
+
+@pytest.mark.parametrize("comes_back_as", ["16-17", "adult"])
+def test_a_parents_no_outlives_the_account(new_user, comes_back_as):
+    answers = {**FORM, "age": "16-17", "parent_email": PARENT}
+    new_user.post("/onboarding", data=answers)
+    uid = uid_of(new_user)
+    data.parent_stop(data.parent_key(uid))
+    new_user.post("/profile/delete")
+    again = TestClient(app)
+    sign_in(again, new_user.phone[2:])
+    page = again.post(
+        "/onboarding",
+        data={**answers, "age": comes_back_as, "parent_email": "friend@example.org"},
+    )
+    assert "said no" in page.text and uid_of(again) != uid
+    assert not profiles[uid_of(again)].onboarded_at
+
+
+def test_a_new_yes_needs_a_new_permission_form(student):
+    key, pat = data.parent_key(student), coordinator_for()[0]
+    first, second = open_to(16), open_to(16, "Another")
+    data.parent_agree(key, "Robin Parent")
+    m = data.swipe(student, first.id, True)
+    data.decide(pat, m.id, True)
+    data.confirm_screening(pat, m.id)
+    data.parent_stop(key)
+    data.parent_agree(key, "Robin Parent")
+    m = data.swipe(student, second.id, True)
+    data.decide(pat, m.id, True)
+    assert not shifts(where="match_id = ?", where_args=[m.id])
+
+
+@pytest.mark.parametrize("error", [notify.EmailCeiling, OSError])
+def test_a_chat_copy_that_failed_goes_out_later(student, monkeypatch, error):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    pat, o = coordinator_for()[0], open_to(16)
+    m = data.swipe(student, o.id, True)
+    data.decide(pat, m.id, True)
+    row = data.send_message(pat, m.id, "Meet at the side door")
+    emailer = notify.get_emailer()
+
+    def down(*a, **k):
+        raise error
+
+    with monkeypatch.context() as broken:
+        broken.setattr(emailer, "send", down)
+        notify.on_student_message(m.id, row["id"], row["sender"], row["body"])
+    before = len(sent_to(PARENT))
+    notify.send_due_reminders()
+    notify.send_due_reminders()
+    new = [b for _, b in sent_to(PARENT)[before:]]
+    assert sum("Meet at the side door" in b for b in new) == 1
+
+
+def test_a_held_student_keeps_the_spot(student):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    pat = coordinator_for()[0]
+    soon = (datetime.now(data.LA) + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M")
+    o = open_to(16, slots=1, starts_at=soon)
+    m = data.swipe(student, o.id, True)
+    data.decide(pat, m.id, True)
+    with pytest.raises(ValueError):
+        data.post_urgent_call(pat, o.id, soon, 1, True)
+    adult = profiles.insert(Profile(role="volunteer", session_version=1)).id
+    data.save_onboarding(
+        adult,
+        display_name="Al",
+        lat=34.03,
+        lon=-118.42,
+        radius_km=60,
+        causes=[c.slug for c in data.active_causes()],
+    )
+    assert o.id not in deck_ids(adult)
+    data.confirm_screening(pat, m.id)
+    assert len(shifts(where="match_id = ?", where_args=[m.id])) == 1
+
+
+def test_a_stale_form_never_makes_an_adult(new_user, monkeypatch):
+    monkeypatch.delenv("CAUSEMATCH_TEENS")
+    new_user.post("/onboarding", data={**FORM, "age": "14-15", "parent_email": PARENT})
+    assert not profiles[uid_of(new_user)].onboarded_at
+
+
+def test_staging_really_asks_the_parent_and_a_name_is_only_a_name(monkeypatch):
+    sent = []
+
+    class Real:
+        def send(self, *a, **k):
+            sent.append(a)
+
+    uid = new_student(parent="real.parent@gmail.com")
+    profiles.update(id=uid, display_name="URGENT call 3105550199")
+    monkeypatch.setattr(notify, "_emailer", notify.StagingEmailer(Real()))
+    notify.send_parent_link(uid)
+    ((to, _, body, *_),) = sent
+    assert to == "real.parent@gmail.com" and "Your child signed up" in body
+    assert "3105550199" not in body
