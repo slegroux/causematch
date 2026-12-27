@@ -20,17 +20,21 @@ from app import prefs as _prefs
 from app import signing as _signing
 from app import totp as _totp
 from app.choices import (
+    ADULT,
+    AGE_GROUPS,
     ANY_DISTANCE_KM,
     CHANNELS,
     DEFAULT_DEALBREAKERS,
     INTERESTS,
     LANGUAGES,
     MAX_MINUTES,
+    MIN_AGES,
+    PARENT_FORM,
     SCREENING_KINDS,
     SHIFT_HOURS,
     SHIFT_LENGTHS,
 )
-from app.config import demo_address, demo_matches, phone_hash_key
+from app.config import demo_address, demo_matches, phone_hash_key, teens_on
 from app.forms import BIDI, abuse_key, hidden_chars
 from app.match import LA
 from app.metrics_rows import fetch_rows
@@ -216,6 +220,8 @@ def _deck_openings(uid, today=False, p=None, calls=None):
     calls = _open_calls() if calls is None else calls
     confirming = _confirming_orgs()
     held_full = _held_full_openings()
+    teen = teen_of(uid)
+    ages = _opening_ages() if teen else {}
     out = []
     now = _local_now()
     # a weekly opening whose start passed comes too: as a copy at its next start
@@ -235,6 +241,9 @@ def _deck_openings(uid, today=False, p=None, calls=None):
                 else next_start(o.starts_at, o.recurrence)
             )
         if o.org_id not in shown or (until and o.starts_at > until):
+            continue
+        # a student: only what welcomes their age, and never a last-minute call
+        if teen and (o.id in calls or ages.get(o.id, ADULT) > _youngest(teen)):
             continue
         slugs = json.loads(o.causes or "[]")
         cause_labels = [labels[s] for s in slugs if s in labels]
@@ -956,6 +965,8 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
             or opening_id not in {o.id for o, *_ in _deck_openings(uid, False, p)}
         ):
             raise LookupError("no such opening")
+        if liked and not may_like(uid):
+            raise NeedsParent("a parent or guardian hasn't agreed")
         live = _open_calls().get(opening_id)
         if liked and live and call_id != live.id:
             raise CallPosted(live)
@@ -1007,7 +1018,7 @@ def _auto_accept(m, call):
     One statement decides, so concurrent likes never take more than `needed` (nor more
     than the opening's slots). Never on an opening that needs the nonprofit's screening:
     no call goes up on one (_call_refused), and this would book past the screening."""
-    if _db.openings[m.opening_id].screening_required:
+    if _db.openings[m.opening_id].screening_required or teen_of(m.volunteer_id):
         return
     skip, args = _filling()
     _db.db.execute(
@@ -1112,13 +1123,10 @@ def decide(coordinator_uid, match_id, accept, undoable=False):
     """
     m, o = _decidable(coordinator_uid, match_id)
     status = "accepted" if accept else "declined"
-    held = (
-        accept
-        and o.screening_required
-        and not _db.screenings.count_where(
-            "volunteer_id = ? AND org_id = ?", [m.volunteer_id, o.org_id]
-        )
-    )
+    if accept and not _age_ok(m.volunteer_id, o.id):
+        raise ValueError("not open to this volunteer")
+    needs = _needs(m.volunteer_id, o) if accept else []
+    held = bool(needs)
     undo_until = (
         (datetime.fromisoformat(_now()) + UNDO_DECLINE).isoformat(timespec="seconds")
         if undoable and not accept
@@ -1153,11 +1161,37 @@ def decide(coordinator_uid, match_id, accept, undoable=False):
                 match_id=match_id,
                 sender_id=SYSTEM_SENDER,
                 body=f"{_db.orgs[o.org_id].name} needs to confirm your "
-                f"{_screening_words(o.screening_kind)} before your first shift.",
+                f"{_needs_words(needs, o)} before your first shift.",
                 created_at=_now(),
             )
         elif accept:
             _book_first_shift(m, o, coordinator_uid)
+
+
+def _needs(volunteer_id, o):
+    """What the nonprofit of opening o must still confirm before this volunteer's first
+    shift: "screening" (the opening asks for its own, and it has confirmed none for them)
+    and PARENT_FORM (a student, whose signed permission form it hasn't confirmed). Each
+    is remembered per nonprofit, and neither stands in for the other."""
+    done = {
+        s.kind == PARENT_FORM
+        for s in _db.screenings(
+            where="volunteer_id = ? AND org_id = ?",
+            where_args=[volunteer_id, o.org_id],
+        )
+    }
+    return [
+        *(["screening"] if o.screening_required and False not in done else []),
+        *([PARENT_FORM] if teen_of(volunteer_id) and True not in done else []),
+    ]
+
+
+def _needs_words(needs, o):
+    words = {
+        "screening": _screening_words(o.screening_kind),
+        PARENT_FORM: "parent permission form",
+    }
+    return " and your ".join(words[n] for n in needs) or "screening"
 
 
 def _screening_words(kind):
@@ -1177,7 +1211,7 @@ def _screening_steps(m, o):
     if m.status != "accepted" or m.screening_status != "pending":
         return None
     return {
-        "words": _screening_words(o.screening_kind),
+        "words": _needs_words(_needs(m.volunteer_id, o), o),
         "url": o.screening_url or None,
         "note": o.screening_note or None,
     }
@@ -1187,7 +1221,7 @@ def my_screenings(uid):
     """This volunteer's clearances, newest first: [{"org", "kind" (the label), "date"
     ("Nov 8, 2026", in Los Angeles)}]. Only what a Screening row holds
     (confirm_screening)."""
-    kinds = dict(SCREENING_KINDS)
+    kinds = {**dict(SCREENING_KINDS), PARENT_FORM: "Parent permission form"}
     return [
         {
             "org": r["org"],
@@ -1216,7 +1250,7 @@ def screening_to_confirm(coordinator_uid, match_id):
     starts_at = _like_starts_at(m, o)
     return {
         "name": org_match_volunteer(coordinator_uid, match_id),
-        "screening": _screening_words(o.screening_kind),
+        "screening": _needs_words(_needs(m.volunteer_id, o), o),
         "starts_at": starts_at if starts_at > _local_now() else None,
     }
 
@@ -1282,6 +1316,9 @@ def confirm_screening(coordinator_uid, match_id):
     ValueError when the match is not held for screening (closing an opening releases
     its holds), or no spot is left (the confirmations before took them)."""
     m, o = _decidable(coordinator_uid, match_id)
+    if not _age_ok(m.volunteer_id, o.id):
+        raise ValueError("not waiting for screening")
+    needs = _needs(m.volunteer_id, o)
     with _db.db.conn:
         if not _clear_hold(m, o, coordinator_uid):
             cur = _db.matches[match_id]
@@ -1292,14 +1329,14 @@ def confirm_screening(coordinator_uid, match_id):
             ):
                 raise ValueError("not waiting for screening")
             raise ValueError("no slots left")
-        if not _db.screenings.count_where(
-            "volunteer_id = ? AND org_id = ?", [m.volunteer_id, o.org_id]
-        ):
+        for need in needs:
             now = _now()
             _db.screenings.insert(
                 volunteer_id=m.volunteer_id,
                 org_id=o.org_id,
-                kind=o.screening_kind or "other",
+                kind=PARENT_FORM
+                if need == PARENT_FORM
+                else o.screening_kind or "other",
                 cleared_at=now,
                 cleared_by=coordinator_uid,
                 created_at=now,
@@ -1310,8 +1347,11 @@ def confirm_screening(coordinator_uid, match_id):
             "AND opening_id IN (SELECT id FROM opening WHERE org_id = ?)",
             where_args=[m.volunteer_id, match_id, o.org_id],
         ):
-            # a spot is kept for each hold (_filling), so this books; if not, it waits
-            _clear_hold(other, _db.openings[other.opening_id], coordinator_uid)
+            its = _db.openings[other.opening_id]
+            # another opening may still wait for what this one didn't ask
+            if _age_ok(m.volunteer_id, its.id) and not _needs(m.volunteer_id, its):
+                # a spot is kept for each hold (_filling), so this books; if not, it waits
+                _clear_hold(other, its, coordinator_uid)
 
 
 def undo_decline(coordinator_uid, match_id):
@@ -3009,6 +3049,199 @@ def get_profile(uid):
     return None if p.deleted_at or p.suspended_at else p
 
 
+# --- students: 14 to 17, with a parent's or guardian's yes ----------------------------
+
+
+class NeedsParent(LookupError):
+    """A like from a student whose parent or guardian hasn't agreed (or took it back)."""
+
+
+def teen_of(uid):
+    """The student's Teen row, or None for an adult. The limits it brings never depend on
+    config.teens_on: turning that off must not turn a student into an adult."""
+    rows = _db.teens(where="user_id = ?", where_args=[uid])
+    return rows[0] if rows else None
+
+
+def _youngest(teen):
+    """The youngest age in the student's group; 0, which nothing welcomes, for a group
+    this release doesn't know."""
+    return next((n for k, _, n in AGE_GROUPS if k == teen.age_group), 0)
+
+
+def may_like(uid):
+    """Adults always; a student while students are on and their parent's yes stands."""
+    teen = teen_of(uid)
+    return teen is None or (teens_on() and teen.status == "agreed")
+
+
+def _opening_ages():
+    return {a.opening_id: a.min_age for a in _db.opening_ages()}
+
+
+def min_age(opening_id):
+    return _opening_ages().get(opening_id, ADULT)
+
+
+def _age_ok(volunteer_id, opening_id):
+    """Whether this volunteer may be accepted on, or booked by, this opening now."""
+    teen = teen_of(volunteer_id)
+    return teen is None or (
+        may_like(volunteer_id) and min_age(opening_id) <= _youngest(teen)
+    )
+
+
+def _set_min_age(coordinator_uid, opening_id, age):
+    """ValueError for an age that isn't offered, one under ADULT while students are off,
+    or one that would leave out a student who already liked the opening."""
+    was = min_age(opening_id)
+    if age == was:
+        return
+    if age not in dict(MIN_AGES) or (age < ADULT and not teens_on()):
+        raise ValueError("Please choose a minimum age from the list.")
+    if any(
+        (t := teen_of(m.volunteer_id)) and _youngest(t) < age
+        for m in _db.matches(
+            where="opening_id = ? AND status IN ('pending', 'accepted')",
+            where_args=[opening_id],
+        )
+    ):
+        raise ValueError(
+            "A student under that age is waiting or matched here, so the minimum age "
+            "can't go up. Decline or finish with them first, or post a new opening."
+        )
+    _db.db.execute("DELETE FROM opening_age WHERE opening_id = ?", [opening_id])
+    if age < ADULT:
+        _db.opening_ages.insert(
+            _db.OpeningAge(
+                opening_id=opening_id,
+                min_age=age,
+                set_by=coordinator_uid,
+                set_at=_now(),
+            )
+        )
+
+
+def _parent_address(uid, email):
+    """The parent's address as stored; ValueError when it is the student's own mailbox
+    (a +tag or Gmail's dots are the same one)."""
+    email = email.strip().lower()
+    own = {(_db.profiles[uid].email or "").lower()} | {
+        (i.email or "").lower()
+        for i in _db.identities(where="user_id = ?", where_args=[uid])
+    }
+    if abuse_key(email) in {abuse_key(e) for e in own if e}:
+        raise ValueError(
+            "That's your own email. Please give your parent's or guardian's."
+        )
+    return email
+
+
+def _add_teen(uid, age_group, parent_email):
+    if not teens_on() or age_group not in {k for k, _, _ in AGE_GROUPS}:
+        raise ValueError("Please choose your age group.")
+    _db.teens.insert(
+        _db.Teen(
+            user_id=uid,
+            age_group=age_group,
+            parent_email=_parent_address(uid, parent_email),
+            status="waiting",
+            nonce=secrets.token_urlsafe(16),
+            asked_at=_now(),
+        )
+    )
+
+
+def correct_parent(uid, email):
+    """The student corrects the address while nobody has answered; the old link ends.
+    ValueError once a parent said no or withdrew: only that parent can change it, or a
+    student could look for an inbox that says yes."""
+    with _db.db.conn:
+        teen = teen_of(uid)
+        if teen is None:
+            raise PermissionError("not a student")
+        if teen.status != "waiting":
+            raise ValueError("Your parent or guardian has already answered.")
+        _db.teens.update(
+            user_id=uid,
+            parent_email=_parent_address(uid, email),
+            nonce=secrets.token_urlsafe(16),
+            asked_at=_now(),
+        )
+
+
+def _parent_mac(teen):
+    msg = f"parent:{teen.user_id}:{teen.nonce}".encode()
+    return hmac.new(phone_hash_key().encode(), msg, hashlib.sha256).hexdigest()
+
+
+def parent_key(uid):
+    """The signed key of the parent's link, "<uid>-<HMAC>". Only ever emailed to them."""
+    teen = teen_of(uid)
+    return f"{uid}-{_parent_mac(teen)}"
+
+
+def _teen_by_key(key):
+    uid, _, mac = key.partition("-")
+    if not (uid.isascii() and uid.isdigit() and len(uid) < 19):
+        return None
+    teen = teen_of(int(uid))
+    if not teen or not hmac.compare_digest(mac.encode(), _parent_mac(teen).encode()):
+        return None
+    return teen if get_profile(teen.user_id) else None
+
+
+def parent_view(key):
+    """{"uid", "name", "age", "status"} for the parent's page; None for a bad link."""
+    teen = _teen_by_key(key)
+    return teen and {
+        "uid": teen.user_id,
+        "name": _db.profiles[teen.user_id].display_name,
+        "age": next((v for k, v, _ in AGE_GROUPS if k == teen.age_group), ""),
+        "status": teen.status,
+    }
+
+
+def parent_agree(key, name):
+    """The parent or guardian agrees, under the name they typed. False for a bad link,
+    or while students are off."""
+    with _db.db.conn:
+        teen = _teen_by_key(key)
+        if teen is None or not teens_on():
+            return False
+        if teen.status != "agreed":
+            _db.teens.update(
+                user_id=teen.user_id,
+                status="agreed",
+                parent_name=name,
+                decided_at=_now(),
+            )
+    return True
+
+
+def parent_stop(key):
+    """The parent says no, or takes their yes back: every pending and accepted match ends
+    and its upcoming shifts are cancelled, at once. [(match id, its status before)] for
+    the notices, or None for a bad link."""
+    with _db.db.conn:
+        teen = _teen_by_key(key)
+        if teen is None:
+            return None
+        ended = _db.matches(
+            where="volunteer_id = ? AND status IN ('pending', 'accepted')",
+            where_args=[teen.user_id],
+        )
+        for m in ended:
+            _end_match(m, teen.user_id, "withdrawn")
+        if teen.status not in ("refused", "withdrawn"):
+            _db.teens.update(
+                user_id=teen.user_id,
+                status="withdrawn" if teen.status == "agreed" else "refused",
+                decided_at=_now(),
+            )
+    return [(m.id, m.status) for m in ended]
+
+
 def save_onboarding(
     uid,
     *,
@@ -3029,14 +3262,18 @@ def save_onboarding(
     place=None,
     last_name="",
     verified_hours="",
+    teen=None,
 ):
-    """cause_prefs: {slug: love|open|no} (default: causes, all loved). place: the Home
+    """teen: (age group, parent's email) of a 14 to 17 year old, who then waits for the
+    parent's yes; None attests an adult. cause_prefs: {slug: love|open|no} (default: causes, all loved). place: the Home
     place (label, lat, lon, area, mode, max_minutes), saved as the volunteer's first place;
     without one, the profile's lat, lon and radius_km read as Home."""
     rated = (
         cause_prefs if cause_prefs is not None else dict.fromkeys(causes, _prefs.LOVE)
     )
     with _db.db.conn:
+        if teen:
+            _add_teen(uid, *teen)
         renamed = _renamed(_db.profiles[uid], display_name, last_name)
         _db.db.execute("DELETE FROM place WHERE user_id = ?", [uid])
         if place:
@@ -3049,7 +3286,7 @@ def save_onboarding(
             email=email,
             neighborhood=neighborhood,
             volunteered_last_year=volunteered_last_year,
-            adult_attested=True,
+            adult_attested=teen is None,
             verified_hours=verified_hours or None,
             lat=lat,
             lon=lon,
@@ -3689,8 +3926,9 @@ def create_opening(
     screening_kind=None,
     screening_url=None,
     screening_note=None,
+    min_age=ADULT,
 ):
-    """Opening id. Only an org member may post; the status always starts open. The kind
+    """Opening id. min_age: under ADULT opens it to students (_set_min_age). Only an org member may post; the status always starts open. The kind
     of work (setting ... languages) is optional: "" is not said. screening_kind
     (choices.SCREENING_KINDS), screening_url (https) and screening_note are kept only
     when screening_required.
@@ -3702,38 +3940,41 @@ def create_opening(
         raise ValueError("an opening needs coordinates")
     if _db.orgs[org_id].deactivated_at:
         raise PermissionError("this org is deactivated")
-    return _db.openings.insert(
-        _db.Opening(
-            org_id=org_id,
-            title=title,
-            about=about,
-            causes=json.dumps([cause]),
-            skills=json.dumps(sorted(set(skills))),
-            lat=lat,
-            lon=lon,
-            neighborhood=neighborhood,
-            remote=False,
-            starts_at=starts_at,
-            duration_minutes=duration_minutes,
-            recurrence=recurrence,
-            slots=slots,
-            orientation_required=orientation_required,
-            status="open",
-            notes=notes,
-            reply_channel=reply_channel,
-            adult_confirmed=True,
-            created_at=_now(),
-            setting=setting,
-            effort=effort,
-            group_size=group_size,
-            first_timer_ok=first_timer_ok,
-            languages=json.dumps(sorted(set(languages))),
-            screening_required=bool(screening_required),
-            screening_kind=screening_kind if screening_required else None,
-            screening_url=(screening_url or None) if screening_required else None,
-            screening_note=(screening_note or None) if screening_required else None,
+    with _db.db.conn:
+        o = _db.openings.insert(
+            _db.Opening(
+                org_id=org_id,
+                title=title,
+                about=about,
+                causes=json.dumps([cause]),
+                skills=json.dumps(sorted(set(skills))),
+                lat=lat,
+                lon=lon,
+                neighborhood=neighborhood,
+                remote=False,
+                starts_at=starts_at,
+                duration_minutes=duration_minutes,
+                recurrence=recurrence,
+                slots=slots,
+                orientation_required=orientation_required,
+                status="open",
+                notes=notes,
+                reply_channel=reply_channel,
+                adult_confirmed=True,
+                created_at=_now(),
+                setting=setting,
+                effort=effort,
+                group_size=group_size,
+                first_timer_ok=first_timer_ok,
+                languages=json.dumps(sorted(set(languages))),
+                screening_required=bool(screening_required),
+                screening_kind=screening_kind if screening_required else None,
+                screening_url=(screening_url or None) if screening_required else None,
+                screening_note=(screening_note or None) if screening_required else None,
+            )
         )
-    ).id
+        _set_min_age(coordinator_uid, o.id, min_age)
+        return o.id
 
 
 def org_openings(coordinator_uid):
@@ -3961,6 +4202,7 @@ def update_opening(coordinator_uid, opening_id, **new):
     volunteers wait for it. Spots
     flip open <-> filled. Accepted volunteers get one line about it in their chat.
     """
+    min_age = new.pop("min_age", None)
     if "cause" in new:
         new["causes"] = json.dumps([new.pop("cause")])
     for key in ("skills", "languages"):
@@ -4013,6 +4255,8 @@ def update_opening(coordinator_uid, opening_id, **new):
                 "confirm their screening. Confirm them first, then screening can "
                 "be turned off or changed."
             )
+        if min_age is not None:
+            _set_min_age(coordinator_uid, opening_id, min_age)
         if not changed:
             return []
         _db.openings.update(id=opening_id, **{k: new[k] for k in changed})
@@ -5419,6 +5663,7 @@ def delete_account(uid):
         )
         _db.db.execute("DELETE FROM identity WHERE user_id = ?", [uid])
         _db.db.execute("DELETE FROM place WHERE user_id = ?", [uid])
+        _db.db.execute("DELETE FROM teen WHERE user_id = ?", [uid])  # the parent's too
         # certificates carry the name and every shift: withdrawn, and nothing left to read
         _db.db.execute(
             "UPDATE certificate SET withdrawn_at = coalesce(withdrawn_at, ?), "
@@ -5436,6 +5681,7 @@ def delete_account(uid):
             "AND match_id IN (SELECT id FROM match WHERE volunteer_id = ?) "
             "AND (body LIKE 'Screening confirmed%' "
             "OR body LIKE '% needs to confirm your screening%' "
+            "OR body LIKE '% needs to confirm your parent permission form%' "
             "OR body LIKE '% confirmed your screening.')",
             [PLACEHOLDER, SYSTEM_SENDER, uid],
         )
@@ -5778,6 +6024,7 @@ def _drop_demo_volunteer(uid):
         ("DELETE FROM match WHERE volunteer_id = ?", 1),
         ("DELETE FROM swipe WHERE volunteer_id = ?", 1),
         ("DELETE FROM place WHERE user_id = ?", 1),
+        ("DELETE FROM teen WHERE user_id = ?", 1),
         ("DELETE FROM certificate WHERE volunteer_id = ?", 1),
         ("DELETE FROM screening WHERE volunteer_id = ?", 1),
         ("DELETE FROM photo WHERE owner_kind = 'volunteer' AND owner_id = ?", 1),

@@ -49,6 +49,14 @@ def collect_phone(env=os.environ):
     return env.get("CAUSEMATCH_COLLECT_PHONE") == "1"
 
 
+def teens_on(env=os.environ):
+    """CAUSEMATCH_TEENS=1 lets 14 to 17 year olds sign up with a parent's yes, and lets a
+    nonprofit open an opening to them. Off by default everywhere, production included,
+    until the under-18 rules are approved. Off only stops new ones: a student's account
+    that exists keeps every limit (data.py never reads this to relax one), and can't like."""
+    return env.get("CAUSEMATCH_TEENS") == "1"
+
+
 def demo_matches(env=os.environ):
     """CAUSEMATCH_DEMO_MATCHES=1 (scripts/demo.py and the preview deploy set it): signing in
     with the demo number gives each visitor a fresh copy of the demo volunteer, and an org

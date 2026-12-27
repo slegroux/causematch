@@ -194,6 +194,30 @@ class OrgMember:
     role: str  # owner|coordinator
 
 
+class Teen:
+    """A volunteer aged 14 to 17, and what their parent or guardian said. No row: an adult.
+    A table of its own, so the release before it still reads this database. Deleted with
+    the account (data.delete_account)."""
+
+    user_id: int
+    age_group: str  # choices.AGE_GROUPS key; never a date of birth
+    parent_email: str  # private: never shown to a nonprofit
+    status: str  # waiting|agreed|refused|withdrawn; only "agreed" may like
+    parent_name: str  # as the parent typed it when agreeing
+    nonce: str  # in the parent's signed link: a corrected address ends the old link
+    asked_at: str  # UTC
+    decided_at: str  # UTC; the parent's last answer
+
+
+class OpeningAge:
+    """The minimum age of an opening that welcomes students. No row: 18."""
+
+    opening_id: int
+    min_age: int  # 14|16
+    set_by: int  # the coordinator who confirmed the rules for minors
+    set_at: str  # UTC
+
+
 class LoginToken:
     token_hash: str  # SHA-256 of the emailed token; the token itself is never stored
     user_id: int  # a staff link's profile; NULL for a volunteer's link
@@ -373,6 +397,8 @@ messages.create_index(["match_id", "created_at"], if_not_exists=True)
 shifts = db.create(Shift, pk="id")
 certificates = db.create(Certificate, pk="id")
 certificates.create_index(["volunteer_id", "issued_at"], if_not_exists=True)
+teens = db.create(Teen, pk="user_id")
+opening_ages = db.create(OpeningAge, pk="opening_id")
 screenings = db.create(Screening, pk="id")
 screenings.create_index(["volunteer_id", "org_id"], if_not_exists=True)
 notifications = db.create(Notification, pk="id")

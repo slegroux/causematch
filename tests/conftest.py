@@ -10,6 +10,7 @@ os.environ["CAUSEMATCH_DB"] = os.path.join(_tmp, "test.db")
 os.environ["CAUSEMATCH_FAKE_SMS"] = "1"
 os.environ["CAUSEMATCH_COLLECT_PHONE"] = "1"  # tests of the switch turn it off
 os.environ["CAUSEMATCH_FAKE_EMAIL"] = "1"
+os.environ["CAUSEMATCH_TEENS"] = "1"  # tests of the switch turn it off
 os.environ["CAUSEMATCH_FAKE_OAUTH"] = "google,apple"  # "1" would be Google alone
 os.environ["PUBLIC_BASE_URL"] = "https://causematch.test"
 os.environ["CAUSEMATCH_ENV"] = "test"
@@ -68,6 +69,7 @@ from app.db import (
     messages,
     notifications,
     now,
+    opening_ages,
     openings,
     org_members,
     orgs,
@@ -82,6 +84,7 @@ from app.db import (
     seed_demo,
     shifts,
     swipes,
+    teens,
     urgent_calls,
 )
 from app.match import MODE_KMH
@@ -94,6 +97,8 @@ def fresh_db():
     """Every test starts from the same seeded rows, whatever ran before it."""
     for table in (
         profiles,
+        teens,
+        opening_ages,
         openings,
         orgs,
         causes,
