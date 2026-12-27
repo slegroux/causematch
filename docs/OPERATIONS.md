@@ -379,6 +379,19 @@ Adding a table: edit `app/db.py`; startup creates it. Everything else (a new col
 - **Remembered per nonprofit.** A confirmed volunteer is not held again at the same nonprofit: their next screening-required opening there books at once. A clearance does not carry to another nonprofit. The volunteer sees theirs under Me, Screenings.
 - **Deletion.** Deleting a volunteer account deletes their screening records and withdraws their held matches. The privacy page says the same (`app/routes/safety.py`).
 
+### Volunteers aged 14 to 17
+
+Off unless `CAUSEMATCH_TEENS=1`. The preview and `scripts/demo.py` set it; production doesn't, and must not until a lawyer has approved the rules and the owner has said yes.
+
+- **Sign-up** asks for an age group, never a date of birth, and a parent's or guardian's email. Under 14 can't sign up.
+- **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree the student can look but not like. A student can correct the address only while nobody has answered.
+- **Openings** are 18+ unless the nonprofit sets a minimum age of 16 or 14 and confirms how students are looked after. A student never sees an older opening or a last-minute call.
+- **The first shift** is held until the nonprofit confirms it has its own signed parent permission form. The form stays with the nonprofit.
+- **The parent hears** of every chat message, and of each shift booked or cancelled. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).
+- **Known limit.** An emailed yes shows that whoever holds that inbox agreed, not that they are the parent. The permission form is the second check.
+- **Turning it off again** stops new students and new openings for them. Existing students keep every limit and can't like anything.
+- **Deletion** erases the parent's email, name and answer, and sends the parent one last note.
+
 ## Admin
 
 Orgs start unverified and their openings stay out of every deck until an admin approves them at `/admin/orgs` (EIN checked against ProPublica) or with `scripts/verify_org.py`. Reports, suspensions, org deactivation, removing a reported volunteer's photo and unblocking are in `/admin/reports` and `/admin/blocks`. Nonprofits come from [ProPublica Nonprofit Explorer](https://projects.propublica.org/nonprofits/) (IRS public data): `scripts/import_orgs.py --city "Los Angeles" --state CA` imports a sample of Los Angeles ones (any LA County city works), `--ein` imports one, and a coordinator asks for access at `/org/claim` (an admin approves at `/admin/claims`). A report from a volunteer names an org, so to remove one coordinator use `scripts/remove_coordinator.py`.

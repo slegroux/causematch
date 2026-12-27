@@ -863,8 +863,8 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                         checked=bool(f.get("minors_ok")),
                     ),
                     P(
-                        "A parent or guardian agrees before a student can sign up, and "
-                        "gets a copy of the chat. You confirm you have your own signed "
+                        "A parent or guardian agrees before a student can like an "
+                        "opening, and gets a copy of the chat. You confirm you have your own signed "
                         "permission form before the first shift is booked.",
                         cls=TextPresets.muted_sm,
                     ),
@@ -1551,7 +1551,7 @@ INBOX_NOTICE = {
     "reported": "Thanks. A Causematch admin will review the report.",
     "blocked": "Blocked.",
     "late": "Too late to undo that one.",
-    "screened": "Screening confirmed. The volunteer will find a note in the chat.",
+    "screened": "Confirmed. The volunteer will find a note in the chat.",
     "screening_full": "That opening is full, so there is no spot to book.",
 }
 

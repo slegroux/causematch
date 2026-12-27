@@ -71,7 +71,7 @@ The server renders HTML with FastHTML and MonsterUI, htmx swaps the parts that c
 
 ## Safety and screening
 
-Volunteers attest they are 18 or older at onboarding, and every opening is for adults only. The homelessness-services cause is for group shifts, not one-to-one work.
+Volunteers attest they are 18 or older at onboarding, and every opening is for adults only. Support for 14 to 17 year olds, with a parent's permission, is built but off by default (`CAUSEMATCH_TEENS=1`; see [docs/OPERATIONS.md](docs/OPERATIONS.md#volunteers-aged-14-to-17)). The homelessness-services cause is for group shifts, not one-to-one work.
 
 A nonprofit that needs more can post a screening-required opening (a background check, Live Scan or a training). The nonprofit runs and confirms its own screening; the first shift is held until a coordinator confirms it in the inbox. Causematch stores only the fact, its kind and its date, never documents or results, and remembers a confirmation per nonprofit so a volunteer isn't asked twice. Deleting a volunteer account deletes it. Details in [docs/OPERATIONS.md](docs/OPERATIONS.md#safety-and-screening).
 

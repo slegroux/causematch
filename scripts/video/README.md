@@ -184,6 +184,9 @@ shows smaller copies, `site/assets/tour-<role>.mp4`, made by hand from them:
 ffmpeg -i volunteer.mp4 -vf scale=1280:-2 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 80k -ac 1 -movflags +faststart tour-volunteer.mp4
 ```
 
+`make_tours.sh student` makes a fourth, about high school students. The live site has them
+off (`CAUSEMATCH_TEENS`), so it isn't on the website; the other videos are filmed with them off.
+
 The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
 `tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence
 of that beat's narration. A function marked `@off` runs between two beats, off camera (the

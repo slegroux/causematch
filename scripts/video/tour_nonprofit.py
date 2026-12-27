@@ -153,13 +153,15 @@ def organization(t):
     "org",
     "One box brings more volunteers: “We can confirm volunteer hours.”",
     "And this little box brings people in. Plenty of volunteers need proof of their "
-    "hours, for school, a job, or benefits such as CalFresh and Medi-Cal. They only see "
-    "nonprofits that tick it.",
+    "hours, for school or a job. They only see nonprofits that tick it. Know that your "
+    "hours can be used for CalFresh or Medi-Cal? Say so here, and every card shows it.",
 )
 def confirms(t):
     p = t.org
     t.show(p, p.get_by_text("We can confirm volunteer hours").first)
-    t.line(3)
+    t.line(4)
+    t.show(p, p.get_by_text("Volunteers can use our hours for").first)
+    t.line(5)
     form = p.locator("form", has=p.locator("[name=about]"))
     t.tap(p, form.get_by_role("button", name="Save details"))
     p.wait_for_url("**notice=saved**")

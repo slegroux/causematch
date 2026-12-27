@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 os.chdir(ROOT)
 import demo
 
+# students are off on the live site, so off here unless a tour turns them on
+os.environ.setdefault("CAUSEMATCH_TEENS", "0")
 port, db = int(sys.argv[1]), sys.argv[2]
 demo.configure(port, db)  # refuses production and an existing database
 os.environ.pop("CAUSEMATCH_DEMO_MATCHES", None)
