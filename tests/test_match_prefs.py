@@ -1307,7 +1307,8 @@ def test_verified_hours_only_cannot_be_liked_by_id_and_offers_a_way_out(bare):
 
 def test_verified_hours_a_coordinator_sets_it_and_a_non_member_cannot(coord):
     org = coord.org_id
-    coord.post(f"/org/organization/{org}", data={"about": "", "confirms_hours": "1"})
+    ticked = {"about": "", "confirms_hours": "1", "hours_email": "hours@example.org"}
+    coord.post(f"/org/organization/{org}", data=ticked)
     assert orgs[org].confirms_hours
     coord.post(f"/org/organization/{org}", data={"about": ""})
     assert not orgs[org].confirms_hours

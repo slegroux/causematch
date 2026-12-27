@@ -224,6 +224,7 @@ def story(vol, org, adm, gst):
     confirms = org.get_by_text("We can confirm volunteer hours")
     smooth_to(org, confirms)
     tap(org, confirms)
+    org.locator("[name=hours_email]").first.fill("hours@example.org")
     # the Organization page has two "Save details": the one in the confirms-hours form
     tap(
         org,

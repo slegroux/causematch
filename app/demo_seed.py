@@ -39,6 +39,7 @@ ADMIN = ("ada@demo.causematch.test", "Ada (Causematch admin)")
 CLAIM_ORG = ("Silver Lake Garden Friends", "990000001")  # name, EIN
 CLAIMANT = ("jordan@demo.causematch.test", "Jordan Ellis")
 CONFIRMING_ORG = "Downtown Harvest Kitchen"  # the invented org that confirms hours
+HOURS_EMAIL = "hours@example.org"  # a nonprofit that confirms hours has to give one
 SOON_TIMES = ("10:00", "13:00", "16:00", "18:30")  # tomorrow's shifts (_soon_shifts)
 # the seed file's words -> the opening form's values (app/routes/org.py)
 RECURRENCE = {
@@ -404,7 +405,10 @@ def seed(seed_file=None):
         # certificate shows. Its openings are samples, like the file's.
         org, invented = seed_demo_org(CONFIRMING_ORG)
         orgs.update(
-            id=org.id, verified_at=org.verified_at or now(), confirms_hours=True
+            id=org.id,
+            verified_at=org.verified_at or now(),
+            confirms_hours=True,
+            hours_email=HOURS_EMAIL,
         )
         for o in invented:
             openings.update(id=o.id, title=f"Sample: {o.title}")
@@ -414,10 +418,12 @@ def seed(seed_file=None):
         org = orgs()[0]
         # The coordinator's org confirms hours too: a demo copy's confirmed shift is there
         for o in orgs():  # app/db.py verifies them in development only; a preview's too
+            confirms = o.name == CONFIRMING_ORG or o.id == org.id
             orgs.update(
                 id=o.id,
                 verified_at=o.verified_at or now(),
-                confirms_hours=o.name == CONFIRMING_ORG or o.id == org.id,
+                confirms_hours=confirms,
+                hours_email=HOURS_EMAIL if confirms else None,
             )
         _fill_invented_openings()
     coord = data.add_coordinator(COORDINATOR[0], org.id, name=COORDINATOR[1])
