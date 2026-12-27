@@ -59,7 +59,8 @@ MAX_ABOUT = 1000
 BAD_LINK = "Enter a full https:// address, like https://example.org/volunteer."
 MAX_ADDRESS = 200
 BAD_EMAIL = "Enter an email address, like hours@example.org."
-CONFIRMS_HOURS = "We can confirm volunteer hours"
+CONFIRMS_HOURS = "We can confirm volunteer hours and sign certificates"
+NEEDS_EMAIL = "Add a contact email for questions about hours: schools and benefits offices ask for one."
 NOTICE = {
     "saved": "Saved. Volunteers see it on your cards now.",
 }
@@ -162,8 +163,8 @@ def OrgSection(org, f=None, error=None):
                     checked=bool(f["confirms_hours"]),
                 ),
                 P(
-                    "Volunteers who need proof of their hours see only nonprofits that "
-                    "confirm them. You confirm each shift's hours when you mark it attended; your "
+                    "Volunteers who need proof of their hours, for CalFresh or school for "
+                    "example, see only nonprofits that tick this. You confirm each shift's hours when you mark it attended; your "
                     "cards say so.",
                     cls=TextPresets.muted_sm,
                 ),
@@ -184,7 +185,7 @@ def OrgSection(org, f=None, error=None):
                 ),
             ),
             Field(
-                "Contact email for questions about hours (optional)",
+                "Contact email for questions about hours (needed if you confirm hours)",
                 TextInput(
                     name="hours_email",
                     type="email",
@@ -263,6 +264,8 @@ def _sync_save_details(uid, org_id, form):
         len(f["hours_email"]) <= 254 and EMAIL.fullmatch(f["hours_email"])
     ):
         error = BAD_EMAIL
+    elif f["confirms_hours"] and not f["hours_email"]:
+        error = NEEDS_EMAIL
     try:
         if error:
             if org_id not in data.coordinator_org_ids(uid):

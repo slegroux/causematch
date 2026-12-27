@@ -317,7 +317,8 @@ def my_hours_page(req):
                     cls="font-display text-3xl font-extrabold text-ink",
                 ),
                 P(
-                    "Hours a nonprofit confirmed when it marked you as attended.",
+                    "Hours a nonprofit confirmed when it marked you as attended. They "
+                    "stay saved here. Get a certificate only when someone asks for proof.",
                     cls=TextPresets.muted_sm,
                 ),
                 ProofLine(p.verified_hours == "only"),

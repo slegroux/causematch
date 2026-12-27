@@ -493,8 +493,9 @@ def ProofOfHours(f):
             f["verified_hours"] == "only",
         ),
         P(
-            "For school, court or a work program: only nonprofits that confirm hours "
-            "are shown, and you can get a signed certificate.",
+            "For CalFresh, Medi-Cal, school, court or work. You only see nonprofits "
+            "that confirm hours and sign certificates. The office you give them to "
+            "decides what counts. We never ask why you need it.",
             cls="-mt-2 text-sm text-ink-muted",
         ),
         Field(

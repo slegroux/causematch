@@ -93,10 +93,14 @@ SKILLS = [
     ("animals", "Experience with animals"),
     ("music", "Music: playing or singing"),
     ("arts", "Art, crafts or design"),
-    ("performing", "Theater, dance or storytelling"),
+    ("performing", "Acting, dance or storytelling"),
     ("language", "A language other than English"),
     ("admin", "Admin, data or spreadsheets"),
-    ("media", "Photos, video or social media"),
+    ("media", "Photography, video or social media"),
+    ("writing", "Writing or editing"),
+    ("legal", "Legal skills"),
+    ("finance", "Accounting or finance"),
+    ("tech", "Websites or tech"),
 ]
 MAX_OPENING_SKILLS = 3
 

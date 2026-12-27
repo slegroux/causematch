@@ -145,6 +145,7 @@ def test_the_organization_page_saves_logo_photo_about_and_website(coord):
         {"about": "x" * 1001, "website": ""},
         {"about": "We sort food.\u202e", "website": ""},
         {"about": "x", "website": "", "hours_email": "not an email"},
+        {"about": "x", "website": "", "confirms_hours": "1"},  # no contact email
         {"about": "x", "website": "", "street_address": "12 Example St\u202e"},
     ],
 )
