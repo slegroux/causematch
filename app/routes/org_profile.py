@@ -9,8 +9,10 @@ from fasthtml.common import (
     H2,
     A,
     Div,
+    Fieldset,
     FtResponse,
     Img,
+    Legend,
     P,
     Redirect,
     Script,
@@ -60,6 +62,19 @@ BAD_LINK = "Enter a full https:// address, like https://example.org/volunteer."
 MAX_ADDRESS = 200
 BAD_EMAIL = "Enter an email address, like hours@example.org."
 CONFIRMS_HOURS = "We can confirm volunteer hours and sign certificates"
+PROGRAMS = (
+    (
+        "calfresh_hours",
+        "CalFresh: we're a nonprofit or public agency, and we'll sign for the hours",
+    ),
+    (
+        "medi_cal_hours",
+        "Medi-Cal: we run an organized, nonpartisan program and record dates and hours",
+    ),
+)
+NEEDS_CONFIRM = (
+    f'To confirm hours for CalFresh or Medi-Cal, also tick "{CONFIRMS_HOURS}".'
+)
 NEEDS_EMAIL = "Add a contact email for questions about hours: schools and benefits offices ask for one."
 NOTICE = {
     "saved": "Saved. Volunteers see it on your cards now.",
@@ -114,6 +129,8 @@ def OrgSection(org, f=None, error=None):
         "about": org.about or "",
         "website": org.website or "",
         "confirms_hours": bool(org.confirms_hours),
+        "calfresh_hours": bool(org.calfresh_hours),
+        "medi_cal_hours": bool(org.medi_cal_hours),
         "street_address": org.street_address or "",
         "hours_email": org.hours_email or "",
     }
@@ -166,6 +183,20 @@ def OrgSection(org, f=None, error=None):
                     "Volunteers who need proof of their hours, for CalFresh or school for "
                     "example, see only nonprofits that tick this. You confirm each shift's hours when you mark it attended; your "
                     "cards say so.",
+                    cls=TextPresets.muted_sm,
+                ),
+                cls="space-y-1",
+            ),
+            Fieldset(
+                Legend("Volunteers can use our hours for", cls="uk-form-label mb-1.5"),
+                *(
+                    LabelCheckboxX(label, name=name, value="1", checked=bool(f[name]))
+                    for name, label in PROGRAMS
+                ),
+                P(
+                    "Your cards name the ones you tick. Not sure? Leave them blank. The "
+                    "county decides each person's case, and California hasn't said yet "
+                    "what proof Medi-Cal will take.",
                     cls=TextPresets.muted_sm,
                 ),
                 cls="space-y-1",
@@ -245,6 +276,8 @@ def _sync_save_details(uid, org_id, form):
         "about": form.get("about", "").strip(),
         "website": form.get("website", "").strip(),
         "confirms_hours": form.get("confirms_hours") == "1",
+        "calfresh_hours": form.get("calfresh_hours") == "1",
+        "medi_cal_hours": form.get("medi_cal_hours") == "1",
         "street_address": form.get("street_address", "").strip(),
         "hours_email": form.get("hours_email", "").strip(),
     }
@@ -264,6 +297,8 @@ def _sync_save_details(uid, org_id, form):
         len(f["hours_email"]) <= 254 and EMAIL.fullmatch(f["hours_email"])
     ):
         error = BAD_EMAIL
+    elif (f["calfresh_hours"] or f["medi_cal_hours"]) and not f["confirms_hours"]:
+        error = NEEDS_CONFIRM
     elif f["confirms_hours"] and not f["hours_email"]:
         error = NEEDS_EMAIL
     try:
@@ -281,6 +316,8 @@ def _sync_save_details(uid, org_id, form):
             f["confirms_hours"],
             f["street_address"],
             f["hours_email"],
+            f["calfresh_hours"],
+            f["medi_cal_hours"],
         )
     except PermissionError:
         return Refusal(403)

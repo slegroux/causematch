@@ -479,6 +479,7 @@ def nonprofit(w):
         f = p.locator("form", has=p.locator("[name=about]"))
         f.locator("[name=about]").fill("We feed our neighbors.")
         f.locator("[name=confirms_hours]").check()
+        f.locator("[name=calfresh_hours]").check()
         f.locator("[name=hours_email]").fill("hours@example.org")
         f.get_by_role("button", name="Save details").click()
         p.wait_for_url("**notice=saved**")

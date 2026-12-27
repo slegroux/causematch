@@ -1271,7 +1271,10 @@ def test_verified_hours_only_hides_nonprofits_that_do_not_confirm(bare):
     add("confirms", DOWNTOWN)
     save(bare, work_form(verified_hours="only", last_name="Rivera"))
     assert set(cards(bare)) == {"confirms"}
-    assert "Confirms your hours" in str(cards(bare)["confirms"]["why"])
+    assert "'Confirms your hours'" in str(cards(bare)["confirms"]["why"])
+    # the card names the programs the nonprofit ticked, whoever is looking
+    orgs.update(id=orgs()[0].id, calfresh_hours=True)
+    assert "Confirms your hours (CalFresh)" in str(cards(bare)["confirms"]["why"])
     save(bare, work_form())  # unticked: nothing is posted
     assert data.preferences(uid_of(bare))["verified_hours"] == ""
     shown = cards(bare)
@@ -1309,9 +1312,11 @@ def test_verified_hours_a_coordinator_sets_it_and_a_non_member_cannot(coord):
     org = coord.org_id
     ticked = {"about": "", "confirms_hours": "1", "hours_email": "hours@example.org"}
     coord.post(f"/org/organization/{org}", data=ticked)
-    assert orgs[org].confirms_hours
+    assert orgs[org].confirms_hours and not orgs[org].calfresh_hours
+    coord.post(f"/org/organization/{org}", data={**ticked, "calfresh_hours": "1"})
+    assert orgs[org].calfresh_hours and not orgs[org].medi_cal_hours
     coord.post(f"/org/organization/{org}", data={"about": ""})
-    assert not orgs[org].confirms_hours
+    assert not orgs[org].confirms_hours and not orgs[org].calfresh_hours
     other = coordinator(1)
     r = other.post(f"/org/organization/{org}", data={"confirms_hours": "1"})
     assert r.status_code == 403 and not orgs[org].confirms_hours

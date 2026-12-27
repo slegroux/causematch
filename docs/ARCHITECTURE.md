@@ -729,6 +729,8 @@ erDiagram
         string causes "JSON slugs"
         string intro "warm or cold"
         bool confirms_hours
+        bool calfresh_hours "the nonprofit says so"
+        bool medi_cal_hours "the nonprofit says so"
         string street_address "printed on hours certificates"
         string hours_email "printed on hours certificates"
         string logo_key
@@ -930,6 +932,7 @@ Current migrations:
 - `0024_login_token_channel`: `login_token.channel`, the sign-up channel an emailed link carries. Links sent before it have none.
 - `0025_shift_claimed_minutes`: `shift.claimed_minutes` and `claimed_at`, the hours a volunteer sent. They confirm nothing.
 - `0026_org_certificate_contact`: `org.street_address` and `hours_email`, which new hours certificates print.
+- `0028_benefit_hours`: `org.calfresh_hours` and `medi_cal_hours`, which the nonprofit ticks on Organization. Every org starts as not having said.
 - `0027_screening_steps`: `opening.screening_url` and `screening_note`, how to do the nonprofit's own screening. Only a volunteer it accepted and holds for that screening sees them (`data._screening_steps`).
 
 A new table needs only its class (the `identity` and `retained_identity_hash` tables came that way). Everything else, a new column included, needs a migration, and `check` is what catches one that was forgotten. `tests/fixtures/schema_since_baseline.sql` holds every table as `app/db.py` first created it since the baseline, and `tests/test_security.py` migrates that and expects the columns of a new database.
@@ -1382,7 +1385,7 @@ The same visibility check guards `POST /swipe`, so a like sent by id for an open
 | A certificate as issued: full name, the nonprofit's name, EIN, website, street address and contact email, whether it is one-time or ongoing, each shift's date, role and hours, the coordinators who confirmed them, the total, the period, the issue date and the signature code | The volunteer, on its page and in its PDF, and whoever they give the page, printout or PDF to. No coordinator or admin page shows certificates. |
 | What a certificate's check link shows | Anyone holding the link or the QR code, signed in or not: the full name, the nonprofit and its EIN, the period, the total, the issue date, the signature code, and whether the nonprofit has corrected those hours since. Never the shifts, the website, the address, the coordinators, a phone or an email. A withdrawn certificate's link shows only that it was withdrawn. |
 | The reason given when cancelling a shift | Never stored. It goes only into the email to the org's coordinators, which doesn't name the volunteer. |
-| Whether an org confirms volunteer hours | Volunteers, as the "Confirms your hours" chip on its cards. Only the org's members can change it. |
+| Whether an org confirms volunteer hours, and says they can be used for CalFresh or Medi-Cal | Volunteers, as the "Confirms your hours (CalFresh, Medi-Cal)" chip on its cards, the same for everyone. Only the org's members can change it. |
 | A volunteer's photo (`/photos/{key}.jpg`, `/photos/thumb/{key}.jpg`) | The volunteer, admins, and coordinators of an org whose inbox shows one of their matches, with no block either way. Anyone else gets 404, the same as for a missing photo. It's always revalidated (`private, no-cache`), so a block or removal hides it at once. |
 | Org logo and photos, opening photos | Anyone signed in. These may be cached for a day. |
 | After a block, either way | The volunteer's waiting and decided rows leave the org's inbox. Past matches and shifts stay, labelled only "Volunteer", with no photo or details. A like from a volunteer the org blocked looks normal to the volunteer but never reaches the org (`org_blind`). |
