@@ -37,17 +37,20 @@ from starlette.responses import JSONResponse
 
 from app import data, notify, prefs
 from app.choices import (
+    ADULT,
     AVAILABILITY,
     EFFORT,
     FREQUENCY,
     GROUP,
     LANGUAGES,
     MAX_OPENING_SKILLS,
+    MIN_AGES,
     SCREENING_KINDS,
     SETTING,
     SHIFT_LENGTHS,
     SKILLS,
 )
+from app.config import teens_on
 from app.forms import (
     HIDDEN_CHARS_MESSAGE,
     MAX_URL,
@@ -153,7 +156,18 @@ ADULT_SCREENED = (
     "I confirm this opening is for adults (18+); we run our own screening and confirm "
     "each volunteer before their first shift"
 )
+# ... and when it welcomes students: the second box says the rest
+ADULT_STUDENTS = (
+    "I confirm this opening involves no one-to-one contact with vulnerable people"
+)
+MINORS = (
+    "I confirm an adult leads this opening, no student is ever alone with one adult, and "
+    "our own rules, insurance and staff checks cover volunteers under 18"
+)
 SCREENING_REQUIRED = "Volunteers must clear our screening before their first shift"
+
+
+AGE_CHOICES = [(str(n), label) for n, label in MIN_AGES]
 
 
 OPENING_STATUS = {
@@ -561,6 +575,8 @@ def opening_fields(o):
         "notes": o.notes or "",
         "reply_channel": o.reply_channel or "",
         "adult_only_ok": "1",
+        "min_age": str(data.min_age(o.id)),
+        "minors_ok": "1" if data.min_age(o.id) < ADULT else "",
         "setting": o.setting or "",
         "effort": o.effort or "",
         "group_size": o.group_size or "",
@@ -833,10 +849,36 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     ),
                     cls="cm-screening-kinds space-y-3",
                 ),
+                Field(
+                    "Who can volunteer?",
+                    Choice("min_age", AGE_CHOICES, f.get("min_age") or str(ADULT)),
+                )
+                if teens_on()
+                else None,
+                Div(
+                    LabelCheckboxX(
+                        MINORS,
+                        name="minors_ok",
+                        value="1",
+                        checked=bool(f.get("minors_ok")),
+                    ),
+                    P(
+                        "A parent or guardian agrees before a student can like an "
+                        "opening, and gets a copy of the chat. You confirm you have your own signed "
+                        "permission form before the first shift is booked.",
+                        cls=TextPresets.muted_sm,
+                    ),
+                    cls="cm-minors space-y-2",
+                )
+                if teens_on()
+                else None,
                 LabelCheckboxX(
                     Span(
                         Span(ADULT_ONLY, cls="cm-adult-plain"),
                         Span(ADULT_SCREENED, cls="cm-adult-screened"),
+                        Span(ADULT_STUDENTS, cls="cm-adult-students")
+                        if teens_on()
+                        else None,
                     ),
                     name="adult_only_ok",
                     value="1",
@@ -985,6 +1027,8 @@ def opening_input(form):
         "first_timer_ok": form.get("first_timer_ok"),
         "languages": form.getlist("languages"),
         "screening": form.get("screening"),
+        "min_age": text("min_age"),
+        "minors_ok": form.get("minors_ok"),
         "screening_kind": text("screening_kind"),
         "screening_url": text("screening_url"),
     }
@@ -1128,6 +1172,17 @@ def opening_error(f, profile, skip=()):
             None,
             None,
         )
+    if f["min_age"] and (
+        f["min_age"] not in dict(AGE_CHOICES)
+        or (f["min_age"] != str(ADULT) and not teens_on() and "age" not in skip)
+    ):
+        return prefs.UNRECOGNIZED, None, None
+    if (f["min_age"] or str(ADULT)) != str(ADULT) and f["minors_ok"] != "1":
+        return (
+            Wrong("minors_ok", "Please confirm how students are looked after."),
+            None,
+            None,
+        )
     if f["adult_only_ok"] != "1":
         return (
             Wrong(
@@ -1179,6 +1234,7 @@ def _sync_new_opening_save(req, form):
             screening_kind=f["screening_kind"] or None,
             screening_url=f["screening_url"],
             screening_note=f["screening_note"],
+            min_age=int(f["min_age"] or ADULT),
         )
     except PermissionError:
         return Refusal(403)
@@ -1219,6 +1275,9 @@ def _sync_edit_opening_save(req, opening_id, form):
         if f["reply_channel"] == fixed["reply_channel"]:
             skip.add("reply")
         f["org_id"], f["recurrence"] = fixed["org_id"], fixed["recurrence"]
+        if not teens_on() or not f["min_age"]:  # not asked: the opening keeps its own
+            f["min_age"], f["minors_ok"] = fixed["min_age"], fixed["minors_ok"]
+            skip.add("age")
         if locks["cause"] or not fixed["cause"]:
             skip.add("cause")
         if locks["when"]:
@@ -1254,6 +1313,8 @@ def _sync_edit_opening_save(req, opening_id, form):
             "screening_url": f["screening_url"] if f["screening"] == "1" else None,
             "screening_note": f["screening_note"] if f["screening"] == "1" else None,
         }
+        if "age" not in skip:
+            changes["min_age"] = int(f["min_age"])
         if "cause" not in skip:
             changes["cause"] = f["cause"]
         if "when" not in skip:
@@ -1336,6 +1397,7 @@ def close(req, opening_id: int):
     # the chat lines were written by the app: tell each volunteer as a message would
     for match_id in told:
         notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org")
 
 
@@ -1489,7 +1551,7 @@ INBOX_NOTICE = {
     "reported": "Thanks. A Causematch admin will review the report.",
     "blocked": "Blocked.",
     "late": "Too late to undo that one.",
-    "screened": "Screening confirmed. The volunteer will find a note in the chat.",
+    "screened": "Confirmed. The volunteer will find a note in the chat.",
     "screening_full": "That opening is full, so there is no spot to book.",
 }
 
@@ -1542,6 +1604,13 @@ def VolunteerFacts(m):
     return Div(
         P(m["bio"], cls="whitespace-pre-line text-sm text-ink") if m["bio"] else None,
         Div(
+            Fact(
+                "Age",
+                f"{m['age']}. "
+                + ("Parent agreed" if m["parent_agreed"] else "No parent's permission"),
+            )
+            if m["age"]
+            else None,
             Fact("Interests", ", ".join(m["interests"])) if m["interests"] else None,
             Fact("Causes", ", ".join(m["causes"]) or "none given"),
             Fact(
@@ -1620,7 +1689,12 @@ def DecidedRow(m):
             ),
             Div(
                 status_pill(MATCH_STATUS, m["status"], "org"),
-                Pill("Screening pending", "wait") if m["screening_pending"] else None,
+                Pill(
+                    "Permission form pending" if m["age"] else "Screening pending",
+                    "wait",
+                )
+                if m["screening_pending"]
+                else None,
                 cls="flex flex-col items-end gap-1.5",
             ),
             cls="flex items-start gap-3",
@@ -1628,7 +1702,7 @@ def DecidedRow(m):
         # the first shift waits for this: the nonprofit ran its own screening off the app;
         # the page it opens asks first (screening_page)
         A(
-            "Confirm screening",
+            "Confirm permission form" if m["age"] else "Confirm screening",
             href=f"/org/matches/{m['id']}/screening",
             cls="uk-btn uk-btn-primary",
         )
@@ -1765,6 +1839,7 @@ def _sync_decide(req, decision, match_id: int):
         return Redirect(f"/org/inbox?notice={notice}")
     if decision == "accept":
         notify.after(req, notify.on_accepted, match_id)
+        notify.after(req, notify.on_student_shifts_all)
         return Redirect(f"/org/inbox?notice=accepted&match={match_id}")
     return Redirect(f"/org/inbox?declined={match_id}")
 
@@ -1786,7 +1861,10 @@ def screening_page(req, match_id: int):
     return Shell(
         req.scope["uid"],
         "/org/inbox",
-        f"Confirm that {hold['name']} cleared your {hold['screening']}?",
+        f"Confirm that you have {hold['name']}'s signed parent permission form"
+        + (", and that they cleared your screening?" if hold["both"] else "?")
+        if hold["student"]
+        else f"Confirm that {hold['name']} cleared your {hold['screening']}?",
         P(
             f"{books} and we'll remember the clearance for your nonprofit.",
             cls="text-ink",
@@ -1816,6 +1894,7 @@ def _sync_confirm_screening(req, match_id: int):
         return Redirect(f"/org/inbox?notice={notice}")
     # the chat line was written by the app: tell the volunteer as a message would
     notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/inbox?notice=screened")
 
 

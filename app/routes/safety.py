@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, notify
 from app.choices import SHARED_WITH_NONPROFIT
-from app.config import contact_email, gmail_purge
+from app.config import contact_email, gmail_purge, teens_on
 from app.forms import bad_request, str_form
 from app.ui import (
     CALENDAR,
@@ -216,6 +216,7 @@ def block_org_save(req, match_id: int):
         data.block_org(req.scope["uid"], match_id)
     except PermissionError:
         return Refusal(403)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/matches?notice=blocked")
 
 
@@ -282,6 +283,7 @@ def block_volunteer_save(req, match_id: int):
         data.block_volunteer(req.scope["uid"], match_id)
     except PermissionError:
         return Refusal(403)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/inbox?notice=blocked")
 
 
@@ -431,10 +433,15 @@ def delete_confirm(req):
 
 @ar("/profile/delete", methods=["POST"])
 def delete_save(req, sess):
+    uid = req.scope["uid"]
+    # read before the account and the parent's address are erased
+    contact = data.parent_contact(uid)
+    name = contact and notify._child(uid)
     try:
-        data.delete_account(req.scope["uid"])
+        data.delete_account(uid)
     except PermissionError:
         return Refusal(403)
+    notify.after(req, notify.on_student_deleted, contact, name)
     sess.clear()
     return Redirect("/login")
 
@@ -491,7 +498,8 @@ def privacy():
             "neighborhood you show nonprofits; the other "
             "causes you type and whether you volunteered last year; how you heard of "
             "Causematch, or which kind of link you signed up from (a campus's, say); and "
-            "your confirmation that you are 18 or over.",
+            "your confirmation that you are 18 or over"
+            + (", or your age group if you are 14 to 17." if teens_on() else "."),
             "Your match preferences: up to two places you help from (each a neighborhood "
             "or ZIP area, or your device's location rounded to about 1 km: never an "
             "address), how you get there and how far you'd go; how much you care about "
@@ -549,6 +557,27 @@ def privacy():
             "you'd like to help and the neighborhood you show nonprofits (you can "
             "change it under Me, then Your profile).",
         ),
+        Section(
+            "Volunteers aged 14 to 17, and their parents",
+            "We ask for an age group, never a date of birth, and for a parent's or "
+            "guardian's email. We email that address to ask for permission. Until the "
+            "parent agrees, the student can look at openings but can't like one.",
+            "We keep the parent's email, their full name as they typed it, their answer "
+            "and when they gave it. Nonprofits never see the parent's email or name. A nonprofit "
+            "whose opening the student likes also sees the age group and that a "
+            "parent agreed.",
+            "The parent gets a copy of every chat message and an email when a shift is "
+            "booked or cancelled. They can withdraw from any of those emails: "
+            "upcoming shifts are cancelled and the student can't like openings any more. "
+            "The nonprofit keeps its own signed permission form; we only keep that it "
+            "confirmed having one.",
+            "Deleting the student's account erases the parent's email, name and answer. If "
+            "the parent had said no or withdrawn, we keep a one-way keyed hash of the "
+            "student's sign-in (not the address itself), so the same sign-in can't open a "
+            "new account.",
+        )
+        if teens_on()
+        else None,
         Section(
             "Hours certificates",
             "If you send your own hours for a shift, that nonprofit's coordinators see "
@@ -653,7 +682,10 @@ def privacy():
                 "Google or Apple account's id and email. If the same address or account "
                 "signs up again, the blocks still apply, and a suspension stays in force. "
             )
-            + "We keep nothing of this kind for an account with no blocks or reports.",
+            + (
+                "We keep nothing of this kind for an account with no blocks or reports"
+                + (", except after a parent's no (below)." if teens_on() else ".")
+            ),
         ),
         Section(
             "Seeing or correcting your data",

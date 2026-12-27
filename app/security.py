@@ -625,6 +625,10 @@ VERIFY_PER_PHONE = (
 LINK_PER_EMAIL_IP = (("link-email-ip", 5, 3600),)
 LINK_PER_EMAIL = (("link-email-day", 20, 24 * 3600),)
 DEMO_PER_IP = (("demo-ip", 10, 3600),)  # demo copies made per address (a demo only)
+# emails asking a parent to agree (app/routes/teens.py): per student, and per parent's
+# mailbox whoever asks, so sign-ups can't be used to fill someone's inbox
+PARENT_PER_STUDENT = (("parent-student-day", 4, 24 * 3600),)
+PARENT_PER_EMAIL = (("parent-email-day", 6, 24 * 3600),)
 # likes per volunteer a day that email the org (notify.on_new_like); later ones only
 # show in its inbox, so one volunteer can't spend the email ceiling's notices
 LIKE_NOTICES = (("like-notice-day", 20, 24 * 3600),)
@@ -675,7 +679,7 @@ assert all(
     w <= data.RATE_KEEP_SECONDS
     for rules in (SMS_PER_PHONE_IP, SMS_PER_PHONE, SMS_PER_IP, SMS_PER_NET)
     + (VERIFY_PER_PHONE, LINK_PER_EMAIL_IP, LINK_PER_EMAIL, LINK_PER_IP, LINK_PER_NET)
-    + (LIKE_NOTICES, LINK_PER_EMAIL_SMTP)
+    + (LIKE_NOTICES, LINK_PER_EMAIL_SMTP, PARENT_PER_STUDENT, PARENT_PER_EMAIL)
     + (SIGNUP_ALL, CLAIM_PER_IP, CLAIM_PER_EMAIL)
     + (OAUTH_PER_IP, SECOND_STEP, RECOVERY_PER_IP)
     + (PROPUBLICA, CLAIM_SEARCH_PER_IP, CLAIM_SEARCH_ALL, CHECK_PER_IP)
@@ -746,6 +750,11 @@ def link_limits(req, email, smtp=False):
         (LINK_PER_NET, ip_subject(req, 48)),
     )
     return limits + ((LINK_PER_EMAIL_SMTP, key),) if smtp else limits
+
+
+def parent_limits(uid, email):
+    """Every limit one email asking a student's parent counts against."""
+    return ((PARENT_PER_STUDENT, uid), (PARENT_PER_EMAIL, abuse_key(email)))
 
 
 def sms_send_limits(req, phone):
@@ -823,7 +832,7 @@ def reset_buckets():
 # code: an OAuth callback's (app/routes/oauth.py)
 REDACTED = ("token", "access", "code")
 # a certificate's id is the credential for its check link and its owner's pages
-_CERTIFICATE_PATH = re.compile(r"^(/check|/hours/certificate)/[^/?.]+")
+_CERTIFICATE_PATH = re.compile(r"^(/check|/hours/certificate|/parent)/[^/?.]+")
 
 
 def redact_query(target):

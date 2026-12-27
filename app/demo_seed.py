@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 log = logging.getLogger("causematch")
 
 LA = ZoneInfo("America/Los_Angeles")
+STUDENT_PHONE = "(310) 555-0104"  # Ari, in the coordinator's inbox (_students)
 ME_PHONE = "(310) 555-0100"  # Sam, with matches, a chat and shifts (demo_volunteer)
 NO_PHOTO_PHONE = "(310) 555-0103"  # Priya, who has no photo yet
 # Their emailed-link sign-in, without config.demo_matches only (_email_sign_in)
@@ -241,7 +242,7 @@ def _volunteer(phone, name, hood, causes, skills, frequency):
     return _onboard(uid, name, hood, causes, skills, frequency)
 
 
-def _onboard(uid, name, hood, causes, skills, frequency):
+def _onboard(uid, name, hood, causes, skills, frequency, teen=None):
     from app import data
 
     data.save_onboarding(
@@ -265,6 +266,7 @@ def _onboard(uid, name, hood, causes, skills, frequency):
             "mode": "car",
             "max_minutes": 0,  # any distance: every demo opening is in reach
         },
+        teen=teen,
     )
     return uid
 
@@ -510,9 +512,10 @@ def seed(seed_file=None):
     _matches(me, org.id, ("calendar", "waiting"))
     _pending_claim()
     # last, so nothing above (the moved shifts, the matches) picks from them
-    _first_deck_openings(
+    welcoming = _first_deck_openings(
         next(g for g in orgs() if g.name == CONFIRMING_ORG), sample=bool(seed_file)
     )
+    _students(coord, org, welcoming)
     return {
         "org": org.name,
         "match_id": m.id,
@@ -590,6 +593,74 @@ def _sam(uid):
     return uid
 
 
+def _student(uid):
+    """Profile uid becomes the demo's high school student, whose parent (an address of the
+    demo's, so its emails are only recorded) has agreed. Its id."""
+    from app import data
+
+    _onboard(
+        uid,
+        "Ari",
+        "Mar Vista",
+        ["food-insecurity", "environment-parks", "animal-shelters"],
+        [],
+        "weekly",
+        teen=("16-17", f"parent{uid}@demo.causematch.test"),
+    )
+    data.save_profile_details(
+        uid,
+        first_name="Ari",
+        last_name="Kim",
+        pronouns="",
+        bio="Eleventh grade. I need 20 service hours by June.",
+        interests=["animals", "art"],
+    )
+    data.parent_agree(data.parent_key(uid), "Robin Kim")
+    return uid
+
+
+def _students(coord, org, opening_ids):
+    """While students are on: these openings of the invented nonprofit welcome them, and
+    one more on the coordinator's org, which a student likes, waits in the inbox. Never a
+    seed file's own nonprofit: a real one says that for itself."""
+    from app import data
+    from app.auth import normalize_phone
+    from app.config import teens_on
+    from app.db import OpeningAge, now, opening_ages
+
+    if not teens_on():
+        return
+    for n, i in enumerate(opening_ids):
+        opening_ages.insert(
+            OpeningAge(
+                opening_id=i, min_age=(14, 16)[n % 2], set_by=coord, set_at=now()
+            )
+        )
+    saturday = datetime.now(LA).date() + timedelta(days=8)
+    saturday += timedelta(days=(5 - saturday.weekday()) % 7)
+    sorting = data.create_opening(
+        coord,
+        org.id,
+        title="Sample: Student Saturday at the pantry",
+        about="High school students sort cans and pack boxes together. Two staff members "
+        "lead every shift, and we sign service-hour forms.",
+        cause=json.loads(org.causes)[0],
+        lat=org.lat,
+        lon=org.lon,
+        neighborhood="Sawtelle",
+        starts_at=f"{saturday}T10:00",
+        recurrence="weekly",
+        duration_minutes=180,
+        slots=8,
+        orientation_required="same_day",
+        notes="",
+        reply_channel="email",
+        min_age=14,
+    )
+    student = _student(data.get_or_create_volunteer(normalize_phone(STUDENT_PHONE)))
+    data.swipe(student, sorting, True)
+
+
 def _teams(coordinator_org_id):
     """A stand-in coordinator for every org but the demo coordinator's, so their openings
     can be matched (and, with config.demo_matches, say yes by themselves)."""
@@ -646,7 +717,7 @@ def _matches(uid, coordinator_org_id, kinds):
         data.decide(team, m.id, True)
 
 
-def demo_volunteer(phone):
+def demo_volunteer(phone, student=False):
     """ "Try it as a volunteer" while config.demo_matches is on (the auth route's hook,
     set by main.py): a fresh Sam for this visitor alone, with their preferences and photo
     and a full deck whose first card is the urgent call. Sam also arrives with a history
@@ -655,12 +726,17 @@ def demo_volunteer(phone):
     confirmed, so Hours and a certificate work in one visit. No upcoming
     shift comes with it, and the match is already seen, takeover and Matches tab both.
     If that history can't be built the visitor still gets the plain Sam. Its profile id;
-    None for any other number."""
+    None for any other number.
+
+    student: a high school student instead ("Try it as a high school student"): Ari, 16
+    or 17, whose parent has agreed, with no history."""
     from app import data
     from app.config import DEMO_PHONE  # ME_PHONE, in E.164
 
     if phone != DEMO_PHONE:
         return None
+    if student:
+        return _student(data.new_demo_volunteer())
     uid = _sam(data.new_demo_volunteer())
     try:  # under the data layer's lock, in one transaction
         data.arrive_with_history(uid, data.coordinator_by_email(COORDINATOR[0]))

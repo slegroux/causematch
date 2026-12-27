@@ -364,6 +364,7 @@ def cancel(req, shift_id: int):
         return Refusal(403)
     except ValueError:
         return Redirect("/org/shifts?notice=unavailable")
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
 
@@ -375,6 +376,7 @@ def repeat(req, match_id: int):
         return Refusal(403)
     except ValueError:
         return Redirect("/org/shifts?notice=repeat")
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
 
@@ -462,6 +464,7 @@ def _sync_new_shift_save(req, form, match_id: int):
         return ShiftForm(
             uid, match_id, head, f"Couldn't schedule that: {e}.", starts_at, minutes
         )
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
 
@@ -619,6 +622,7 @@ def _sync_cancel_mine(req, form, shift_id: int):
             reason[: data.MAX_CANCEL_REASON],
         )
     notify.after(req, notify.on_shift_cancelled, shift_id, done)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect(f"/matches?notice={'gave_up' if done['ended'] else 'cancelled'}")
 
 

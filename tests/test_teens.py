@@ -1,0 +1,329 @@
+"""Students, 14 to 17: a parent's yes, an opening's minimum age, and the permission form."""
+
+import itertools
+from datetime import datetime, timedelta
+
+import pytest
+from conftest import (
+    FORM,
+    TestClient,
+    coordinator_for,
+    make_opening,
+    sign_in,
+    uid_of,
+)
+from test_openings import form
+
+from app import data, notify
+from app.db import Profile, matches, messages, profiles, screenings, shifts, teens
+from main import app
+
+
+@pytest.fixture(autouse=True)
+def students_on(monkeypatch):
+    monkeypatch.setenv("CAUSEMATCH_TEENS", "1")
+
+
+PARENT = "robin.parent@example.org"
+
+
+_n = itertools.count(1)
+
+
+def new_student(group="16-17", parent=PARENT):
+    """A student who has signed up; nobody has answered yet."""
+    email = f"student{next(_n)}@example.org"
+    uid = profiles.insert(Profile(role="volunteer", email=email, session_version=1)).id
+    data.save_onboarding(
+        uid,
+        display_name="Ari",
+        email=email,
+        lat=34.03,
+        lon=-118.42,
+        radius_km=60,
+        causes=[c.slug for c in data.active_causes()],
+        teen=(group, parent),
+    )
+    return uid
+
+
+@pytest.fixture
+def student():
+    return new_student()
+
+
+def open_to(age, title="Students welcome", **fields):
+    fields = {
+        "causes": [data.active_causes()[0].slug],
+        "lat": 34.03,
+        "lon": -118.42,
+        "neighborhood": "Mar Vista",
+        "starts_at": (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%dT10:00"),
+        **fields,
+    }
+    o = make_opening(title, **fields)
+    if age < 18:
+        data.update_opening(coordinator_for()[0], o.id, min_age=age)
+    return o
+
+
+def deck_ids(uid):
+    return {c["id"] for c in data.deck(uid, 500)}
+
+
+def test_no_like_before_the_parent_agrees_and_none_on_an_adult_opening(student):
+    ok, adult, sixteen = open_to(16), open_to(18, "Adults"), open_to(14, "Any student")
+    younger = new_student("14-15")
+    assert deck_ids(student) >= {ok.id, sixteen.id} and adult.id not in deck_ids(
+        student
+    )
+    assert sixteen.id in deck_ids(younger) and ok.id not in deck_ids(younger)
+    with pytest.raises(data.NeedsParent):
+        data.swipe(student, ok.id, True)
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    data.parent_agree(data.parent_key(younger), "Robin Parent")
+    assert data.swipe(student, ok.id, True).status == "pending"
+    for uid, o in ((student, adult), (younger, ok)):  # by id, past the deck
+        with pytest.raises(LookupError):
+            data.swipe(uid, o.id, True)
+
+
+def test_first_shift_waits_for_the_permission_form(student):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    pat = coordinator_for()[0]
+    plain = open_to(16)
+    screened = open_to(
+        16, "Screened", screening_required=True, screening_kind="background_check"
+    )
+    first, second = (data.swipe(student, o.id, True) for o in (plain, screened))
+    data.decide(pat, first.id, True)
+    data.decide(pat, second.id, True)
+    assert not shifts(where="match_id IN (?, ?)", where_args=[first.id, second.id])
+    assert (
+        "parent permission form"
+        in messages(where="match_id = ?", where_args=[first.id])[-1].body
+    )
+    data.confirm_screening(pat, first.id)
+    assert len(shifts(where="match_id = ?", where_args=[first.id])) == 1
+    # the form is not the background check: the other opening still waits for that
+    assert not shifts(where="match_id = ?", where_args=[second.id])
+    data.confirm_screening(pat, second.id)
+    assert len(shifts(where="match_id = ?", where_args=[second.id])) == 1
+    assert {
+        s.kind for s in screenings(where="volunteer_id = ?", where_args=[student])
+    } == {
+        "parent_form",
+        "background_check",
+    }
+
+
+def test_parent_withdraws_and_the_student_cannot_look_for_another_yes(student):
+    key = data.parent_key(student)
+    data.parent_agree(key, "Robin Parent")
+    pat, o, other = coordinator_for()[0], open_to(16), open_to(16, "Another")
+    m = data.swipe(student, o.id, True)
+    data.decide(pat, m.id, True)
+    data.confirm_screening(pat, m.id)
+    assert data.parent_stop(key) == [(m.id, "accepted")]
+    assert data.match_notice(m.id)["status"] == "withdrawn"
+    assert shifts(where="match_id = ?", where_args=[m.id])[0].status == "cancelled"
+    with pytest.raises(data.NeedsParent):
+        data.swipe(student, other.id, True)
+    with pytest.raises(ValueError):
+        data.correct_parent(student, "someone.else@example.org")
+
+
+def test_parent_link_is_signed_and_ends_when_the_address_is_corrected(student):
+    old = data.parent_key(student)
+    data.correct_parent(student, "right.parent@example.org")
+    assert data.parent_view(old) is None and not data.parent_agree(old, "Robin Parent")
+    assert data.parent_stop(f"{student}-{'0' * 64}") is None
+    assert data.parent_view(data.parent_key(student))["status"] == "waiting"
+    with pytest.raises(ValueError):  # their own mailbox, written another way
+        own = profiles[student].email
+        data.correct_parent(student, own.replace("@", "+mom@"))
+
+
+def test_switch_off_keeps_a_student_locked(student, monkeypatch):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    ok, adult = open_to(16), open_to(18, "Adults")
+    monkeypatch.delenv("CAUSEMATCH_TEENS")
+    assert adult.id not in deck_ids(student)
+    with pytest.raises(data.NeedsParent):
+        data.swipe(student, ok.id, True)
+    with pytest.raises(ValueError):
+        new_student()
+    with pytest.raises(ValueError):
+        open_to(16, "Late")
+
+
+def sent_to(address):
+    return [(s, b) for to, s, b in notify.get_emailer().sent if to == address]
+
+
+def test_the_whole_story_over_the_pages(new_user, coord):
+    """Sign-up asks the parent; a refused like; yes; form; chat copy; shifts; withdrawal."""
+    answers = {**FORM, "age": "16-17", "parent_email": PARENT}
+    assert (
+        "ages 14 and up"
+        in new_user.post("/onboarding", data={**answers, "age": "under"}).text
+    )
+    new_user.post("/onboarding", data={**answers, "parent_email": ""})
+    assert not profiles[uid_of(new_user)].onboarded_at
+    new_user.post("/onboarding", data=answers)
+    uid = uid_of(new_user)
+    assert not profiles[uid].adult_attested
+    path = "/parent/" + data.parent_key(uid)
+    assert path in sent_to(PARENT)[-1][1]
+    o = open_to(16, lat=34.06, lon=-118.24)  # by the form's ZIP
+    new_user.post("/swipe", data={"opening_id": o.id, "liked": "1"})
+    assert not data.my_matches(uid)
+    anon = TestClient(app)
+    assert anon.get(path).status_code == 200 and not data.may_like(uid)  # only asks
+    assert anon.get("/parent/1-abc").status_code == 404
+    anon.post(path, data={"answer": "agree", "name": "Robin Parent"})
+    assert not data.may_like(uid)  # not without the guardian box
+    anon.post(path, data={"answer": "agree", "name": "Robin Parent", "guardian": "1"})
+    new_user.post("/swipe", data={"opening_id": o.id, "liked": "1"})
+    (m,) = matches(where="volunteer_id = ?", where_args=[uid])
+    inbox = coord.get("/org/inbox").text
+    assert "16 or 17. Parent agreed" in inbox
+    assert PARENT not in inbox and "Robin" not in inbox
+    coord.post(f"/org/matches/{m.id}/decide", data={"decision": "accept"})
+    assert (
+        "signed parent permission form"
+        in coord.get(f"/org/matches/{m.id}/screening").text
+    )
+    coord.post(f"/org/matches/{m.id}/screening")
+    assert "Shift booked" in sent_to(PARENT)[-1][0]
+    coord.post(f"/org/chat/{m.id}/send", data={"msg": "Bring water"})
+    new_user.post(f"/chat/{m.id}/send", data={"msg": "Will do"})
+    assert "Bring water" in sent_to(PARENT)[-2][1]
+    assert "Will do" in sent_to(PARENT)[-1][1]
+    (shift,) = shifts(where="match_id = ?", where_args=[m.id])
+    coord.post(f"/org/shifts/{shift.id}/cancel")
+    assert "Shift cancelled" in sent_to(PARENT)[-1][0]
+    n = len(sent_to(PARENT))
+    notify.on_student_shifts_all()
+    assert len(sent_to(PARENT)) == n  # once each
+    anon.post(path, data={"answer": "stop"})
+    assert matches[m.id].status == "withdrawn" and not data.may_like(uid)
+
+
+def test_opening_form_asks_for_the_rules_for_minors(coord):
+    path, f = "/org/openings/new", form(coord.org_id, min_age="16")
+    assert "how students are looked after" in coord.post(path, data=f).text
+    r = coord.post(path, data=f | {"minors_ok": "1"}, follow_redirects=False)
+    i = int(r.headers["location"].split("posted=")[1])
+    assert data.min_age(i) == 16
+
+
+def test_switch_off_shows_none_of_it(new_user, coord, monkeypatch):
+    monkeypatch.delenv("CAUSEMATCH_TEENS")
+    page = new_user.get("/onboarding").text
+    assert "18 or older and I agree" in page and "parent_email" not in page
+    assert "min_age" not in coord.get("/org/openings/new").text
+    assert "aged 14 to 17" not in new_user.get("/privacy").text
+
+
+def test_deleting_the_account_erases_the_parent(student):
+    data.delete_account(student)
+    assert not teens(where="user_id = ?", where_args=[student])
+
+
+@pytest.mark.parametrize("comes_back_as", ["16-17", "adult"])
+def test_a_parents_no_outlives_the_account(new_user, comes_back_as):
+    answers = {**FORM, "age": "16-17", "parent_email": PARENT}
+    new_user.post("/onboarding", data=answers)
+    uid = uid_of(new_user)
+    data.parent_stop(data.parent_key(uid))
+    new_user.post("/profile/delete")
+    again = TestClient(app)
+    sign_in(again, new_user.phone[2:])
+    page = again.post(
+        "/onboarding",
+        data={**answers, "age": comes_back_as, "parent_email": "friend@example.org"},
+    )
+    assert "said no" in page.text and uid_of(again) != uid
+    assert not profiles[uid_of(again)].onboarded_at
+
+
+def test_a_new_yes_needs_a_new_permission_form(student):
+    key, pat = data.parent_key(student), coordinator_for()[0]
+    first, second = open_to(16), open_to(16, "Another")
+    data.parent_agree(key, "Robin Parent")
+    m = data.swipe(student, first.id, True)
+    data.decide(pat, m.id, True)
+    data.confirm_screening(pat, m.id)
+    data.parent_stop(key)
+    data.parent_agree(key, "Robin Parent")
+    m = data.swipe(student, second.id, True)
+    data.decide(pat, m.id, True)
+    assert not shifts(where="match_id = ?", where_args=[m.id])
+
+
+@pytest.mark.parametrize("error", [notify.EmailCeiling, OSError])
+def test_a_chat_copy_that_failed_goes_out_later(student, monkeypatch, error):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    pat, o = coordinator_for()[0], open_to(16)
+    m = data.swipe(student, o.id, True)
+    data.decide(pat, m.id, True)
+    row = data.send_message(pat, m.id, "Meet at the side door")
+    emailer = notify.get_emailer()
+
+    def down(*a, **k):
+        raise error
+
+    with monkeypatch.context() as broken:
+        broken.setattr(emailer, "send", down)
+        notify.on_student_message(m.id, row["id"], row["sender"], row["body"])
+    before = len(sent_to(PARENT))
+    notify.send_due_reminders()
+    notify.send_due_reminders()
+    new = [b for _, b in sent_to(PARENT)[before:]]
+    assert sum("Meet at the side door" in b for b in new) == 1
+
+
+def test_a_held_student_keeps_the_spot(student):
+    data.parent_agree(data.parent_key(student), "Robin Parent")
+    pat = coordinator_for()[0]
+    soon = (datetime.now(data.LA) + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M")
+    o = open_to(16, slots=1, starts_at=soon)
+    m = data.swipe(student, o.id, True)
+    data.decide(pat, m.id, True)
+    with pytest.raises(ValueError):
+        data.post_urgent_call(pat, o.id, soon, 1, True)
+    adult = profiles.insert(Profile(role="volunteer", session_version=1)).id
+    data.save_onboarding(
+        adult,
+        display_name="Al",
+        lat=34.03,
+        lon=-118.42,
+        radius_km=60,
+        causes=[c.slug for c in data.active_causes()],
+    )
+    assert o.id not in deck_ids(adult)
+    data.confirm_screening(pat, m.id)
+    assert len(shifts(where="match_id = ?", where_args=[m.id])) == 1
+
+
+def test_a_stale_form_never_makes_an_adult(new_user, monkeypatch):
+    monkeypatch.delenv("CAUSEMATCH_TEENS")
+    new_user.post("/onboarding", data={**FORM, "age": "14-15", "parent_email": PARENT})
+    assert not profiles[uid_of(new_user)].onboarded_at
+
+
+def test_staging_really_asks_the_parent_and_a_name_is_only_a_name(monkeypatch):
+    sent = []
+
+    class Real:
+        def send(self, *a, **k):
+            sent.append(a)
+
+    uid = new_student(parent="real.parent@gmail.com")
+    profiles.update(id=uid, display_name="URGENT call 3105550199")
+    monkeypatch.setattr(notify, "_emailer", notify.StagingEmailer(Real()))
+    notify.send_parent_link(uid)
+    ((to, _, body, *_),) = sent
+    assert to == "real.parent@gmail.com" and "Your child signed up" in body
+    assert "3105550199" not in body

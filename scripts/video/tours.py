@@ -57,6 +57,7 @@ class Tour:
     def __init__(self):
         self.steps = []  # (kind, beat, action)
         self.chapters = []
+        self.students = False  # serve the app with CAUSEMATCH_TEENS on
 
     def card(self, bid, chapter, lines, say):
         """A still card: lines are (text, size, "ink" | "muted" | "brand"), and optionally
@@ -67,7 +68,7 @@ class Tour:
         b["chapter"] = chapter
         self.steps.append(("card", b, None))
 
-    def beat(self, chapter, src, caption, say):
+    def beat(self, chapter, src, caption, say, role=None, url=None):
         """The decorated function is what happens on screen; its name is the beat's id."""
         if chapter not in self.chapters:
             self.chapters.append(chapter)
@@ -77,14 +78,14 @@ class Tour:
                 "id": fn.__name__,
                 "layout": "phone" if src == "phone" else "laptop",
                 "src": src,
-                "role": ROLES[src],
+                "role": role or ROLES[src],
                 "caption": caption,
                 "say": say,
                 "chapter": chapter,
                 "n": self.chapters.index(chapter) + 1,
             }
-            if src in URLS:
-                b["url"] = URLS[src]
+            if url or src in URLS:
+                b["url"] = url or URLS[src]
             self.steps.append(("beat", b, fn))
             return fn
 
@@ -225,7 +226,7 @@ def day(ahead, hour=9):
     return d.strftime(f"%Y-%m-%dT{hour:02}:00")
 
 
-def serve(work):
+def serve(work, students=False):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -237,7 +238,8 @@ def serve(work):
             [sys.executable, str(ROOT / "scripts/video/serve.py"), str(port), str(db)],
             stdout=out,
             stderr=subprocess.STDOUT,
-            env=os.environ | {"PYTHONUNBUFFERED": "1"},
+            env=os.environ
+            | {"PYTHONUNBUFFERED": "1", "CAUSEMATCH_TEENS": "1" if students else "0"},
         )
     base = f"http://127.0.0.1:{port}"
     for _ in range(120):
@@ -306,7 +308,7 @@ def record(tour, work, fast):
         stills.mkdir()
     lengths = work / "voice" / "durations.json"
     durations = {} if fast else json.loads(lengths.read_text())
-    server, base, log, db = serve(work)
+    server, base, log, db = serve(work, students=tour.students)
     failure = None
     try:
         with sync_playwright() as pw:

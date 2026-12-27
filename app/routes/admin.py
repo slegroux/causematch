@@ -87,6 +87,7 @@ KIND_LABELS = {
     "staff-notice": "New sign-in notice",
     "claim": "Claim decision",
     "urgent": "Last-minute call",
+    "parent": "To a parent",
 }
 log = logging.getLogger("causematch")
 NO_STORE = {"Cache-Control": "no-store"}
@@ -452,12 +453,21 @@ def admin_dismiss(req, report_id: int):
 
 @ar("/admin/reports/{report_id}/suspend", methods=["POST"])
 def admin_suspend(req, report_id: int):
-    return _resolve(data.suspend_target, req, report_id)
+    # read before the suspension ends the parent's link
+    uid = data.report_student(req.scope["uid"], report_id)
+    contact = uid and data.parent_contact(uid)
+    name = contact and notify._child(uid)
+    done = _resolve(data.suspend_target, req, report_id)
+    if contact and not data.parent_contact(uid):
+        notify.after(req, notify.on_student_suspended, contact, name)
+    return done
 
 
 @ar("/admin/reports/{report_id}/deactivate", methods=["POST"])
 def admin_deactivate(req, report_id: int):
-    return _resolve(data.deactivate_target_org, req, report_id)
+    done = _resolve(data.deactivate_target_org, req, report_id)
+    notify.after(req, notify.on_student_shifts_all)
+    return done
 
 
 @ar("/admin/reports/{report_id}/remove-photo", methods=["POST"])

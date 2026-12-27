@@ -108,6 +108,7 @@ def main(argv=None):
     # yes to a like (config.demo_matches); scripts/screenshots.py leaves it off, to shoot
     # the seed's Sam (demo_seed.ME_EMAIL)
     os.environ["CAUSEMATCH_DEMO_MATCHES"] = "1"
+    os.environ.setdefault("CAUSEMATCH_TEENS", "1")
     info = demo_seed.seed(a.seed_file)
     import main as _app  # noqa: F401  after seeding, so its startup seeds nothing more
 

@@ -34,6 +34,7 @@ from app.db import (
     orgs,
     profiles,
     shifts,
+    teens,
 )
 from app.ui import DEMO_NOTICE
 from main import app
@@ -141,6 +142,11 @@ def pages(anon, user, coord):
         screening_status="pending",
         created_at=now(),
     )
+    teens.insert(  # a student, for the parent's page
+        user_id=held.volunteer_id, age_group="16-17", parent_email="p@example.org",
+        status="waiting", nonce="n",
+    )  # fmt: skip
+    parent_key = data.parent_key(held.volunteer_id)
     return [
         (anon, "/login"),
         (anon, "/org/login"),
@@ -153,6 +159,7 @@ def pages(anon, user, coord):
         (anon, f"/urgent/off/{data.urgent_off_key(uid)}"),
         (anon, f"/check/{certificate}"),
         (user, f"/hours/certificate/{certificate}/withdraw"),
+        (anon, f"/parent/{parent_key}"),
         (newcomer, "/onboarding"),
         (liker, "/onboarding/more"),
         (user, "/deck"),

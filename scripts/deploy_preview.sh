@@ -177,7 +177,7 @@ gcloud run deploy "$SERVICE" --source . \
 	--allow-unauthenticated \
 	--min-instances "$MIN_INSTANCES" --max-instances 1 --cpu-boost "$cpu_flag" \
 	--memory 1Gi --cpu 1 --concurrency 80 \
-	--set-env-vars "^;^CAUSEMATCH_ENV=preview;PREVIEW_SEED_DIR=/app/preview-seed;TRUSTED_PROXY_HOPS=1;CAUSEMATCH_FAKE_EMAIL=1;CAUSEMATCH_FAKE_OAUTH=1;CAUSEMATCH_DEMO_MATCHES=1;CONTACT_EMAIL=$CONTACT_EMAIL;ADMIN_EMAILS=$ADMIN_EMAILS$mail_env;PUBLIC_BASE_URL=${url:-https://placeholder.invalid}" \
+	--set-env-vars "^;^CAUSEMATCH_ENV=preview;PREVIEW_SEED_DIR=/app/preview-seed;TRUSTED_PROXY_HOPS=1;CAUSEMATCH_FAKE_EMAIL=1;CAUSEMATCH_FAKE_OAUTH=1;CAUSEMATCH_DEMO_MATCHES=1;CAUSEMATCH_TEENS=1;CONTACT_EMAIL=$CONTACT_EMAIL;ADMIN_EMAILS=$ADMIN_EMAILS$mail_env;PUBLIC_BASE_URL=${url:-https://placeholder.invalid}" \
 	--set-secrets "$secrets"
 
 deployed="$(describe_url)"

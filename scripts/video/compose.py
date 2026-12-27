@@ -48,6 +48,7 @@ TONES = {
     "Nonprofit": (BRAND, BRAND_SOFT),
     "Admin": (ADMIN, ADMIN_SOFT),
     "Anyone": (MUTED, SAND),
+    "Parent": (MUTED, SAND),
 }
 
 # screen rectangles (x, y, w, h) per layout

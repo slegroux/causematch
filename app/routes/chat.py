@@ -196,6 +196,12 @@ def ChatPage(uid, match_id, role, notice=""):
         )
         if notice == "in" and role == "volunteer" and head["writable"]
         else None,
+        P(
+            "A parent or guardian gets a copy of every message in this chat.",
+            cls="mt-3 rounded-2xl bg-sand px-4 py-2 text-sm font-semibold text-ink",
+        )
+        if data.match_student(match_id)
+        else None,
         box,
         Div(
             # the next shift's way out, down here: a taller header would push the
@@ -317,6 +323,9 @@ async def _deliver(conn, uid, match_id, text):
         log.warning("demo reply failed: %s", type(e).__name__)
     # its failure is logged there: the message is saved and delivered either way
     notify.after(conn, notify.on_new_message, match_id, uid)
+    notify.after(
+        conn, notify.on_student_message, match_id, m["id"], m["sender"], m["body"]
+    )
 
 
 def _notice_for(text):

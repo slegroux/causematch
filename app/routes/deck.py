@@ -27,6 +27,7 @@ from app import data, prefs
 from app.choices import MAX_MINUTES, ORIENTATION_SHORT
 from app.forms import bad_request, query, str_form
 from app.routes.prefs import Chip
+from app.routes.teens import PARENT_NOTICES, ParentNote
 from app.ui import (
     CALENDAR,
     CARD,
@@ -764,6 +765,14 @@ def deck(req):
         VolunteerNav("openings", uid),
         H1("Openings near you", cls="sr-only"),  # the Openings tab says it on screen
         TodaySwitch(today),
+        P(
+            PARENT_NOTICES[query(req, "parent")],
+            role="status",
+            cls="mb-2 text-sm font-bold text-ink",
+        )
+        if query(req, "parent") in PARENT_NOTICES
+        else None,
+        ParentNote(uid),
         # one nudge at a time: the photo prompt first, the Home Screen tip after it. On the
         # deck only: elsewhere it would push the page's content
         None if nudge else AddToHomeScreen(),

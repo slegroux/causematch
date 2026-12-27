@@ -44,6 +44,8 @@ DESKTOP = {"width": 1280, "height": 900}
 LA = ZoneInfo("America/Los_Angeles")
 RILEY = "riley.walk@demo.causematch.test"
 JORDAN = "jordan.walk@demo.causematch.test"
+STUDENT = "noa.walk@demo.causematch.test"
+PARENT = "dana.walk@demo.causematch.test"
 SECRET = ""
 
 
@@ -318,6 +320,7 @@ def signup(w):
 
     def onboarding():
         p.locator("input[name=first_name]").fill("Riley")
+        p.locator("select[name=age]").select_option("adult")
         p.get_by_label("Neighborhood or ZIP").fill("90026")
         for c in ("environment-parks", "food-insecurity"):
             p.locator(f"label:has(input[name='cause_{c}'][value=love])").click()
@@ -753,6 +756,128 @@ def together(w):
         w.step(fn.__name__.replace("_", " "), page, fn)
 
 
+def student(w):
+    """A high school student: signs up, waits for a parent, and is then booked once the
+    nonprofit has the permission form. The parent's part needs the local log."""
+    p, a, v, o = w.person(), w.person(), w.person(), w.person()
+    title, st = "Sort books with students", {}
+
+    def signs_up():
+        w.emailed_link(p, "/login", STUDENT)
+        p.wait_for_url("**/onboarding")
+        p.locator("input[name=first_name]").fill("Noa")
+        p.locator("select[name=age]").select_option("16-17")
+        p.locator("input[name=parent_email]").fill(PARENT)
+        p.get_by_label("Neighborhood or ZIP").fill("90026")
+        p.locator("label:has(input[name='cause_food-insecurity'][value=love])").click()
+        p.locator("input[name=consent]").check()
+        w.press(p, "Start swiping")
+        p.wait_for_url("**/deck")
+        w.sees(p, "Waiting for your parent or guardian")
+
+    def cannot_like_yet():
+        w.press(p, "Like")
+        w.sees(p, "You can like openings once your parent or guardian says yes.")
+
+    def parent_agrees():
+        links = re.findall(r"https?://\S+(/parent/[\w-]+)", w.log.read_text())
+        st["link"] = links[-1]
+        w.go(a, st["link"])
+        a.locator("input[name=name]").fill("Dana Walker")
+        a.locator("input[name=guardian]").check()
+        w.press(a, "I agree")
+        w.sees(a, "You agreed that Noa can volunteer")
+
+    def likes():
+        w.go(p, "/deck")
+        w.press(p, "Like")
+        p.wait_for_url("**/onboarding/more**")
+
+    def parent_withdraws():
+        w.go(a, st["link"])
+        w.press(a, "Withdraw my permission")
+        w.sees(a, "You said no")
+        w.go(p, "/deck")
+        w.sees(p, "Your parent or guardian didn't agree")
+
+    def nonprofit_posts():
+        w.go(o, "/org/login")
+        w.press(o, "Try it as a nonprofit")
+        o.wait_for_url("**/org")
+        w.go(o, "/org/openings/new")
+        o.locator("[name=title]").fill(title)
+        o.locator("[name=about]").fill("Sort donated books by age.")
+        for name, value in (
+            ("cause", "food-insecurity"),
+            ("duration_minutes", "120"),
+            ("recurrence", "one_time"),
+            ("orientation_required", "no"),
+            ("min_age", "16"),
+        ):
+            o.locator(f"select[name={name}]").select_option(value)
+        o.locator("[name=zip]").fill("90026")
+        o.locator("[name=starts_at]").fill(local(6))
+        o.locator("[name=slots]").fill("4")
+        o.locator("[name=minors_ok]").check()
+        o.locator("[name=adult_only_ok]").check()
+        w.press(o, "Post opening")
+        w.sees(o, "Posted")
+        st["id"] = o.url.split("posted=")[1].split("&")[0]
+
+    def sample_student_likes():
+        w.go(v, "/login")
+        w.press(v, "Try it as a high school student")
+        v.wait_for_url("**/deck")
+        w.go(v, f"/deck?card={st['id']}")
+        need(title in v.locator("[data-swipe-card]").first.inner_text(), "other card")
+        w.press(v, "Like")
+        v.wait_for_timeout(1000)
+        w.go(v, "/matches")
+        w.sees(v, title)
+
+    def nonprofit_accepts():
+        w.go(o, "/org/inbox")
+        card = o.locator("div", has_text=title).filter(
+            has=o.get_by_role("button", name="Accept")
+        )
+        need("16 or 17. Parent agreed" in card.last.inner_text(), "no age on the card")
+        card.last.get_by_role("button", name="Accept").click()
+        o.wait_for_url("**accepted**")
+        w.go(v, "/matches")
+        w.sees(v, "to confirm your parent permission form")
+
+    def permission_form():
+        w.go(o, "/org/inbox")
+        w.press(o, "Confirm permission form", "link")
+        w.press(o, "Confirm")
+        o.wait_for_url("**notice=screened**")
+        w.go(v, "/history")
+        w.sees(v, title)
+
+    def chat_says_who_reads():
+        w.go(v, "/matches")
+        v.locator("a[href^='/chat/']").first.click()
+        w.sees(v, "A parent or guardian gets a copy of every message in this chat.")
+
+    mine = (
+        (p, signs_up),
+        (p, cannot_like_yet),
+        (a, parent_agrees),
+        (p, likes),
+        (a, parent_withdraws),
+    )
+    for page, fn in mine if w.log else mine[:2]:
+        w.step(fn.__name__.replace("_", " "), page, fn)
+    for page, fn in (
+        (o, nonprofit_posts),
+        (v, sample_student_likes),
+        (o, nonprofit_accepts),
+        (o, permission_form),
+        (v, chat_says_who_reads),
+    ):
+        w.step(fn.__name__.replace("_", " "), page, fn)
+
+
 def safety(w):
     """What an admin does about a report, and what the people it is about then see."""
     a, o, v, v2 = w.person(), w.person(), w.person(), w.person()
@@ -855,7 +980,10 @@ def safety(w):
         w.step(fn.__name__.replace("_", " "), a, fn, refused)
 
 
-WALKS = {f.__name__: f for f in (volunteer, signup, nonprofit, admin, together, safety)}
+WALKS = {
+    f.__name__: f
+    for f in (volunteer, signup, student, nonprofit, admin, together, safety)
+}
 
 
 def walk_at(base, names, shots, size):

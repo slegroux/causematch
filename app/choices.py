@@ -135,6 +135,19 @@ SCREENING_KINDS = [
     ("other", "Other"),
 ]
 
+# A student's age group (data.Teen), never a date of birth: the key, its label and the
+# youngest age in it, which an opening's minimum age is compared with
+AGE_GROUPS = [("14-15", "14 or 15", 14), ("16-17", "16 or 17", 16)]
+# What sign-up asks while students are on (config.teens_on)
+AGES = [("adult", "18 or older"), ("16-17", "16 or 17"), ("14-15", "14 or 15"),
+        ("under", "Under 14")]  # fmt: skip
+# An opening's minimum age; ADULT unless the nonprofit says otherwise
+ADULT = 18
+MIN_AGES = [(18, "18 and over"), (16, "16 and over"), (14, "14 and over")]
+# The Screening kind of a nonprofit's "we have the signed parent permission form". Not in
+# SCREENING_KINDS: it is asked for every student, never picked on an opening
+PARENT_FORM = "parent_form"
+
 # What a nonprofit sees of a volunteer after a like. The privacy page says exactly
 # this and org_inbox returns exactly these fields; tests/test_match.py keeps them equal.
 SHARED_WITH_NONPROFIT = (

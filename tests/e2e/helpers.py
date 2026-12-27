@@ -102,7 +102,8 @@ def coordinator_page(browser, live_url):
     page.get_by_label("Email").fill(email)
     page.get_by_role("button", name="Email me a link").click()
     deadline = time.monotonic() + 15
-    while not notify.get_emailer().sent:
+    # to this address: a volunteer's own link may already be there
+    while not any(to == email for to, _, _ in notify.get_emailer().sent):
         assert time.monotonic() < deadline, "no sign-in email"
         time.sleep(0.02)
     page.goto(f"/org/login/verify?token={last_link_token()}")

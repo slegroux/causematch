@@ -190,7 +190,10 @@ STAGING_MARK = (
 # Sent for real from a preview to any address off the demo's: a sign-in or sign-up link
 # (receiving it is the proof of the inbox), and a claim's decision (app-written, once per
 # claim, to the claim's own address, under the claim limits)
-OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim")
+# and mail to a student's parent: the request for permission carries nothing a visitor wrote
+# but a checked first name (_child), and the rest goes only to the parent who agreed from
+# that very link, which proves the inbox
+OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim", "parent")
 STAGING_MAX_PER_DAY = 50  # a preview's SMTP ceiling, whatever SMTP_MAX_PER_DAY says
 
 
@@ -273,9 +276,20 @@ DAY = 24 * 3600
 # ceiling) and sign-up links each have a cap, so volunteers' links to existing accounts
 # always have room too.
 PUBLIC_SHARE, NOTICE_SHARE, SIGNUP_SHARE, URGENT_SHARE = 0.9, 0.5, 0.25, 0.25
+PARENT_SHARE = 0.25  # mail to students' parents, apart from the notices
 # what an emailer's send(kind=) takes: "staff" is send_login_link's, "staff-notice"
 # send_sign_in_notice's (the same share), "claim" a claim's decision (a notice's shares)
-KINDS = ("staff", "staff-notice", "sign-in", "sign-up", "notice", "claim", "urgent")
+# "parent" everything a student's parent gets
+KINDS = (
+    "staff",
+    "staff-notice",
+    "sign-in",
+    "sign-up",
+    "notice",
+    "claim",
+    "urgent",
+    "parent",
+)
 SMTP_BREAK = 60  # seconds without connecting after a deadline or a failed connect
 SMTP_AUTH_BREAK = (
     600  # after Gmail refuses the password: it won't fix itself in a minute
@@ -379,6 +393,7 @@ class SMTPEmailer:
             "notice": (whole, public, notices),
             "claim": (whole, public, notices),
             "urgent": (whole, public, notices, share("urgent", URGENT_SHARE)),
+            "parent": (whole, public, share("parents", PARENT_SHARE)),
         }
 
     @contextmanager
@@ -866,7 +881,9 @@ def _deliver(kind, key, recipient_id, send, window=None, opt_out=None, gate=None
             status = "unknown"
         except Exception as e:  # noqa: BLE001  a failed notice never fails the request
             log.warning("%s notification failed: %s", kind, type(e).__name__)
-            status = "failed"
+            # a parent's mail over the day's ceiling waits, using up no try
+            put_off = kind == "parent" and isinstance(e, EmailCeiling)
+            status = "deferred" if put_off else "failed"
         else:
             status = "sent"
         data.notification_done(nid, status)
@@ -920,7 +937,11 @@ def on_accepted(match_id):
         chat = f"{public_base_url()}/chat/{match_id}"
         yes = f"{info['org']} said yes to {info['opening']}!"
         if info["screening_pending"]:
-            yes += " Your first shift waits for their screening."
+            yes += (
+                " Your first shift waits until they have your signed parent permission form."
+                if data.match_student(match_id)
+                else " Your first shift waits for their screening."
+            )
         return _tell(
             "accepted",
             f"accepted:{match_id}",
@@ -929,6 +950,174 @@ def on_accepted(match_id):
             f"You're matched with {info['org']}",
             f"{yes}\n\nSay hi: {chat}",
         )
+
+
+def _child(uid):
+    """The student's first name as an email to an inbox nobody proved may carry it: short
+    and only letters, so it can't be a message or a phone number."""
+    name = (data.get_profile(uid).display_name or "").strip()
+    letters = re.fullmatch(r"[^\W\d_]+(?:[ '-][^\W\d_]+)?", name)
+    return name if letters and len(name) <= 20 else "Your child"
+
+
+def _parent_footer(key):
+    return (
+        "\n\nYou get this because you agreed to your child volunteering through "
+        f"Causematch. Withdraw your permission any time: {public_base_url()}/parent/{key}"
+    )
+
+
+def send_parent_link(uid):
+    """Ask a student's parent for their yes: the one email that goes out before it."""
+    teen = data.teen_of(uid)
+    if not teen or teen.status != "waiting":
+        return
+    child = _child(uid)
+    try:
+        get_emailer().send(
+            teen.parent_email,
+            "Your child wants to volunteer: your permission is needed",
+            f"{child} signed up for Causematch, which matches volunteers with nonprofits "
+            "in Los Angeles, and gave your address as their parent or guardian.\n\n"
+            "They can't join anything until you agree. Read what it means and say yes or "
+            f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
+            "If you don't know them, open the link and choose No, or ignore this email. "
+            f"Questions? Write to {contact_email()}.",
+            kind="parent",
+        )
+    except Exception as e:  # noqa: BLE001  the student can send it again
+        log.warning("parent link not sent: %s", type(e).__name__)
+
+
+def _tell_parent(kind, key, uid, subject, body):
+    """Email the student's parent once for `key`; nothing without a standing yes."""
+    contact = data.parent_contact(uid)
+    if not contact:
+        return False
+    to, link = contact
+    return _deliver(
+        kind,
+        key,
+        uid,
+        lambda: get_emailer().send(
+            to, subject, body + _parent_footer(link), kind="parent"
+        ),
+    )
+
+
+def on_parent_agreed(uid):
+    """The parent keeps the way to withdraw; the student hears they can start."""
+    teen = data.teen_of(uid)
+    if not teen or teen.status != "agreed":
+        return
+    stamp = teen.decided_at
+    _tell_parent(
+        "parent",
+        f"parent-yes:{uid}:{stamp}",
+        uid,
+        "You agreed to your child volunteering on Causematch",
+        f"{_child(uid)} can now ask to join openings that welcome their age. You'll get "
+        "a copy of their chat messages and an email about each shift. Keep this email.",
+    )
+    deck = f"{public_base_url()}/deck"
+    _tell(
+        "parent",
+        f"parent-ok:{uid}:{stamp}",
+        uid,
+        f"Your parent or guardian said yes. Find your first opening: {deck}",
+        "Your parent or guardian said yes",
+        f"You can like openings now: {deck}",
+    )
+
+
+def on_student_message(match_id, message_id, sender, text):
+    """A copy of each chat message, either side's, to the student's parent."""
+    uid = data.match_student(match_id)
+    info = uid and data.match_notice(match_id)
+    if not info:
+        return False
+    return _tell_parent(
+        "parent",
+        f"parent-msg:{message_id}",
+        uid,
+        f"Causematch chat: {info['org']}",
+        f"{sender} wrote in the chat about {info['opening']} with {info['org']}:\n\n{text}",
+    )
+
+
+def resend_parent_copies():
+    """The chat copies that failed to go out: the hourly sweep's."""
+    return sum(
+        bool(on_student_message(*copy))
+        for copy in data.failed_parent_copies(MAX_ATTEMPTS)
+    )
+
+
+def on_student_shifts(uid):
+    """Tell the parent about each shift booked, and each one cancelled after that. Asked
+    from the state of the shifts, not from what just happened, so the hourly sweep
+    (send_due_reminders) picks up whatever a page didn't report."""
+    if not uid or not data.parent_contact(uid):
+        return 0
+    sent = 0
+    for h in data.parent_shift_news(uid):
+        key = f"parent-shift:{h['id']}:{h['starts_at']}"
+        off = h["status"] == "cancelled"
+        if off and not data.was_told(key):
+            continue  # they never heard of it
+        what = f"{h['opening']} with {h['org']}, {_when(h['starts_at'])}"
+        where = f" ({h['neighborhood']})" if h["neighborhood"] else ""
+        sent += bool(
+            _tell_parent(
+                "parent",
+                key + (":off" if off else ""),
+                uid,
+                f"Shift {'cancelled' if off else 'booked'}: {_when(h['starts_at'])}",
+                f"{_child(uid)}'s shift is {'cancelled' if off else 'booked'}: "
+                f"{what}{where}.",
+            )
+        )
+    return sent
+
+
+def on_student_shifts_all():
+    """on_student_shifts for every student: after any page that changes shifts."""
+    return sum(on_student_shifts(uid) for uid in data.students_with_parent())
+
+
+def on_student_deleted(contact, name):
+    """A student deleted their account; the parent's address is already erased."""
+    _last_to_parent(
+        contact,
+        "A Causematch account was deleted",
+        f"{name} deleted their Causematch account. Any upcoming shifts are cancelled "
+        "and we no longer keep your email address.",
+    )
+
+
+def on_student_suspended(contact, name):
+    _last_to_parent(
+        contact,
+        "A Causematch account was suspended",
+        f"{name}'s Causematch account is suspended after a report. Any upcoming shifts "
+        f"are cancelled. Questions? Write to {contact_email()}.",
+    )
+
+
+def _last_to_parent(contact, subject, body):
+    """The last email to a parent (contact: data.parent_contact, read before the account
+    ended), whose link no longer opens."""
+    if not contact:
+        return
+    try:
+        get_emailer().send(
+            contact[0],
+            subject,
+            body,
+            kind="parent",
+        )
+    except Exception as e:  # noqa: BLE001  a failed notice never fails the page
+        log.warning("parent's last notice not sent: %s", type(e).__name__)
 
 
 def on_new_message(match_id, sender_id):
@@ -1157,7 +1346,7 @@ def _send_due_reminders():
             f"Still coming? Let them know: {confirm}",
         ):
             reminded.add(volunteer_id)
-    return sent + len(reminded)
+    return sent + len(reminded) + resend_parent_copies() + on_student_shifts_all()
 
 
 def send_urgent_waves():

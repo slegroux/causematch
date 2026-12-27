@@ -105,6 +105,8 @@ def _sync_swipe(req, form):
             "Have a look before you say yes.",
             first=e.call.opening_id,
         )
+    except data.NeedsParent:
+        notice = "You can like openings once your parent or guardian says yes."
     except LookupError:
         # closed or gone since the card was drawn: say so, and show what's next
         notice = "That opening isn't available any more."
@@ -140,6 +142,10 @@ def _sync_swipe(req, form):
 def MatchRow(m):
     accepted = m["status"] == "accepted"
     shift = m["shift"]
+    steps = m["screening_steps"]
+    held_for = "screening"
+    if steps and "permission form" in steps["words"]:  # a student's
+        held_for = steps["words"]
     extras = [
         x
         for x in (
@@ -172,7 +178,7 @@ def MatchRow(m):
         # held for the nonprofit's own screening: no shift yet, so no time to show
         Div(
             P(
-                f"Waiting for {m['org']} to confirm your screening",
+                f"Waiting for {m['org']} to confirm your {held_for}",
                 cls="text-sm font-semibold text-ink",
             ),
             ScreeningSteps(m["org"], m["screening_steps"]),
@@ -384,4 +390,5 @@ def withdraw(req, match_id: int):
     except ValueError:
         return Redirect("/matches")  # already withdrawn or declined: nothing to do
     notify.after(req, notify.on_withdrawn, match_id, was)
+    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/matches")

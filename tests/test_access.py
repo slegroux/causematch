@@ -33,6 +33,7 @@ from app.auth import (
     ws_session_user,
 )
 from app.db import (
+    Teen,
     blocks,
     certificates,
     claim_requests,
@@ -45,6 +46,7 @@ from app.db import (
     reports,
     shifts,
     swipes,
+    teens,
     urgent_calls,
 )
 from main import app
@@ -185,6 +187,10 @@ ROUTES = {
     # an urgent email's unsubscribe link: the signed key is the credential
     ("GET", "/urgent/off/{key}"): ("public", "own-record"),
     ("POST", "/urgent/off/{key}"): ("public", "own-record"),
+    # a parent's emailed link, the same way; and the student's own resend
+    ("GET", "/parent/{key}"): ("public", "own-record"),
+    ("POST", "/parent/{key}"): ("public", "own-record"),
+    ("POST", "/me/parent"): ("volunteer", "own-record"),
     ("GET", "/favicon.ico"): ("public", None),
     ("*", "/static"): ("public", None),  # the static mount: manifest, icons, scripts
     ("GET", "/me/profile"): ("volunteer", "own-record"),
@@ -546,6 +552,46 @@ def urgent_check(method, suffix):
         for oid in (w.opening.id, *GONE):
             assert_refused(call_as_org1(oid))
         assert [(c.id, c.status) for c in urgent_calls()] == [(call.id, "open")]
+
+    return check
+
+
+def _student(uid, parent):
+    teens.insert(
+        Teen(
+            user_id=uid,
+            age_group="16-17",
+            parent_email=parent,
+            status="waiting",
+            nonce=f"nonce-{uid}",
+            asked_at="2026-01-01T00:00:00",
+        )
+    )
+
+
+def parent_check(method):
+    def check(w):
+        _student(w.a.uid, "a.parent@example.org")
+        _student(w.b.uid, "b.parent@example.org")
+        a_key, b_key = data.parent_key(w.a.uid), data.parent_key(w.b.uid)
+        _, a_mac = a_key.split("-")
+        swapped = f"{w.b.uid}-{a_mac}"  # one student's signature on another's id
+
+        def ask(who, key):
+            if method == "GET":
+                return who.get(f"/parent/{key}")
+            return who.post(f"/parent/{key}", data={"answer": "stop"})
+
+        for key in (swapped, f"{w.a.uid}-", a_key[:-1], f"{w.a.uid}-{'0' * 64}", "-"):
+            for who in (w.anon, w.b):
+                r = ask(who, key)
+                assert r.status_code == 404, (key, r.status_code)
+                no_secrets(r)
+        assert teens[w.b.uid].status == "waiting"
+        r = ask(w.anon, b_key)
+        assert r.status_code == 200 and "parent@example.org" not in r.text
+        assert teens[w.b.uid].status == ("waiting" if method == "GET" else "refused")
+        assert teens[w.a.uid].status == "waiting"
 
     return check
 
@@ -1175,6 +1221,8 @@ OWNERSHIP = {
     ("POST", "/org/openings/new"): check_create_opening,
     ("GET", "/urgent/off/{key}"): urgent_off_check("GET"),
     ("POST", "/urgent/off/{key}"): urgent_off_check("POST"),
+    ("GET", "/parent/{key}"): parent_check("GET"),
+    ("POST", "/parent/{key}"): parent_check("POST"),
     ("POST", "/swipe"): check_swipe,
     ("GET", "/org/matches/{match_id}/shifts/new"): shift_match_check("page"),
     ("POST", "/org/matches/{match_id}/shifts/new"): shift_match_check("save"),
@@ -1477,3 +1525,11 @@ def test_ws_helper_refuses_unonboarded_removed_and_signed_out_everywhere(world):
     assert ws_refused(ws_client("coordinator", world.org0), "/ws-probe")
     data.sign_out_everywhere(world.a.uid)  # session version bumped
     assert ws_refused(ws_client("volunteer", world.a), "/ws-probe")
+
+
+def test_resending_to_a_parent_moves_only_the_callers_own(world):
+    """Only the caller's own row moves, and an adult has none to move."""
+    _student(world.a.uid, "a.parent@example.org")
+    world.b.post("/me/parent", data={"parent_email": "new@example.org"})
+    assert teens[world.a.uid].parent_email == "a.parent@example.org"
+    assert data.teen_of(world.b.uid) is None

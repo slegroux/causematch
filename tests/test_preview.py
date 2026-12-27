@@ -1617,6 +1617,7 @@ def test_outside_a_demo_decide_counts_a_copy_like_phone(user):
     in _filling() is what lets copies through, and only in a demo."""
     o = openings(where="status = 'open'", order_by="id")[0]
     openings.update(id=o.id, slots=1)
+    pending = data.swipe(uid_of(user), o.id, True)  # before it fills
     copy = profiles.insert(
         Profile(
             role="volunteer",
@@ -1629,7 +1630,6 @@ def test_outside_a_demo_decide_counts_a_copy_like_phone(user):
             opening_id=o.id, volunteer_id=copy, status="accepted", created_at=db_now()
         )
     )
-    pending = data.swipe(uid_of(user), o.id, True)
     team = data.add_coordinator("boss@example.org", o.org_id, name="Boss")
     with pytest.raises(ValueError, match="no slots left"):
         data.decide(team, pending.id, True)
