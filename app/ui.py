@@ -31,7 +31,7 @@ from monsterui.all import (
 )
 
 from app import data
-from app.config import demo_banner, demo_matches, is_preview, public_base_url
+from app.config import demo_banner, demo_matches, is_preview, public_base_url, teens_on
 from app.forms import domain
 
 # Each cause's chip: its soft tint with its ink (static/theme.css). Literal class strings,
@@ -161,6 +161,19 @@ def DemoSignIn(volunteer=True):
             action="/login/demo" if volunteer else "/org/login/demo",
             method="post",
         ),
+        Form(
+            Button(
+                "Try it as a high school student",
+                name="student",
+                value="1",
+                type="submit",
+                cls="uk-btn uk-btn-default mt-2 h-12 w-full text-ink",
+            ),
+            action="/login/demo",
+            method="post",
+        )
+        if volunteer and teens_on()
+        else None,
         None
         if volunteer
         else Form(

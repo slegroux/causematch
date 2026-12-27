@@ -1217,7 +1217,7 @@ def test_the_apps_routes_queue_their_notices_after_the_response(world, monkeypat
         ),
     )
     accept(world.coord, world.match)
-    assert queued == [True] and len(texts()) == 1  # queued, and sent once out
+    assert queued and all(queued) and len(texts()) == 1  # queued, and sent once out
 
 
 def test_one_volunteers_likes_email_the_org_up_to_a_daily_cap(clock, monkeypatch):

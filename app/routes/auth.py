@@ -30,6 +30,7 @@ from app.config import (
     demo_matches,
     is_preview,
     phone_hash_key,
+    teens_on,
 )
 from app.forms import EMAIL, abuse_key, bad_request, query, str_form
 from app.ui import (
@@ -508,7 +509,13 @@ def _sync_verify(form, sess):
 
 
 @ar("/login/demo", methods=["POST"])
-def demo_sign_in(req, sess):
+async def demo_sign_in(req, sess):
+    form = await str_form(req)
+    student = form is not None and form.get("student") == "1"
+    return await run_in_threadpool(_sync_demo_sign_in, req, sess, student)
+
+
+def _sync_demo_sign_in(req, sess, student):
     """ "Try it as a volunteer" (config.demo_matches only; production answers 403): a fresh
     copy of the demo volunteer. Counted against the address's sign-in link limit, as the
     nonprofit's demo is, so it can't make copies in a loop."""
@@ -519,7 +526,8 @@ def demo_sign_in(req, sess):
         (security.LINK_PER_IP, security.ip_subject(req)),
     ):
         return security.too_many()
-    return sign_in(sess, data.get_profile(demo_volunteer(DEMO_PHONE)))
+    uid = demo_volunteer(DEMO_PHONE, student=student and teens_on())
+    return sign_in(sess, data.get_profile(uid))
 
 
 @ar("/logout", methods=["POST"])

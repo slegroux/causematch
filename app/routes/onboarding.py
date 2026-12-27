@@ -18,8 +18,10 @@ from monsterui.all import AT, Alert, AlertT, Button, ButtonT, Container, LabelCh
 from starlette.concurrency import run_in_threadpool
 
 from app import data, match, oauth, photos, prefs
-from app.choices import ANY_DISTANCE_KM
+from app.choices import AGES, ANY_DISTANCE_KM
+from app.config import teens_on
 from app.forms import (
+    EMAIL,
     HIDDEN_CHARS_MESSAGE,
     bad_request,
     hidden_chars,
@@ -34,6 +36,7 @@ from app.routes.prefs import (
     Section,
     last_name_error,
 )
+from app.routes.teens import ask_parent
 from app.ui import (
     TITLE,
     BigButton,
@@ -50,6 +53,11 @@ log = logging.getLogger("causematch")
 
 NO_CONSENT = (
     "Please confirm you're 18 or older and agree to the privacy policy to continue."
+)
+NO_CONSENT_TEENS = "Please agree to the privacy policy to continue."
+TOO_YOUNG = (
+    "Causematch is for ages 14 and up. Your school, library or a parent can help you find "
+    "volunteering for your age."
 )
 LA_ONLY = "Causematch is only in Los Angeles County for now"
 NO_PLACE = (
@@ -104,6 +112,28 @@ def OnboardingForm(f=None, error=None, google_photo=False):
                 )
                 if google_photo
                 else None,
+                Field("How old are you?", Choice("age", AGES, f.get("age", "")))
+                if teens_on()
+                else None,
+                Div(
+                    Field(
+                        "Your parent's or guardian's email",
+                        TextInput(
+                            name="parent_email",
+                            type="email",
+                            value=f.get("parent_email", ""),
+                            autocomplete="off",
+                        ),
+                    ),
+                    P(
+                        "We'll ask them to say yes before you can join anything. They get "
+                        "a copy of your chat messages and news of your shifts.",
+                        cls="text-sm text-ink-muted",
+                    ),
+                    cls="cm-parent space-y-2",
+                )
+                if teens_on()
+                else None,
             ),
             Section(
                 "Where",
@@ -129,7 +159,9 @@ def OnboardingForm(f=None, error=None, google_photo=False):
             Div(
                 LabelCheckboxX(
                     Span(
-                        "I'm 18 or older and I agree to the ",
+                        "I agree to the "
+                        if teens_on()
+                        else "I'm 18 or older and I agree to the ",
                         A("privacy policy", href="/privacy", cls=AT.muted),
                     ),
                     name="consent",
@@ -195,13 +227,25 @@ def _sync_onboarding_save(req, form, sess):
         "verified_hours": "only" if form.get("verified_hours") == "only" else "",
         "consent": form.get("consent"),
         "google_photo": form.get("google_photo"),
+        "age": text("age"),
+        "parent_email": text("parent_email").lower(),
     }
 
     def fail(msg):
         return OnboardingForm(f, msg, google_photo=bool(picture))
 
     if f["consent"] != "1":  # one box records both: 18 or older, and the privacy policy
-        return fail(NO_CONSENT)
+        return fail(NO_CONSENT_TEENS if teens_on() else NO_CONSENT)
+    teen = None
+    if teens_on():
+        if f["age"] == "under":
+            return fail(TOO_YOUNG)
+        if f["age"] not in dict(AGES):
+            return fail("Please tell us how old you are.")
+        if f["age"] != "adult":
+            if not EMAIL.fullmatch(f["parent_email"]) or len(f["parent_email"]) > 254:
+                return fail("Please give your parent's or guardian's email address.")
+            teen = (f["age"], f["parent_email"])
     if any(len(f[k]) > n for k, n in LIMITS.items()):
         return fail("One of your answers is too long. Please shorten it.")
     if any(hidden_chars(f[k]) for k in LIMITS):
@@ -230,21 +274,28 @@ def _sync_onboarding_save(req, form, sess):
         area = zip_neighborhood(typed_zip) or ""
     else:  # a listed neighborhood as listed; a device location names none
         area = "" if where == prefs.MY_LOCATION else place["area"]
-    data.save_onboarding(
-        req.scope["uid"],
-        display_name=f["first_name"],
-        email=me.email or "",  # a Google sign-in's verified address
-        neighborhood=me.neighborhood or area,  # what nonprofits see; never overwritten
-        # the Home place, also as the profile's point and radius (metrics, old readers)
-        lat=place["lat"],
-        lon=place["lon"],
-        radius_km=round(reach) if reach else ANY_DISTANCE_KM,
-        causes=prefs.picked(f["causes"]),
-        cause_prefs=f["causes"],
-        place=place,
-        last_name=f["last_name"],
-        verified_hours=f["verified_hours"],
-    )
+    try:
+        data.save_onboarding(
+            req.scope["uid"],
+            display_name=f["first_name"],
+            email=me.email or "",  # a Google sign-in's verified address
+            neighborhood=me.neighborhood
+            or area,  # what nonprofits see; never overwritten
+            # the Home place, also as the profile's point and radius (metrics, old readers)
+            lat=place["lat"],
+            lon=place["lon"],
+            radius_km=round(reach) if reach else ANY_DISTANCE_KM,
+            causes=prefs.picked(f["causes"]),
+            cause_prefs=f["causes"],
+            place=place,
+            last_name=f["last_name"],
+            verified_hours=f["verified_hours"],
+            teen=teen,
+        )
+    except ValueError as e:  # the student's own address as the parent's
+        return fail(str(e))
+    if teen:
+        ask_parent(req, req.scope["uid"])
     if picture and f["google_photo"] == "1":
         _import_google_photo(req.scope["uid"], picture)
     sess.pop("oauth_picture", None)

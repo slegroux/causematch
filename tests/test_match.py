@@ -429,6 +429,7 @@ def test_inbox_never_shows_contact_or_location(user, coord):
         "interests", "causes", "availability", "languages", "neighborhood",
         "frequency", "full", "weekly", "starts_at", "duration_minutes", "slots",
         "spots_left", "fits", "undoable", "screening_pending", "closed", "reopenable",
+        "age", "parent_agreed",  # a student's; None and False for an adult
     }  # fmt: skip
 
 
@@ -660,6 +661,7 @@ def test_consent_text_is_what_the_inbox_shows(new_user, coord):
         "interests", "causes", "availability", "languages", "neighborhood",
         "frequency", "full", "weekly", "starts_at", "duration_minutes", "slots",
         "spots_left", "fits", "undoable", "screening_pending", "closed", "reopenable",
+        "age", "parent_agreed",  # a student's; None and False for an adult
     }  # fmt: skip
 
 

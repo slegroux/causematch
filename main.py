@@ -45,6 +45,7 @@ from app.routes import (
     second_step,
     shifts,
     tasks,
+    teens,
 )
 from app.routes import auth as auth_routes
 from app.routes import oauth as oauth_routes
@@ -160,6 +161,7 @@ for routes in (
     second_step,
     admin,
     onboarding,
+    teens,
     deck,
     matches,
     chat,

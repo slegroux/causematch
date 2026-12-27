@@ -255,6 +255,33 @@ form.cm-homeless .cm-adult-box {
     display: none;
   }
 }
+/* Students: the parent's email at sign-up, and the opening form's box for minors, show once
+   an age under 18 is picked. A browser without :has() shows both always; the server asks
+   for them only when they apply. */
+.cm-adult-students {
+  display: none;
+}
+@supports selector(:has(*)) {
+  .cm-parent,
+  .cm-minors {
+    display: none;
+  }
+  form:has(select[name="age"] option[value="16-17"]:checked) .cm-parent,
+  form:has(select[name="age"] option[value="14-15"]:checked) .cm-parent {
+    display: block;
+  }
+  .cm-adult-box:has(select[name="min_age"] option:not([value="18"]):checked) .cm-minors {
+    display: block;
+  }
+  .cm-adult-box.cm-adult-box:has(select[name="min_age"] option:not([value="18"]):checked)
+    :is(.cm-adult-plain, .cm-adult-screened) {
+    display: none;
+  }
+  .cm-adult-box:has(select[name="min_age"] option:not([value="18"]):checked)
+    .cm-adult-students {
+    display: inline;
+  }
+}
 /* A long form's save button (preferences, onboarding) stays in reach: at the bottom of the
    screen, or just above the volunteer's tab bar. */
 .cm-savebar {

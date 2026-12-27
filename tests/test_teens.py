@@ -4,10 +4,18 @@ import itertools
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import coordinator_for, make_opening
+from conftest import FORM, TestClient, coordinator_for, make_opening, uid_of
+from test_openings import form
 
-from app import data
-from app.db import Profile, messages, profiles, screenings, shifts, teens
+from app import data, notify
+from app.db import Profile, matches, messages, profiles, screenings, shifts, teens
+from main import app
+
+
+@pytest.fixture(autouse=True)
+def students_on(monkeypatch):
+    monkeypatch.setenv("CAUSEMATCH_TEENS", "1")
+
 
 PARENT = "robin.parent@example.org"
 
@@ -140,6 +148,75 @@ def test_switch_off_keeps_a_student_locked(student, monkeypatch):
         new_student()
     with pytest.raises(ValueError):
         open_to(16, "Late")
+
+
+def sent_to(address):
+    return [(s, b) for to, s, b in notify.get_emailer().sent if to == address]
+
+
+def test_the_whole_story_over_the_pages(new_user, coord):
+    """Sign-up asks the parent; a refused like; yes; form; chat copy; shifts; withdrawal."""
+    answers = {**FORM, "age": "16-17", "parent_email": PARENT}
+    assert (
+        "ages 14 and up"
+        in new_user.post("/onboarding", data={**answers, "age": "under"}).text
+    )
+    new_user.post("/onboarding", data={**answers, "parent_email": ""})
+    assert not profiles[uid_of(new_user)].onboarded_at
+    new_user.post("/onboarding", data=answers)
+    uid = uid_of(new_user)
+    assert not profiles[uid].adult_attested
+    path = "/parent/" + data.parent_key(uid)
+    assert path in sent_to(PARENT)[-1][1]
+    o = open_to(16, lat=34.06, lon=-118.24)  # by the form's ZIP
+    new_user.post("/swipe", data={"opening_id": o.id, "liked": "1"})
+    assert not data.my_matches(uid)
+    anon = TestClient(app)
+    assert anon.get(path).status_code == 200 and not data.may_like(uid)  # only asks
+    assert anon.get("/parent/1-abc").status_code == 404
+    anon.post(path, data={"answer": "agree", "name": "Robin Parent"})
+    assert not data.may_like(uid)  # not without the guardian box
+    anon.post(path, data={"answer": "agree", "name": "Robin Parent", "guardian": "1"})
+    new_user.post("/swipe", data={"opening_id": o.id, "liked": "1"})
+    (m,) = matches(where="volunteer_id = ?", where_args=[uid])
+    inbox = coord.get("/org/inbox").text
+    assert "16 or 17. Parent agreed" in inbox
+    assert PARENT not in inbox and "Robin" not in inbox
+    coord.post(f"/org/matches/{m.id}/decide", data={"decision": "accept"})
+    assert (
+        "signed parent permission form"
+        in coord.get(f"/org/matches/{m.id}/screening").text
+    )
+    coord.post(f"/org/matches/{m.id}/screening")
+    assert "Shift booked" in sent_to(PARENT)[-1][0]
+    coord.post(f"/org/chat/{m.id}/send", data={"msg": "Bring water"})
+    new_user.post(f"/chat/{m.id}/send", data={"msg": "Will do"})
+    assert "Bring water" in sent_to(PARENT)[-2][1]
+    assert "Will do" in sent_to(PARENT)[-1][1]
+    (shift,) = shifts(where="match_id = ?", where_args=[m.id])
+    coord.post(f"/org/shifts/{shift.id}/cancel")
+    assert "Shift cancelled" in sent_to(PARENT)[-1][0]
+    n = len(sent_to(PARENT))
+    notify.on_student_shifts_all()
+    assert len(sent_to(PARENT)) == n  # once each
+    anon.post(path, data={"answer": "stop"})
+    assert matches[m.id].status == "withdrawn" and not data.may_like(uid)
+
+
+def test_opening_form_asks_for_the_rules_for_minors(coord):
+    path, f = "/org/openings/new", form(coord.org_id, min_age="16")
+    assert "how students are looked after" in coord.post(path, data=f).text
+    r = coord.post(path, data=f | {"minors_ok": "1"}, follow_redirects=False)
+    i = int(r.headers["location"].split("posted=")[1])
+    assert data.min_age(i) == 16
+
+
+def test_switch_off_shows_none_of_it(new_user, coord, monkeypatch):
+    monkeypatch.delenv("CAUSEMATCH_TEENS")
+    page = new_user.get("/onboarding").text
+    assert "18 or older and I agree" in page and "parent_email" not in page
+    assert "min_age" not in coord.get("/org/openings/new").text
+    assert "aged 14 to 17" not in new_user.get("/privacy").text
 
 
 def test_deleting_the_account_erases_the_parent(student):

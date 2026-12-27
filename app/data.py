@@ -1248,9 +1248,12 @@ def screening_to_confirm(coordinator_uid, match_id):
     if m.status != "accepted" or m.screening_status != "pending":
         raise ValueError("not waiting for screening")
     starts_at = _like_starts_at(m, o)
+    needs = _needs(m.volunteer_id, o)
     return {
         "name": org_match_volunteer(coordinator_uid, match_id),
-        "screening": _needs_words(_needs(m.volunteer_id, o), o),
+        "screening": _needs_words(needs, o),
+        "student": PARENT_FORM in needs,
+        "both": len(needs) == 2,
         "starts_at": starts_at if starts_at > _local_now() else None,
     }
 
@@ -1295,13 +1298,14 @@ def _clear_hold(m, o, coordinator_uid):
     if _db.db.conn.changes() != 1:
         return False
     shift = _book_first_shift(m, o, coordinator_uid)
+    done = "Permission form" if teen_of(m.volunteer_id) else "Screening"
     _db.messages.insert(
         match_id=m.id,
         sender_id=SYSTEM_SENDER,
-        body=f"Screening confirmed: your shift on {_match.start_text(shift.starts_at)} "
+        body=f"{done} confirmed: your shift on {_match.start_text(shift.starts_at)} "
         "is booked."
         if shift
-        else "Screening confirmed.",
+        else f"{done} confirmed.",
         created_at=_now(),
     )
     return True
@@ -1576,8 +1580,9 @@ def org_inbox(coordinator_uid):
     skip, args = _filling("a", holds=True)
     labels = {c.slug: c.label for c in _db.causes()}
     interests = dict(INTERESTS)
+    age_groups = {k: label for k, label, _ in AGE_GROUPS}
     rows = _db.db.query(
-        "SELECT m.id, m.status, m.undo_until, m.screening_status, m.urgent_call_id, "
+        "SELECT t.age_group, t.status AS parent_status, m.id, m.status, m.undo_until, m.screening_status, m.urgent_call_id, "
         "o.title, o.recurrence, o.slots, o.status AS opening_status, "
         "o.starts_at AS opening_starts_at, o.duration_minutes, "
         "coalesce((SELECT c.starts_at FROM urgent_call c WHERE c.id = m.urgent_call_id), "
@@ -1590,6 +1595,7 @@ def org_inbox(coordinator_uid):
         f"AND a.status = 'accepted'{skip}) AS taken "
         "FROM match m JOIN opening o ON o.id = m.opening_id "
         "JOIN profile p ON p.id = m.volunteer_id "
+        "LEFT JOIN teen t ON t.user_id = p.id "
         "WHERE o.org_id IN (SELECT org_id FROM org_member WHERE user_id = ?) "
         "AND p.deleted_at IS NULL AND p.suspended_at IS NULL "
         "AND coalesce(m.org_blind, 0) = 0 "
@@ -1627,6 +1633,9 @@ def org_inbox(coordinator_uid):
                     r["display_name"], r["last_name"], r["status"] == "accepted"
                 ),
                 "photo_key": None if blocked else r["photo_key"],
+                # a student: the age group, and whether the parent's yes stands
+                "age": None if blocked else age_groups.get(r["age_group"]),
+                "parent_agreed": r["parent_status"] == "agreed",
                 "pronouns": None if blocked else r["pronouns"],
                 "bio": None if blocked else r["bio"],
                 "interests": []
@@ -3240,6 +3249,50 @@ def parent_stop(key):
                 decided_at=_now(),
             )
     return [(m.id, m.status) for m in ended]
+
+
+def parent_contact(uid):
+    """(email, key of the link) of a student's parent once they agreed, else None."""
+    teen = teen_of(uid)
+    if not teen or teen.status != "agreed" or not get_profile(uid):
+        return None
+    return teen.parent_email, parent_key(uid)
+
+
+def parent_shift_news(uid):
+    """[{"id", "starts_at", "status", "org", "opening", "neighborhood"}] of the student's
+    shifts still ahead, booked and cancelled: what notify tells the parent, once each."""
+    return _db.db.q(
+        "SELECT h.id, h.starts_at, h.status, g.name AS org, o.title AS opening, "
+        "o.neighborhood FROM shift h JOIN match m ON m.id = h.match_id "
+        "JOIN opening o ON o.id = m.opening_id JOIN org g ON g.id = o.org_id "
+        "WHERE m.volunteer_id = ? AND h.starts_at > ? "
+        "AND h.status IN ('scheduled', 'cancelled') ORDER BY h.starts_at",
+        [uid, _local_now()],
+    )
+
+
+def students_with_parent():
+    """The ids of the students whose parent agreed (the hourly sweep's)."""
+    return [t.user_id for t in _db.teens(where="status = 'agreed'")]
+
+
+def was_told(key):
+    """Whether the notice `key` went out (or may have: a timeout)."""
+    return bool(
+        _db.notifications.count_where(
+            "key = ? AND status IN ('sent', 'unknown')", [key]
+        )
+    )
+
+
+def match_student(match_id):
+    """The student of this match, or None when it is an adult's."""
+    try:
+        uid = _db.matches[match_id].volunteer_id
+    except NotFoundError:
+        return None
+    return uid if teen_of(uid) else None
 
 
 def save_onboarding(
@@ -5680,6 +5733,7 @@ def delete_account(uid):
             "UPDATE message SET body = ? WHERE sender_id = ? "
             "AND match_id IN (SELECT id FROM match WHERE volunteer_id = ?) "
             "AND (body LIKE 'Screening confirmed%' "
+            "OR body LIKE 'Permission form confirmed%' "
             "OR body LIKE '% needs to confirm your screening%' "
             "OR body LIKE '% needs to confirm your parent permission form%' "
             "OR body LIKE '% confirmed your screening.')",
@@ -5970,8 +6024,8 @@ DEMO_COPIES = 200  # demo volunteers kept at once; past it the oldest is reused
 DEMO_PHONE_PREFIX = "+1310000"
 
 
-# The demo seed's own volunteers (demo_seed: ME_PHONE and 0101 to 0103)
-DEMO_SEEDED_PHONES = frozenset(f"+1310555010{n}" for n in range(4))
+# The demo seed's own volunteers (demo_seed: ME_PHONE, 0101 to 0103, STUDENT_PHONE)
+DEMO_SEEDED_PHONES = frozenset(f"+1310555010{n}" for n in range(5))
 
 
 def _hidden_in_demo(uid, org_id):
