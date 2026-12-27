@@ -131,7 +131,7 @@ def find_it(t):
 
 
 @beat(
-    "The first shift",
+    "The first like",
     "phone",
     "Now the heart works.",
     "Now the heart works. And look at this one: a Saturday at the pantry, made for high "
@@ -219,7 +219,7 @@ def open_chat(t):
 
 
 @beat(
-    "The first shift",
+    "Booked",
     "phone",
     "Everyone in the chat knows a parent gets a copy.",
     "On Jamie's phone: booked. There's a chat with the pantry, and it says, right at the "
