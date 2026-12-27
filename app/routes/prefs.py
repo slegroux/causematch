@@ -494,8 +494,9 @@ def ProofOfHours(f):
         ),
         P(
             "For CalFresh, Medi-Cal, school, court or work. You only see nonprofits "
-            "that confirm hours and sign certificates. The office you give them to "
-            "decides what counts. We never ask why you need it.",
+            "that confirm hours and sign certificates. Their cards say if the hours are "
+            "for CalFresh or Medi-Cal; the county decides each case. We never ask why "
+            "you need it.",
             cls="-mt-2 text-sm text-ink-muted",
         ),
         Field(

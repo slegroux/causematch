@@ -409,6 +409,8 @@ def seed(seed_file=None):
             verified_at=org.verified_at or now(),
             confirms_hours=True,
             hours_email=HOURS_EMAIL,
+            calfresh_hours=True,
+            medi_cal_hours=True,
         )
         for o in invented:
             openings.update(id=o.id, title=f"Sample: {o.title}")
@@ -424,6 +426,8 @@ def seed(seed_file=None):
                 verified_at=o.verified_at or now(),
                 confirms_hours=confirms,
                 hours_email=HOURS_EMAIL if confirms else None,
+                calfresh_hours=confirms,
+                medi_cal_hours=confirms,
             )
         _fill_invented_openings()
     coord = data.add_coordinator(COORDINATOR[0], org.id, name=COORDINATOR[1])

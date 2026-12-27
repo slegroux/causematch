@@ -560,7 +560,23 @@ def _full_weeks(me):
 
 
 WEEK_FULL = {"text": "Your week is full", "slug": None}
-CONFIRMS_HOURS = {"text": "Confirms your hours", "slug": None}
+
+
+def _confirms_hours(org):
+    """The chip of an org that confirms hours, naming the programs it says they can be used
+    for: every volunteer sees the same one. [] for an org that doesn't confirm any."""
+    if not (org and org.confirms_hours):
+        return []
+    named = [
+        name
+        for name, said in (
+            ("CalFresh", org.calfresh_hours),
+            ("Medi-Cal", org.medi_cal_hours),
+        )
+        if said
+    ]
+    programs = f" ({', '.join(named)})" if named else ""
+    return [{"text": f"Confirms your hours{programs}", "slug": None}]
 
 
 def deck(uid, limit=20, today=False, view=None, first=None):
@@ -587,7 +603,6 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
     spoken = _prefs.languages(me)
     orgs = {g.id: g for g in _db.orgs()}
     rates = _org_reply_rates()
-    confirming = _confirming_orgs()
     ranked = []
     booked = [  # read once: a card within CLASH_HOURS of one of these clashes
         (datetime.fromisoformat(sh["starts_at"]), sh["org"])
@@ -632,7 +647,7 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
         why, clash = _why(p, rated, spoken, o, cause_labels, slugs, near, odd, booked)
         # the clash and a full week go after the cut: on an urgent card one Like books it
         # (the "confirms your hours" chip is the one that gives way when they don't all fit)
-        extra = clash + [CONFIRMS_HOURS] * (o.org_id in confirming)
+        extra = clash + _confirms_hours(orgs.get(o.org_id))
         extra = extra[: max(len(clash), cap - week_full)]
         why = (
             why[: max(0, cap - week_full - len(extra))]
@@ -5528,10 +5543,18 @@ def set_org_picture(coordinator_uid, org_id, which, processed):
 
 
 def set_org_details(
-    coordinator_uid, org_id, about, website, confirms_hours, address="", email=""
+    coordinator_uid,
+    org_id,
+    about,
+    website,
+    confirms_hours,
+    address="",
+    email="",
+    calfresh=False,
+    medi_cal=False,
 ):
-    """About text, website (https, or None), whether the org can confirm volunteer hours,
-    and the street address and contact email its hours certificates print, of an org this
+    """About text, website (https, or None), whether the org can confirm volunteer hours
+    (and says they can be used for CalFresh or Medi-Cal, kept only when it does), and the street address and contact email its hours certificates print, of an org this
     coordinator belongs to."""
     with _db.db.conn:
         coordinator_org(coordinator_uid, org_id)
@@ -5540,6 +5563,8 @@ def set_org_details(
             about=about,
             website=website,
             confirms_hours=confirms_hours,
+            calfresh_hours=confirms_hours and calfresh,
+            medi_cal_hours=confirms_hours and medi_cal,
             street_address=address or None,
             hours_email=email or None,
         )
@@ -5581,7 +5606,7 @@ def opening_card(coordinator_uid, opening_id):
             {"text": label, "slug": slug}
             for label, slug in zip(cause_labels(slugs), slugs, strict=True)
         ]
-        + [CONFIRMS_HOURS] * (o.org_id in _confirming_orgs()),
+        + _confirms_hours(org),
         "photo": o.photo_key or org.photo_key,
         "logo": org.logo_key,
         "event_url": o.event_url,
