@@ -201,8 +201,8 @@ emails included (`coming`, `last_minute`, `call_live`).
 
 ## Timing
 
-The result of one run (2026-12-28): the full video 2:44, 1920x1080; the short cut 1:00.
-The tours: volunteer 4:08, nonprofit 4:08, high school students 1:54, admin 2:01. Recording
+The result of one run (2026-12-28): the full video 2:48, 1920x1080; the short cut 1:00.
+The tours: volunteer 4:20, nonprofit 4:10, high school students 1:54, admin 2:01. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
 about 40 seconds. The volunteer appears at about 1:06 in the full video. When the length
 changes, change it in `site/index.html` too (four places).
