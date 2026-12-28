@@ -1095,17 +1095,34 @@ def _last_to_parent(contact, subject, body):
 
 def on_new_message(match_id, sender_id):
     """Called after a chat message is saved. Texts (or emails) the volunteer about a
-    coordinator's message (never its text), at most once per match per 30 minutes."""
-    from app.routes.chat import volunteer_online  # chat imports this module
+    coordinator's message, or emails the coordinators about a volunteer's (never its text),
+    at most once per match and side per 30 minutes."""
+    from app.routes.chat import (  # chat imports this module
+        coordinator_online,
+        volunteer_online,
+    )
 
     info = data.match_notice(match_id)
     if (
         not info
         or info["status"] != "accepted"  # blocked or withdrawn: no text
         or info["silent"]
-        or info["volunteer_id"] == sender_id
-        or volunteer_online(match_id, info["volunteer_id"])
     ):
+        return
+    if info["volunteer_id"] == sender_id:
+        if not coordinator_online(match_id):
+            # no name: the chat shows who
+            _email_org(
+                "org-message",
+                f"orgmsg:{match_id}",
+                info,
+                f"A volunteer wrote to you about {info['opening']}",
+                f"A volunteer sent you a message about {info['opening']}.\n\n"
+                f"Read it and reply: {public_base_url()}/org/chat/{match_id}",
+                MESSAGE_WINDOW,
+            )
+        return
+    if volunteer_online(match_id, info["volunteer_id"]):
         return
     return _message_text(match_id, info)
 
@@ -1177,9 +1194,9 @@ def on_auto_accepted(match_id):
 _when = start_text  # "Sat Oct 18, 9:00 AM"
 
 
-def _email_org(kind, key, info, subject, body):
-    """Email the org of `info` (a match_notice) at once, once per `key`; nothing for a
-    silent match (blind or a deactivated org)."""
+def _email_org(kind, key, info, subject, body, window=None):
+    """Email the org of `info` (a match_notice) at once, once per `key` (or per `window`
+    seconds of it); nothing for a silent match (blind or a deactivated org)."""
     if not info or info["silent"]:
         return
     emails = data.org_coordinator_emails(info["org_id"])
@@ -1191,7 +1208,7 @@ def _email_org(kind, key, info, subject, body):
             for to in emails:
                 get_emailer().send(to, subject, body)
 
-    _deliver(kind, key, info["org_id"], send)
+    _deliver(kind, key, info["org_id"], send, window)
 
 
 def on_shift_cancelled(shift_id, done):

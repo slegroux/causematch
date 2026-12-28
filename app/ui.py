@@ -492,11 +492,11 @@ TABS = (
 
 
 # a like's confirmation, on the deck and on the card after the first like
-def like_sent(org):
-    """The notice after a like: how the match news will come."""
+def like_sent(org, uid):
+    """The notice after a like: how the match news will reach this volunteer."""
     from app import notify  # here: notify imports what imports this module
 
-    how = "text" if notify.texts_on() else "email"
+    how = "text" if notify.channel(uid) == "sms" else "email"
     return f"Liked! When {org} says yes, it's a match. We'll {how} you."
 
 

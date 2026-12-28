@@ -638,7 +638,8 @@ def privacy():
             "if you turn them on, last-minute calls (at most 3 a week, never in your "
             "quiet hours). Without a number we can text, these come by email if we have "
             "your email. Reply STOP to end texts. We email you your sign-in link when you "
-            "ask for one, and coordinators a note when volunteers like an opening.",
+            "ask for one, and coordinators a note when volunteers like an opening or "
+            "write to them.",
         )
         if texts
         else Section(
@@ -647,7 +648,7 @@ def privacy():
             "nonprofit says yes, a reminder the day before a shift, a note when a "
             "nonprofit sends a chat message and, only if you turn them on, last-minute "
             "calls (at most 3 a week, never in your quiet hours). Coordinators get a "
-            "note when volunteers like an opening.",
+            "note when volunteers like an opening or write to them.",
         ),
         Section(
             "How long we keep it, and what stays after you delete",

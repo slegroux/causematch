@@ -3,7 +3,7 @@
 uv run python scripts/demo.py [--port 5077] [--db PATH] [--seed-file PATH]
 
 Local only: it refuses CAUSEMATCH_ENV=production and Cloud Run (K_SERVICE), runs in
-development mode with the fake SMS (every code is 000000) and the fake emailer, and uses a
+development mode with the fake emailer and no texting, as in the beta, and uses a
 new database in a temporary folder unless --db names a path that doesn't exist yet.
 
 Without --seed-file the orgs are the invented ones in app/db.py. --seed-file loads
@@ -73,11 +73,11 @@ def configure(port, db=None, seed_file=None):
     os.environ.update(
         CAUSEMATCH_ENV="development",
         CAUSEMATCH_DB=str(db),
-        CAUSEMATCH_FAKE_SMS="1",
         CAUSEMATCH_FAKE_EMAIL="1",
         CAUSEMATCH_FAKE_OAUTH="1",
         PUBLIC_BASE_URL=f"http://127.0.0.1:{port}",
     )
+    os.environ.pop("CAUSEMATCH_FAKE_SMS", None)
     if seed_file:
         os.environ["CAUSEMATCH_DEMO_BANNER"] = "1"
     else:
