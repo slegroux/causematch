@@ -5,6 +5,7 @@ from tours import PAT, Tour
 tour = Tour()
 beat, off = tour.beat, tour.off
 PANTRY, PICKUPS = "Sort and pack pantry boxes", "Help with Sunday food pickups"
+LUNCHES, CONCERT = "Pack weekend lunches", "Play a set at the Sunday community lunch"
 
 
 tour.card(
@@ -27,67 +28,82 @@ def door(t):
 
 
 @beat(
-    "Signing in",
+    "Looking around",
     "phone",
-    "No password. An emailed link, or Google.",
-    "Riley taps, I want to volunteer, types an email address, and opens the link we send. "
-    "That's it. No password to forget. Google works too.",
+    "A ZIP code, and what's open nearby. No account.",
+    "Riley types a ZIP code. That's all. And there it is: what's open nearby, soonest "
+    "first. No account, and no form.",
 )
-def signin(t):
+def look(t):
     p = t.phone
     p.mouse.move(195, 420)
-    t.hold(0.8)
-    t.tap(p, p.get_by_role("link", name="I want to volunteer").first)
-    p.wait_for_url("**/login**")
-    t.type_in(p, p.get_by_label("Email"), "riley@example.org", 45)
-    ask = p.get_by_role("button", name="Email me a link")
-    t.emailed("riley@example.org", lambda: t.tap(p, ask), p)
-    t.hold(0.8)
-    t.tap(p, p.get_by_role("button", name="Sign in"))
-    p.wait_for_url("**/onboarding")
+    t.hold(0.4)
+    t.type_in(p, p.locator("[name=zip]"), "90034", 90)
+    t.tap(p, p.get_by_role("button", name="See openings"))
+    p.wait_for_url("**/openings")
+    t.line(4)
+    t.show(p, listed(p, PANTRY).get_by_text(PANTRY).first)
+
+
+def listed(p, title):
+    return p.locator(".cm-browse-card").filter(has_text=title).first
 
 
 @beat(
-    "One short form",
+    "Signing up",
     "phone",
-    "A first name and a neighborhood. Never a street address.",
-    "One short form, once. A first name. A neighborhood, never a street address. And how "
-    "far Riley is willing to go.",
+    "Like one, and only then: a first name, an age, an email.",
+    "This one, at a food pantry. Riley taps Like. Only now does the app ask who's there. "
+    "A first name, an age, an email. Never a street address.",
 )
-def form_where(t):
+def join(t):
     p = t.phone
+    like_ = listed(p, PANTRY).get_by_role("link", name="Like")
+    t.smooth_to(p, like_)
     t.line(2)
-    t.type_in(p, p.locator("input[name=first_name]"), "Riley", 80)
-    p.locator("select[name=age]").select_option("adult")
+    t.tap(p, like_)
+    p.wait_for_url("**/openings/*")
+    first = p.locator("input[name=first_name]")
     t.line(3)
-    t.type_in(p, p.get_by_label("Neighborhood or ZIP"), "Palms", 90)
+    t.smooth_to(p, first)
     t.line(4)
-    t.show(p, p.get_by_text("Transit", exact=True).first)
+    t.type_in(p, first, "Riley", 60)
+    p.locator("select[name=age]").select_option("adult")
+    t.type_in(p, p.locator("input[name=email]"), "riley@example.org", 30)
+    t.tap(p, p.locator("input[name=consent]"))
 
 
 @beat(
-    "One short form",
+    "Signing up",
     "phone",
-    "Causes: love it, open to it, or not for me.",
-    "Then the fun part: causes. Food, love it. Parks, love it. And, not for me, makes a "
-    "cause disappear.",
+    "One emailed link, one last tap. No password.",
+    "We email a link. One last tap, and Riley is signed up, and the pantry has the like. "
+    "No password to forget. It isn't booked yet: now it's the pantry's turn to say yes.",
 )
-def form_causes(t):
+def last_tap(t):
     p = t.phone
-    for n, slug in ((2, "food-insecurity"), (3, "environment-parks")):
-        t.line(n)
-        t.tap(p, p.locator(f"label:has(input[name='cause_{slug}'][value=love])"))
+    send = p.get_by_role("button", name="Like", exact=True)
+    t.emailed("riley@example.org", lambda: t.tap(p, send), p)
+    t.line(2)
+    t.hold(1.2)
+    t.tap(p, p.get_by_role("button", name="Sign up and like it"))
+    p.wait_for_url("**/deck**")
     t.line(4)
-    t.point(p, p.get_by_text("Not for me", exact=True).nth(2))
+    t.point(p, p.get_by_text("Liked!").first)
+
+
+@off
+def to_preferences(t):
+    t.go(t.phone, "/me/preferences")
 
 
 @beat(
-    "One short form",
+    "The box that matters",
     "phone",
-    "The box that matters: “I need proof of my volunteer hours.”",
-    "Now, the box that matters: I need proof of my hours. For school, a job, a court, or "
-    "benefits such as CalFresh and Medi-Cal. Tick it, and Riley only sees nonprofits that "
-    "confirm hours. Remember this one.",
+    "“I need proof of my volunteer hours.”",
+    "Now, under Preferences, the box that matters: I need proof of my hours. For school, "
+    "a job, a court, or benefits such as CalFresh and Medi-Cal. Tick it, and Riley only "
+    "sees nonprofits that confirm hours. Remember this one.",
 )
 def form_hours(t):
     p = t.phone
@@ -97,10 +113,10 @@ def form_hours(t):
     t.tap(p, need)
     t.line(2)
     t.type_in(p, p.locator("input[name=last_name]"), "Rivera", 60)
-    t.tap(p, p.locator("input[name=consent]"))
-    t.line(4)
-    t.tap(p, p.get_by_role("button", name="Start swiping"))
-    p.wait_for_url("**/deck")
+    t.line(3)
+    t.hold(1)
+    t.tap(p, p.get_by_role("button", name="Save", exact=True).last)
+    p.wait_for_url("**saved=1**")
 
 
 @off
@@ -108,20 +124,20 @@ def deck_ready(t):
     t.sign_in(t.hidden_pat, PAT)
     t.kept["pantry"] = t.opening(PANTRY)
     t.kept["pickups"] = t.opening(PICKUPS)
-    t.go(t.phone, f"/deck?card={t.kept['pantry']}")
+    t.go(t.phone, f"/deck?card={t.kept['pickups']}")
 
 
 @beat(
     "Finding an opening",
     "phone",
     "One opening at a time, and why it was picked for you.",
-    "And here they come, one opening at a time. What it is, when, how far, how many "
+    "From here on, it's one opening at a time. What it is, when, how far, how many "
     "spots. The labels say why it was picked for Riley.",
 )
 def card_(t):
     p = t.phone
     card = p.locator("[data-swipe-card]").first
-    t.point(p, card.get_by_text(PANTRY).first)
+    t.point(p, card.get_by_text(PICKUPS).first)
     t.line(2)
     t.hold(1.6)
     t.point(p, card.get_by_text("spots").first)
@@ -144,7 +160,7 @@ def more(t):
 
 @off
 def deck_again(t):
-    t.go(t.phone, "/deck")
+    t.go(t.phone, f"/deck?card={t.opening(CONCERT)}")
 
 
 @beat(
@@ -189,30 +205,33 @@ def filters(t):
 
 
 @off
-def back_to_pantry(t):
-    t.go(t.phone, f"/deck?card={t.kept['pantry']}")
+def to_lunches(t):
+    t.go(t.phone, f"/deck?card={t.opening(LUNCHES)}")
 
 
 @beat(
-    "A like, then a match",
+    "Finding an opening",
     "phone",
-    "A heart is a like. Now it's the nonprofit's turn.",
-    "This one. Heart! It's a like, not a booking yet. Now it's the pantry's turn to say "
-    "yes.",
+    "Some openings book at once: one Like, and you're in.",
+    "And some don't make you wait. This card says: like to book it at once. Heart! "
+    "Booked, with where to meet, right away.",
 )
-def like(t):
+def instant(t):
     p = t.phone
-    t.line(2)
+    card = p.locator("[data-swipe-card]").first
+    t.point(p, card.get_by_text("Like to book it at once").first)
+    t.line(3)
     t.tap(p, p.get_by_role("button", name="Like").first)
-    p.wait_for_url("**/onboarding/more**")
+    p.wait_for_url("**/chat/**")
     t.line(4)
-    t.tap(p, p.get_by_role("button", name="Skip"))
-    p.wait_for_url("**/deck**")
+    t.point(p, p.get_by_text("Where to meet").first)
 
 
 @off
 def said_yes(t):
     t.go(t.phone, "/deck")
+    # the app compares whole seconds: this yes must be later than the instant booking
+    t.phone.wait_for_timeout(1500)
     t.accept(t.hidden_pat, PANTRY, "Riley")
 
 
@@ -220,8 +239,8 @@ def said_yes(t):
     "A like, then a match",
     "phone",
     "They said yes. It's a match, and the shift is booked.",
-    "A little later, Riley's phone lights up, all by itself. It's a match! The first "
-    "shift is booked, and an email says so too.",
+    "And that first like, at the pantry? Riley's phone lights up, all by itself. It's a "
+    "match! The shift is booked, and an email says so too.",
 )
 def match(t):
     p = t.phone
