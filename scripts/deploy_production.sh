@@ -30,6 +30,8 @@
 # account. The one exception, by the owner's choice: the preview reuses the two SMTP_*_PROD
 # (scripts/deploy_preview.sh). GOOGLE_CLIENT_ID_PROD and GOOGLE_CLIENT_SECRET_PROD are optional: passed when both
 # exist (checked with gcloud secrets describe), refused when only one does. Nothing is seeded.
+#
+# Ends by recording the deploy as a GitHub release (scripts/release.sh).
 set -euo pipefail
 
 PROJECT="${PROJECT:-causematch-la}"
@@ -173,3 +175,9 @@ echo "Check: curl -s -o /dev/null -w '%{http_code}' $deployed/login   (expect 20
 if [ "$google" = 3 ]; then
 	echo "Google: the OAuth client's redirect URI must be $deployed/auth/google/callback"
 fi
+
+# The deploy is done: a release that can't be made never fails it.
+revision="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+	--format 'value(status.latestReadyRevisionName)' 2>/dev/null)" || revision=""
+scripts/release.sh "$revision" ||
+	echo "no GitHub release was made: fix the reason above, then scripts/release.sh $revision" >&2
