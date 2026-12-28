@@ -40,7 +40,7 @@
 
 Follow one person through the app, one short narrated video for each:
 
-<table><tr><td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>4:00</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>3:59</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-student"><img alt="Play the video for high school students" src="docs/assets/tour-student.jpg"></a><br><b>For high school students</b><br>2:00</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>2:01</td></tr></table>
+<table><tr><td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>4:00</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>3:59</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-student"><img alt="Play the video for high school students" src="docs/assets/tour-student.jpg"></a><br><b>For high school students</b><br>1:48</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>2:01</td></tr></table>
 
 Causematch matches people with nonprofits across Los Angeles County that need a hand: food insecurity, environment and parks, animal shelters, homelessness services. Volunteers swipe through openings ranked for them, the nonprofit says yes too, and a chat opens. Open source, built with [FastHTML](https://fastht.ml), [MonsterUI](https://monsterui.answer.ai) and SQLite. Status: pre-launch; a password-protected preview is live.
 
@@ -50,8 +50,9 @@ Causematch matches people with nonprofits across Los Angeles County that need a 
 |---|---|
 | **Volunteers** | Sign in with an emailed link, or Google or Apple, answer a short onboarding, swipe on a phone. No phone number is asked for: volunteers are reached by email. Each card says why it is shown; "Free in the next 48h" and a filter sheet narrow the deck. |
 | **Match preferences** | Places you help from (never an address), causes, the days you're free, the kind of work and languages. Private. Causes, distance, timing and kind of work can each rank openings or hide the ones that don't fit; languages only rank. |
-| **Nonprofits** | A dashboard to post openings anywhere in the county, accept volunteers and mark shifts done, with chat and shifts once matched (reminders once the scheduled job is set up). |
-| **Last-minute calls** | Short of people in the next 48 hours? An urgent call emails nearby volunteers who are free, with caps so nobody is spammed (once the scheduled job is set up). |
+| **Nonprofits** | A dashboard to post openings anywhere in the county, accept volunteers and mark shifts done, with chat and shifts once matched and a reminder the day before. |
+| **High school students** | Ages 14 to 17 join the same app once a parent or guardian says yes by email. A nonprofit sets each opening's minimum age (18, 16 or 14) and confirms how students are looked after, and the parent hears about every shift. |
+| **Last-minute calls** | Short of people in the next 48 hours? An urgent call emails nearby volunteers who are free, with caps so nobody is spammed. |
 | **Privacy by design** | A nonprofit sees a volunteer as "Sam L." until it says yes, and only the fields the app lists as shared. Photos are re-encoded with no metadata, and sign-ins are rate-limited. |
 
 ## Quick start
@@ -67,7 +68,7 @@ The demo prints how to sign in as a volunteer, a coordinator and an admin. As a 
 
 ## How it works
 
-The server renders HTML with FastHTML and MonsterUI, htmx swaps the parts that change, and one SQLite database holds everything. Volunteers sign in with an emailed link, Google or Apple, and coordinators with an emailed link or a Google or Apple account on the same email. A volunteer without a phone number gets match news, messages and reminders by email. Ranking turns each volunteer's preferences into a score per opening, and a match is two likes: the volunteer's, then the nonprofit's. Reminders and urgent waves run when Cloud Scheduler calls two endpoints, since the host scales to zero (those jobs are a launch step, not set up yet). The full picture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The server renders HTML with FastHTML and MonsterUI, htmx swaps the parts that change, and one SQLite database holds everything. Volunteers sign in with an emailed link, Google or Apple, and coordinators with an emailed link or a Google or Apple account on the same email. A volunteer without a phone number gets match news, messages and reminders by email. Ranking turns each volunteer's preferences into a score per opening, and a match is two likes: the volunteer's, then the nonprofit's. Reminders and urgent waves run when Cloud Scheduler calls two endpoints, since the host scales to zero. The full picture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Safety and screening
 

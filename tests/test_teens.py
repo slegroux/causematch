@@ -1,4 +1,4 @@
-"""Students, 14 to 17: a parent's yes, an opening's minimum age, and the permission form."""
+"""Students, 14 to 17: a parent's yes, and an opening's minimum age."""
 
 import itertools
 from datetime import datetime, timedelta
@@ -15,7 +15,7 @@ from conftest import (
 from test_openings import form
 
 from app import data, notify
-from app.db import Profile, matches, messages, profiles, screenings, shifts, teens
+from app.db import Profile, matches, profiles, shifts, teens
 from main import app
 
 
@@ -88,33 +88,19 @@ def test_no_like_before_the_parent_agrees_and_none_on_an_adult_opening(student):
             data.swipe(uid, o.id, True)
 
 
-def test_first_shift_waits_for_the_permission_form(student):
+def test_accepting_a_student_books_the_shift_unless_the_opening_is_screened(student):
     data.parent_agree(data.parent_key(student), "Robin Parent")
     pat = coordinator_for()[0]
-    plain = open_to(16)
     screened = open_to(
         16, "Screened", screening_required=True, screening_kind="background_check"
     )
-    first, second = (data.swipe(student, o.id, True) for o in (plain, screened))
+    first, second = (data.swipe(student, o.id, True) for o in (open_to(16), screened))
     data.decide(pat, first.id, True)
     data.decide(pat, second.id, True)
-    assert not shifts(where="match_id IN (?, ?)", where_args=[first.id, second.id])
-    assert (
-        "parent permission form"
-        in messages(where="match_id = ?", where_args=[first.id])[-1].body
-    )
-    data.confirm_screening(pat, first.id)
     assert len(shifts(where="match_id = ?", where_args=[first.id])) == 1
-    # the form is not the background check: the other opening still waits for that
     assert not shifts(where="match_id = ?", where_args=[second.id])
     data.confirm_screening(pat, second.id)
     assert len(shifts(where="match_id = ?", where_args=[second.id])) == 1
-    assert {
-        s.kind for s in screenings(where="volunteer_id = ?", where_args=[student])
-    } == {
-        "parent_form",
-        "background_check",
-    }
 
 
 def test_parent_withdraws_and_the_student_cannot_look_for_another_yes(student):
@@ -123,7 +109,6 @@ def test_parent_withdraws_and_the_student_cannot_look_for_another_yes(student):
     pat, o, other = coordinator_for()[0], open_to(16), open_to(16, "Another")
     m = data.swipe(student, o.id, True)
     data.decide(pat, m.id, True)
-    data.confirm_screening(pat, m.id)
     assert data.parent_stop(key) == [(m.id, "accepted")]
     assert data.match_notice(m.id)["status"] == "withdrawn"
     assert shifts(where="match_id = ?", where_args=[m.id])[0].status == "cancelled"
@@ -162,7 +147,7 @@ def sent_to(address):
 
 
 def test_the_whole_story_over_the_pages(new_user, coord):
-    """Sign-up asks the parent; a refused like; yes; form; chat copy; shifts; withdrawal."""
+    """Sign-up asks the parent; a refused like; yes; chat; shifts; withdrawal."""
     answers = {**FORM, "age": "16-17", "parent_email": PARENT}
     assert (
         "ages 14 and up"
@@ -190,16 +175,10 @@ def test_the_whole_story_over_the_pages(new_user, coord):
     assert "16 or 17. Parent agreed" in inbox
     assert PARENT not in inbox and "Robin" not in inbox
     coord.post(f"/org/matches/{m.id}/decide", data={"decision": "accept"})
-    assert (
-        "signed parent permission form"
-        in coord.get(f"/org/matches/{m.id}/screening").text
-    )
-    coord.post(f"/org/matches/{m.id}/screening")
     assert "Shift booked" in sent_to(PARENT)[-1][0]
     coord.post(f"/org/chat/{m.id}/send", data={"msg": "Bring water"})
     new_user.post(f"/chat/{m.id}/send", data={"msg": "Will do"})
-    assert "Bring water" in sent_to(PARENT)[-2][1]
-    assert "Will do" in sent_to(PARENT)[-1][1]
+    assert "Shift booked" in sent_to(PARENT)[-1][0]  # the chat stays between them
     (shift,) = shifts(where="match_id = ?", where_args=[m.id])
     coord.post(f"/org/shifts/{shift.id}/cancel")
     assert "Shift cancelled" in sent_to(PARENT)[-1][0]
@@ -246,65 +225,6 @@ def test_a_parents_no_outlives_the_account(new_user, comes_back_as):
     )
     assert "said no" in page.text and uid_of(again) != uid
     assert not profiles[uid_of(again)].onboarded_at
-
-
-def test_a_new_yes_needs_a_new_permission_form(student):
-    key, pat = data.parent_key(student), coordinator_for()[0]
-    first, second = open_to(16), open_to(16, "Another")
-    data.parent_agree(key, "Robin Parent")
-    m = data.swipe(student, first.id, True)
-    data.decide(pat, m.id, True)
-    data.confirm_screening(pat, m.id)
-    data.parent_stop(key)
-    data.parent_agree(key, "Robin Parent")
-    m = data.swipe(student, second.id, True)
-    data.decide(pat, m.id, True)
-    assert not shifts(where="match_id = ?", where_args=[m.id])
-
-
-@pytest.mark.parametrize("error", [notify.EmailCeiling, OSError])
-def test_a_chat_copy_that_failed_goes_out_later(student, monkeypatch, error):
-    data.parent_agree(data.parent_key(student), "Robin Parent")
-    pat, o = coordinator_for()[0], open_to(16)
-    m = data.swipe(student, o.id, True)
-    data.decide(pat, m.id, True)
-    row = data.send_message(pat, m.id, "Meet at the side door")
-    emailer = notify.get_emailer()
-
-    def down(*a, **k):
-        raise error
-
-    with monkeypatch.context() as broken:
-        broken.setattr(emailer, "send", down)
-        notify.on_student_message(m.id, row["id"], row["sender"], row["body"])
-    before = len(sent_to(PARENT))
-    notify.send_due_reminders()
-    notify.send_due_reminders()
-    new = [b for _, b in sent_to(PARENT)[before:]]
-    assert sum("Meet at the side door" in b for b in new) == 1
-
-
-def test_a_held_student_keeps_the_spot(student):
-    data.parent_agree(data.parent_key(student), "Robin Parent")
-    pat = coordinator_for()[0]
-    soon = (datetime.now(data.LA) + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M")
-    o = open_to(16, slots=1, starts_at=soon)
-    m = data.swipe(student, o.id, True)
-    data.decide(pat, m.id, True)
-    with pytest.raises(ValueError):
-        data.post_urgent_call(pat, o.id, soon, 1, True)
-    adult = profiles.insert(Profile(role="volunteer", session_version=1)).id
-    data.save_onboarding(
-        adult,
-        display_name="Al",
-        lat=34.03,
-        lon=-118.42,
-        radius_km=60,
-        causes=[c.slug for c in data.active_causes()],
-    )
-    assert o.id not in deck_ids(adult)
-    data.confirm_screening(pat, m.id)
-    assert len(shifts(where="match_id = ?", where_args=[m.id])) == 1
 
 
 def test_a_stale_form_never_makes_an_adult(new_user, monkeypatch):

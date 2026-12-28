@@ -83,8 +83,7 @@ def ParentPage(key, v, error=None):
                 cls="mt-2 font-bold text-ink",
             ),
             P(
-                "You get a copy of every chat message and an email when a shift is booked "
-                "or cancelled. Withdrawing cancels upcoming shifts and stops new ones "
+                "We email you when a shift is booked or cancelled. Withdrawing cancels upcoming shifts and stops new ones "
                 "right away.",
                 cls="mt-2 mb-4 text-ink",
             ),
@@ -109,8 +108,8 @@ def ParentPage(key, v, error=None):
                 "them), age group, photo and short bio if they add one, interests, "
                 "neighborhood and when they're free. Never your email."
             ),
-            Li("The nonprofit gives you its own permission form to sign before a first shift."),
-            Li("You get a copy of every chat message, and an email about every shift."),
+            Li("The nonprofit may ask you to sign its own permission form."),
+            Li("We email you when a shift is booked or cancelled."),
             Li("The nonprofit runs the activity and supervises it. Causematch doesn't check its staff."),
             Li("You can withdraw at any time from any email we send you."),
             cls="mt-2 list-disc space-y-1.5 pl-5 text-ink",

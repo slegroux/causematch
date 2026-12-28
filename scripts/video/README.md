@@ -184,8 +184,8 @@ shows smaller copies, `site/assets/tour-<role>.mp4`, made by hand from them:
 ffmpeg -i volunteer.mp4 -vf scale=1280:-2 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 80k -ac 1 -movflags +faststart tour-volunteer.mp4
 ```
 
-A tour with `tour.students = True` is filmed with high school students on
-(`CAUSEMATCH_TEENS`), as the live site has them; the overview and the admin's are filmed without.
+Every video is filmed with high school students on (`CAUSEMATCH_TEENS`,
+set by `serve.py`), as on the live site.
 
 The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
 `tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence
@@ -197,14 +197,13 @@ waiting for the voice, and get a picture of each beat:
 uv run python scripts/video/tours.py record admin /path/to/work fast
 ```
 
-The narration says what the app does today. Day-before reminders and last-minute emails wait
-for a timer that isn't set up yet, so the tours say they start at launch: change those lines
-(`coming`, `last_minute`, `call_live`) when it is.
+The narration says what the live site does today, day-before reminders and last-minute
+emails included (`coming`, `last_minute`, `call_live`).
 
 ## Timing
 
-The result of one run (2026-12-24): the full video 2:37, 1920x1080, 8.8 MB; the
-short cut 1:02, 2.8 MB. The tours: volunteer 4:00, nonprofit 3:52, admin 2:01. Recording
+The result of one run (2026-12-27): the full video 2:42, 1920x1080; the short cut 1:02.
+The tours: volunteer 4:00, nonprofit 3:59, high school students 1:48, admin 2:01. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
 about 40 seconds. The volunteer appears at about 1:00 in the full video. When the length
 changes, change it in `site/index.html` too (four places).

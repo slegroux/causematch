@@ -29,7 +29,6 @@ from app.choices import (
     LANGUAGES,
     MAX_MINUTES,
     MIN_AGES,
-    PARENT_FORM,
     SCREENING_KINDS,
     SHIFT_HOURS,
     SHIFT_LENGTHS,
@@ -280,7 +279,7 @@ def _deck_openings(uid, today=False, p=None, calls=None):
 
 def _held_full_openings():
     """The ids of the open openings whose spots are all taken by cleared plus held
-    matches (_filling holds=True; a student is held on any opening): a like could not be accepted, so the
+    matches (_filling holds=True): a like could not be accepted, so the
     deck leaves them out, as a filled opening. Their reported fill status is unchanged."""
     skip, args = _filling(holds=True)
     return {
@@ -1022,7 +1021,7 @@ def _auto_accept(m, call):
     if _db.openings[m.opening_id].screening_required or teen_of(m.volunteer_id):
         return
     skip, args = _filling()
-    held, held_args = _filling(holds=True)  # a student's spot, waiting for their form
+    held, held_args = _filling(holds=True)
     _db.db.execute(
         "UPDATE match SET status = 'accepted', decided_at = ?, decided_by = ? "
         "WHERE id = ? AND status = 'pending' "
@@ -1127,8 +1126,9 @@ def decide(coordinator_uid, match_id, accept, undoable=False):
     status = "accepted" if accept else "declined"
     if accept and not _age_ok(m.volunteer_id, o.id):
         raise ValueError("not open to this volunteer")
-    needs = _needs(m.volunteer_id, o) if accept else []
-    held = bool(needs)
+    held = bool(
+        accept and o.screening_required and not _cleared(m.volunteer_id, o.org_id)
+    )
     undo_until = (
         (datetime.fromisoformat(_now()) + UNDO_DECLINE).isoformat(timespec="seconds")
         if undoable and not accept
@@ -1163,37 +1163,22 @@ def decide(coordinator_uid, match_id, accept, undoable=False):
                 match_id=match_id,
                 sender_id=SYSTEM_SENDER,
                 body=f"{_db.orgs[o.org_id].name} needs to confirm your "
-                f"{_needs_words(needs, o)} before your first shift.",
+                f"{_screening_words(o.screening_kind)} before your first shift.",
                 created_at=_now(),
             )
         elif accept:
             _book_first_shift(m, o, coordinator_uid)
 
 
-def _needs(volunteer_id, o):
-    """What the nonprofit of opening o must still confirm before this volunteer's first
-    shift: "screening" (the opening asks for its own, and it has confirmed none for them)
-    and PARENT_FORM (a student, whose signed permission form it hasn't confirmed). Each
-    is remembered per nonprofit, and neither stands in for the other."""
-    done = {
-        s.kind == PARENT_FORM
-        for s in _db.screenings(
-            where="volunteer_id = ? AND org_id = ?",
-            where_args=[volunteer_id, o.org_id],
+def _cleared(volunteer_id, org_id):
+    """True once this nonprofit confirmed its own screening of this volunteer. A
+    'parent_form' row (written until 2026-12-27) was only a student's permission form."""
+    return bool(
+        _db.screenings.count_where(
+            "volunteer_id = ? AND org_id = ? AND kind != 'parent_form'",
+            [volunteer_id, org_id],
         )
-    }
-    return [
-        *(["screening"] if o.screening_required and False not in done else []),
-        *([PARENT_FORM] if teen_of(volunteer_id) and True not in done else []),
-    ]
-
-
-def _needs_words(needs, o):
-    words = {
-        "screening": _screening_words(o.screening_kind),
-        PARENT_FORM: "parent permission form",
-    }
-    return " and your ".join(words[n] for n in needs) or "screening"
+    )
 
 
 def _screening_words(kind):
@@ -1213,7 +1198,7 @@ def _screening_steps(m, o):
     if m.status != "accepted" or m.screening_status != "pending":
         return None
     return {
-        "words": _needs_words(_needs(m.volunteer_id, o), o),
+        "words": _screening_words(o.screening_kind),
         "url": o.screening_url or None,
         "note": o.screening_note or None,
     }
@@ -1223,7 +1208,7 @@ def my_screenings(uid):
     """This volunteer's clearances, newest first: [{"org", "kind" (the label), "date"
     ("Nov 8, 2026", in Los Angeles)}]. Only what a Screening row holds
     (confirm_screening)."""
-    kinds = {**dict(SCREENING_KINDS), PARENT_FORM: "Parent permission form"}
+    kinds = dict(SCREENING_KINDS)
     return [
         {
             "org": r["org"],
@@ -1250,12 +1235,9 @@ def screening_to_confirm(coordinator_uid, match_id):
     if m.status != "accepted" or m.screening_status != "pending":
         raise ValueError("not waiting for screening")
     starts_at = _like_starts_at(m, o)
-    needs = _needs(m.volunteer_id, o)
     return {
         "name": org_match_volunteer(coordinator_uid, match_id),
-        "screening": _needs_words(needs, o),
-        "student": PARENT_FORM in needs,
-        "both": len(needs) == 2,
+        "screening": _screening_words(o.screening_kind),
         "starts_at": starts_at if starts_at > _local_now() else None,
     }
 
@@ -1300,14 +1282,13 @@ def _clear_hold(m, o, coordinator_uid):
     if _db.db.conn.changes() != 1:
         return False
     shift = _book_first_shift(m, o, coordinator_uid)
-    done = "Permission form" if teen_of(m.volunteer_id) else "Screening"
     _db.messages.insert(
         match_id=m.id,
         sender_id=SYSTEM_SENDER,
-        body=f"{done} confirmed: your shift on {_match.start_text(shift.starts_at)} "
+        body=f"Screening confirmed: your shift on {_match.start_text(shift.starts_at)} "
         "is booked."
         if shift
-        else f"{done} confirmed.",
+        else "Screening confirmed.",
         created_at=_now(),
     )
     return True
@@ -1324,7 +1305,6 @@ def confirm_screening(coordinator_uid, match_id):
     m, o = _decidable(coordinator_uid, match_id)
     if not _age_ok(m.volunteer_id, o.id):
         raise ValueError("not waiting for screening")
-    needs = _needs(m.volunteer_id, o)
     with _db.db.conn:
         if not _clear_hold(m, o, coordinator_uid):
             cur = _db.matches[match_id]
@@ -1335,14 +1315,12 @@ def confirm_screening(coordinator_uid, match_id):
             ):
                 raise ValueError("not waiting for screening")
             raise ValueError("no slots left")
-        for need in needs:
+        if not _cleared(m.volunteer_id, o.org_id):
             now = _now()
             _db.screenings.insert(
                 volunteer_id=m.volunteer_id,
                 org_id=o.org_id,
-                kind=PARENT_FORM
-                if need == PARENT_FORM
-                else o.screening_kind or "other",
+                kind=o.screening_kind or "other",
                 cleared_at=now,
                 cleared_by=coordinator_uid,
                 created_at=now,
@@ -1354,8 +1332,7 @@ def confirm_screening(coordinator_uid, match_id):
             where_args=[m.volunteer_id, match_id, o.org_id],
         ):
             its = _db.openings[other.opening_id]
-            # another opening may still wait for what this one didn't ask
-            if _age_ok(m.volunteer_id, its.id) and not _needs(m.volunteer_id, its):
+            if _age_ok(m.volunteer_id, its.id):
                 # a spot is kept for each hold (_filling), so this books; if not, it waits
                 _clear_hold(other, its, coordinator_uid)
 
@@ -3274,11 +3251,6 @@ def parent_stop(key):
         )
         for m in ended:
             _end_match(m, teen.user_id, "withdrawn")
-        # a form signed under the old yes doesn't count for a later one
-        _db.db.execute(
-            "DELETE FROM screening WHERE volunteer_id = ? AND kind = ?",
-            [teen.user_id, PARENT_FORM],
-        )
         if teen.status not in ("refused", "withdrawn"):
             _db.teens.update(
                 user_id=teen.user_id,
@@ -3323,39 +3295,12 @@ def was_told(key):
     )
 
 
-def failed_parent_copies(max_attempts):
-    """[(match id, message id, sender, text)] of the chat copies a student's parent didn't
-    get: the send failed or was put off, and has tries left."""
-    out = []
-    for r in _db.db.q(
-        "SELECT key FROM notification WHERE key LIKE 'parent-msg:%' "
-        "AND status IN ('failed', 'deferred') AND coalesce(attempts, 0) < ? ORDER BY id",
-        [max_attempts],
-    ):
-        msg = _db.messages[int(r["key"].split(":")[1])]
-        m = _db.matches[msg.match_id]
-        row = _message_row(
-            msg, m.volunteer_id, _names([msg.sender_id]), _match_blocked(m)
-        )
-        out.append((m.id, msg.id, row["sender"], row["body"]))
-    return out
-
-
 def report_student(admin_uid, report_id):
     """The student an open report is about, or None."""
     _admin(admin_uid)
     rows = _db.reports(where="id = ? AND status = 'open'", where_args=[report_id])
     uid = rows[0].target_user_id if rows else None
     return uid if uid and teen_of(uid) else None
-
-
-def match_student(match_id):
-    """The student of this match, or None when it is an adult's."""
-    try:
-        uid = _db.matches[match_id].volunteer_id
-    except NotFoundError:
-        return None
-    return uid if teen_of(uid) else None
 
 
 def save_onboarding(
@@ -5807,9 +5752,7 @@ def delete_account(uid):
             "UPDATE message SET body = ? WHERE sender_id = ? "
             "AND match_id IN (SELECT id FROM match WHERE volunteer_id = ?) "
             "AND (body LIKE 'Screening confirmed%' "
-            "OR body LIKE 'Permission form confirmed%' "
             "OR body LIKE '% needs to confirm your screening%' "
-            "OR body LIKE '% needs to confirm your parent permission form%' "
             "OR body LIKE '% confirmed your screening.')",
             [PLACEHOLDER, SYSTEM_SENDER, uid],
         )

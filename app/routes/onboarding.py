@@ -126,8 +126,8 @@ def OnboardingForm(f=None, error=None, google_photo=False):
                         ),
                     ),
                     P(
-                        "We'll ask them to say yes before you can join anything. They get "
-                        "a copy of your chat messages and news of your shifts.",
+                        "We'll ask them to say yes before you can join anything. They also "
+                        "hear when a shift is booked or cancelled.",
                         cls="text-sm text-ink-muted",
                     ),
                     cls="cm-parent space-y-2",

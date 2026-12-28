@@ -142,10 +142,6 @@ def _sync_swipe(req, form):
 def MatchRow(m):
     accepted = m["status"] == "accepted"
     shift = m["shift"]
-    steps = m["screening_steps"]
-    held_for = "screening"
-    if steps and "permission form" in steps["words"]:  # a student's
-        held_for = steps["words"]
     extras = [
         x
         for x in (
@@ -178,7 +174,7 @@ def MatchRow(m):
         # held for the nonprofit's own screening: no shift yet, so no time to show
         Div(
             P(
-                f"Waiting for {m['org']} to confirm your {held_for}",
+                f"Waiting for {m['org']} to confirm your screening",
                 cls="text-sm font-semibold text-ink",
             ),
             ScreeningSteps(m["org"], m["screening_steps"]),
