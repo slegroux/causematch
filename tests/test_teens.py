@@ -15,7 +15,7 @@ from conftest import (
 from test_openings import form
 
 from app import data, notify
-from app.db import Profile, matches, profiles, shifts, teens
+from app.db import Profile, matches, openings, profiles, shifts, teens
 from main import app
 
 
@@ -174,8 +174,10 @@ def test_the_whole_story_over_the_pages(new_user, coord):
     inbox = coord.get("/org/inbox").text
     assert "16 or 17. Parent agreed" in inbox
     assert PARENT not in inbox and "Robin" not in inbox
+    openings.update(id=o.id, meeting_place="12 Example St")
     coord.post(f"/org/matches/{m.id}/decide", data={"decision": "accept"})
     assert "Shift booked" in sent_to(PARENT)[-1][0]
+    assert "Where to meet: 12 Example St" in sent_to(PARENT)[-1][1]
     coord.post(f"/org/chat/{m.id}/send", data={"msg": "Bring water"})
     new_user.post(f"/chat/{m.id}/send", data={"msg": "Will do"})
     assert "Shift booked" in sent_to(PARENT)[-1][0]  # the chat stays between them

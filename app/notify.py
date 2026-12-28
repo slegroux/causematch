@@ -15,6 +15,7 @@ import anyio
 import httpx
 
 from app import data, security
+from app.choices import minutes_label
 from app.config import (
     SMTP_TLS_PORT,
     collect_phone,
@@ -1026,6 +1027,11 @@ def on_parent_agreed(uid):
     )
 
 
+def _where_to_meet(shift):
+    place = shift["meeting_place"]
+    return f"\n\nWhere to meet: {place}" if place else ""
+
+
 def on_student_shifts(uid):
     """Tell the parent about each shift booked, and each one cancelled after that. Asked
     from the state of the shifts, not from what just happened, so the hourly sweep
@@ -1047,7 +1053,7 @@ def on_student_shifts(uid):
                 uid,
                 f"Shift {'cancelled' if off else 'booked'}: {_when(h['starts_at'])}",
                 f"{_child(uid)}'s shift is {'cancelled' if off else 'booked'}: "
-                f"{what}{where}.",
+                f"{what}{where}." + ("" if off else _where_to_meet(h)),
             )
         )
     return sent
@@ -1264,6 +1270,28 @@ def on_shift_cancelled(shift_id, done):
     )
 
 
+def on_hours_confirmed(shift_id):
+    """Called after a coordinator marks a shift: thanks the volunteer for the hours just
+    confirmed, once per shift (a later correction shows on their Hours page only)."""
+    info = data.thanks_notice(shift_id)
+    if not info:
+        return
+    hours, total = minutes_label(info["minutes"]), minutes_label(info["total"])
+    base = public_base_url()
+    so_far = "" if hours == total else f" That makes {total} in all."
+    return _tell(
+        "thanks",
+        f"thanks:{shift_id}",
+        info["volunteer_id"],
+        f"Thank you! {info['org']} confirmed your {hours}.{so_far} {base}/me/hours",
+        f"Thank you! {hours} confirmed",
+        f"{info['org']} confirmed {hours} for {info['opening']}.{so_far} "
+        "Thank you for helping.\n\n"
+        f"See your hours: {base}/me/hours\n"
+        f"Find your next opening: {base}/deck",
+    )
+
+
 def on_withdrawn(match_id, was):
     """Called after a volunteer withdrew from a match that was `was`: emails the org's
     coordinators, once per match, when it was accepted (a pending like the inbox drops
@@ -1325,6 +1353,7 @@ def _send_due_reminders():
             continue
         when = _when(info["starts_at"])
         confirm = f"{public_base_url()}/shifts/{shift_id}/confirm"
+        where = _where_to_meet(info)
         if _tell(
             "reminder",
             f"reminder:{shift_id}",
@@ -1332,7 +1361,7 @@ def _send_due_reminders():
             f"Reminder: {info['opening']} with {info['org']} is on {when}. "
             f"Still coming? {confirm}",
             f"Reminder: {info['opening']}, {when}",
-            f"{info['opening']} with {info['org']} is on {when}.\n\n"
+            f"{info['opening']} with {info['org']} is on {when}.{where}\n\n"
             f"Still coming? Let them know: {confirm}",
         ):
             reminded.add(volunteer_id)

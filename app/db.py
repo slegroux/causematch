@@ -99,6 +99,9 @@ class Opening:
     # how to do it, both optional (migration 0027), for a volunteer held for it
     screening_url: str  # https only (forms.https_url): the nonprofit's own provider
     screening_note: str
+    # address, door, parking (migration 0029): read only through a booked shift ahead
+    # (data._EVENT_SELECT) and the parent's email about one, never on a card
+    meeting_place: str
 
 
 class Profile:

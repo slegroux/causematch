@@ -791,8 +791,8 @@ CALENDAR_ZONE = "America/Los_Angeles"  # the wall clock starts_at is stored in
 
 def calendar_event(s):
     """What a calendar gets for an upcoming shift s (data.shift_event's keys): start and
-    end as CALENDAR_ZONE wall clock "YYYYMMDDTHHMMSS", title, place (the neighborhood: no
-    address is stored), and a line with the link back to the chat."""
+    end as CALENDAR_ZONE wall clock "YYYYMMDDTHHMMSS", title, place (where to meet, else the
+    neighborhood), and a line with the link back to the chat."""
     start = datetime.fromisoformat(s["starts_at"])
     end = start + (
         timedelta(minutes=s["duration_minutes"])
@@ -803,7 +803,9 @@ def calendar_event(s):
         "start": start.strftime("%Y%m%dT%H%M%S"),
         "end": end.strftime("%Y%m%dT%H%M%S"),
         "title": f"{s['title']} · {s['org']}",
-        "place": s["neighborhood"] or "",
+        "place": ", ".join((s.get("meeting_place") or "").splitlines())
+        or s["neighborhood"]
+        or "",
         "details": f"Chat with {s['org']}: {public_base_url()}/chat/{s['match_id']}",
     }
 
@@ -846,6 +848,17 @@ def NextShift(s):
     """An accepted match's next shift (data's _EVENT_SELECT row), as one line."""
     return Meta(
         CALENDAR, f"Next shift: {when(s['starts_at'], s.get('duration_minutes'))}"
+    )
+
+
+def MeetingPlace(s):
+    """Where to meet, on a booked shift ahead (data's _EVENT_SELECT row), or None."""
+    if not s or not s.get("meeting_place"):
+        return None
+    return Div(  # not a P, as Notes
+        Span("Where to meet: ", cls="font-bold"),
+        s["meeting_place"],
+        cls="whitespace-pre-line break-words text-sm text-ink",
     )
 
 

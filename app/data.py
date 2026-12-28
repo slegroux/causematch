@@ -1401,7 +1401,7 @@ def _face(org, o):
 _EVENT_SELECT = (
     "SELECT s.id, s.match_id, s.starts_at, s.duration_minutes, s.confirmed_at, o.title, "
     "g.name AS org, "
-    "o.neighborhood FROM shift s JOIN match m ON m.id = s.match_id "
+    "o.meeting_place, o.neighborhood FROM shift s JOIN match m ON m.id = s.match_id "
     "JOIN opening o ON o.id = m.opening_id JOIN org g ON g.id = o.org_id "
     "WHERE m.status = 'accepted' AND s.status = 'scheduled' AND s.starts_at > ? "
 )
@@ -1419,7 +1419,7 @@ def _next_shift(match_id):
 
 def shift_event(uid, shift_id):
     """{"id", "match_id", "starts_at", "duration_minutes", "confirmed_at", "title", "org",
-    "neighborhood"} of
+    "neighborhood", "meeting_place"} of
     this volunteer's own upcoming shift on an accepted match. PermissionError for anything
     else (another volunteer's shift, a cancelled or past one, an unknown id), so the caller
     answers 404."""
@@ -1905,6 +1905,33 @@ def complete_shift(
         return _db.shifts[shift_id]
 
 
+def thanks_notice(shift_id):
+    """{"volunteer_id", "org", "opening", "minutes", "total"}: a shift whose hours a
+    coordinator confirmed, and all the volunteer's confirmed minutes. None without hours,
+    or when either side blocked the other."""
+    info = shift_notice(shift_id)
+    if not info or info["silent"]:
+        return None
+    sh = _db.shifts[shift_id]
+    uid = info["volunteer_id"]
+    if (
+        sh.status != "completed"
+        or not sh.confirmed_minutes
+        or _blocked_either(uid, info["org_id"])
+    ):
+        return None
+    (total,) = _db.db.execute(
+        "SELECT sum(s.confirmed_minutes) FROM shift s JOIN match m ON m.id = s.match_id "
+        "WHERE m.volunteer_id = ? AND s.status = 'completed'",
+        [uid],
+    ).fetchone()
+    return {
+        **{k: info[k] for k in ("volunteer_id", "org", "opening")},
+        "minutes": sh.confirmed_minutes,
+        "total": total,
+    }
+
+
 def _has_ended(starts_at, duration_minutes):
     """Whether a shift is over by the wall clock (one with no known length: has begun)."""
     end = _parse_local(starts_at) + timedelta(minutes=duration_minutes or 0)
@@ -1952,7 +1979,7 @@ _SHIFT_SELECT = (
     "SELECT s.id, s.match_id, s.starts_at, s.duration_minutes, s.confirmed_minutes, "
     "s.status, s.marked_at, s.claimed_minutes, g.confirms_hours, "
     "s.corrected_at, s.confirmed_at, o.title, o.recurrence, o.org_id, g.name AS org, "
-    "o.neighborhood, p.display_name, "
+    "o.neighborhood, o.meeting_place, p.display_name, "
     "p.last_name, p.photo_key, "
     "m.status AS match_status, " + _BLOCKED + " AS blocked, "
     "g.logo_key AS org_logo, coalesce(o.photo_key, g.photo_key) AS opening_photo, "
@@ -2004,6 +2031,8 @@ def my_shifts(uid):
         row["logo"], row["photo"] = r["org_logo"], r["opening_photo"]
         row["slug"] = next(iter(json.loads(r["causes"] or "[]")), None)
         upcoming = r["status"] == "scheduled" and r["starts_at"] > now
+        if upcoming and r["match_status"] == "accepted":
+            row["meeting_place"] = r["meeting_place"]
         out["upcoming" if upcoming else "past"].append(row)
     out["past"].reverse()
     return out
@@ -3269,11 +3298,12 @@ def parent_contact(uid):
 
 
 def parent_shift_news(uid):
-    """[{"id", "starts_at", "status", "org", "opening", "neighborhood"}] of the student's
+    """[{"id", "starts_at", "status", "org", "opening", "neighborhood",
+    "meeting_place"}] of the student's
     shifts still ahead, booked and cancelled: what notify tells the parent, once each."""
     return _db.db.q(
         "SELECT h.id, h.starts_at, h.status, g.name AS org, o.title AS opening, "
-        "o.neighborhood FROM shift h JOIN match m ON m.id = h.match_id "
+        "o.neighborhood, o.meeting_place FROM shift h JOIN match m ON m.id = h.match_id "
         "JOIN opening o ON o.id = m.opening_id JOIN org g ON g.id = o.org_id "
         "WHERE m.volunteer_id = ? AND h.starts_at > ? "
         "AND h.status IN ('scheduled', 'cancelled') ORDER BY h.starts_at",
@@ -3991,6 +4021,7 @@ def create_opening(
     screening_kind=None,
     screening_url=None,
     screening_note=None,
+    meeting_place=None,
     min_age=ADULT,
 ):
     """Opening id. min_age: under ADULT opens it to students (_set_min_age). Only an org member may post; the status always starts open. The kind
@@ -4036,6 +4067,7 @@ def create_opening(
                 screening_kind=screening_kind if screening_required else None,
                 screening_url=(screening_url or None) if screening_required else None,
                 screening_note=(screening_note or None) if screening_required else None,
+                meeting_place=meeting_place or None,
             )
         )
         _set_min_age(coordinator_uid, o.id, min_age)
@@ -4116,6 +4148,17 @@ def _upcoming_booked(opening_id, now):
     return booked
 
 
+def booked_matches(coordinator_uid, opening_id):
+    """The ids of the matches with a booked shift ahead on the coordinator's own opening,
+    blocked ones left out: who has to hear that the place to meet changed."""
+    o = coordinator_opening(coordinator_uid, opening_id)
+    return [
+        i
+        for i in _upcoming_booked(opening_id, _local_now())
+        if not _blocked_either(_db.matches[i].volunteer_id, o.org_id)
+    ]
+
+
 def opening_to_close(coordinator_uid, opening_id):
     """{"title", "booked": [names]} for the page that asks before close_opening: the
     volunteers with an upcoming booked shift on it, named as the inbox names them
@@ -4194,6 +4237,7 @@ _OPENING_EDITS = {
     "title": "title",
     "about": "what you'll do",
     "notes": "good to know",
+    "meeting_place": "where to meet",
     "slots": "spots",
     "starts_at": "date and time",
     "duration_minutes": "date and time",
@@ -4900,13 +4944,21 @@ def due_reminders(first, last):
 
 
 def shift_notice(shift_id):
-    """match_notice's keys and the shift's "match_id" and "starts_at", or None."""
+    """match_notice's keys and the shift's "match_id", "starts_at" and
+    "meeting_place", or None."""
     try:
         sh = _db.shifts[shift_id]
     except NotFoundError:
         return None
     info = match_notice(sh.match_id)
-    return info and {**info, "match_id": sh.match_id, "starts_at": sh.starts_at}
+    return info and {
+        **info,
+        "match_id": sh.match_id,
+        "starts_at": sh.starts_at,
+        "meeting_place": _db.openings[
+            _db.matches[sh.match_id].opening_id
+        ].meeting_place,
+    }
 
 
 # --- trust and safety: reports, blocks, suspension, org verification, deletion ---------------

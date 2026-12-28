@@ -42,6 +42,7 @@ from app.ui import (
     AddToCalendar,
     Choice,
     Field,
+    MeetingPlace,
     OrgFace,
     OrgShell,
     Refusal,
@@ -353,6 +354,7 @@ def _sync_mark(req, result, shift_id: int, minutes):
         return Redirect("/org/shifts?notice=hours")
     except ValueError:
         return Redirect("/org/shifts?notice=unavailable")
+    notify.after(req, notify.on_hours_confirmed, shift_id)
     return Redirect("/org/shifts")
 
 
@@ -494,7 +496,7 @@ def history(req):
         Section(
             "Upcoming",
             [
-                ShiftCard(s, AddToCalendar(s), state="upcoming")
+                ShiftCard(s, MeetingPlace(s), AddToCalendar(s), state="upcoming")
                 for s in mine["upcoming"]
             ],
             "No upcoming shifts. Like an opening to get one.",
@@ -541,6 +543,7 @@ def ShiftQuestion(uid, s, title, *body):
                 f"{when(s['starts_at'], s['duration_minutes'])} with {s['org']}",
                 cls=TextPresets.muted_sm,
             ),
+            MeetingPlace(s),
             *body,
             cls="mt-4 space-y-3 p-5 " + CARD,
         ),

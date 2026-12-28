@@ -43,6 +43,7 @@ from app.ui import (
     Fold,
     Icon,
     MatchesDot,
+    MeetingPlace,
     Meta,
     NextShift,
     Notes,
@@ -200,6 +201,7 @@ def MatchRow(m):
         if m["status"] in ("pending", "accepted")
         and m["orientation"] in ORIENTATION_SHORT
         else None,
+        MeetingPlace(shift),
         # the date's own line: add it without opening anything
         AddToCalendar(shift) if shift else None,
         A(  # the card's one job: right under the title block, before anything to read

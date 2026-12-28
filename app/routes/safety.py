@@ -567,7 +567,7 @@ def privacy():
             "whose opening the student likes also sees the age group and that a "
             "parent agreed.",
             "The parent gets an email when a shift is "
-            "booked or cancelled. They can withdraw from any of those emails: "
+            "booked (with where to meet) or cancelled. They can withdraw from any of those emails: "
             "upcoming shifts are cancelled and the student can't like openings any more.",
             "Deleting the student's account erases the parent's email, name and answer. If "
             "the parent had said no or withdrawn, we keep a one-way keyed hash of the "
@@ -639,7 +639,8 @@ def privacy():
             "quiet hours). Without a number we can text, these come by email if we have "
             "your email. Reply STOP to end texts. We email you your sign-in link when you "
             "ask for one, and coordinators a note when volunteers like an opening or "
-            "write to them.",
+            "write to them. Volunteers also get a thank-you when a nonprofit confirms "
+            "their hours.",
         )
         if texts
         else Section(
@@ -648,7 +649,8 @@ def privacy():
             "nonprofit says yes, a reminder the day before a shift, a note when a "
             "nonprofit sends a chat message and, only if you turn them on, last-minute "
             "calls (at most 3 a week, never in your quiet hours). Coordinators get a "
-            "note when volunteers like an opening or write to them.",
+            "note when volunteers like an opening or write to them. Volunteers also get "
+            "a thank-you when a nonprofit confirms their hours.",
         ),
         Section(
             "How long we keep it, and what stays after you delete",
