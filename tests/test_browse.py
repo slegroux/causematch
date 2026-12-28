@@ -21,6 +21,7 @@ from app.db import (
     login_tokens,
     matches,
     openings,
+    orgs,
     profiles,
     shifts,
     swipes,
@@ -232,3 +233,30 @@ def test_the_nonprofit_ticks_it_when_posting():
     r = c.post(f"/org/openings/{o.id}/edit", data=f, follow_redirects=False)
     assert r.status_code == 303, re.findall(r'role="alert"[^>]*>([^<]*)', r.text)
     assert openings[o.id].auto_book
+
+
+def test_benefit_filter_shows_only_nonprofits_that_name_it(teens_on):
+    o = pantry_opening()
+    c = TestClient(app)
+    near(c)
+    orgs.update(id=o.org_id, confirms_hours=True, calfresh_hours=True)
+
+    def show(program, **more):
+        r = c.post(
+            "/openings",
+            data={"program": program, **more},
+            follow_redirects=False,
+        )
+        # the choice is never in an address, so never in a server's log
+        assert "calfresh" not in r.headers["location"]
+        return c.get(r.headers["location"]).text
+
+    link = f'href="/openings/{o.id}"'
+    assert link in show("calfresh")
+    assert link not in show("medi_cal")
+    assert link in show("")
+    assert "for high school students" in show("calfresh", students="1")
+    # a nonprofit that no longer confirms hours doesn't count
+    orgs.update(id=o.org_id, confirms_hours=False)
+    assert link not in show("calfresh")
+    assert c.post("/openings", data={"program": "x"}).status_code == 400

@@ -29,7 +29,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 
 ### Sign up
 
-1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age.
+1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age. **CalFresh** or **Medi-Cal** shows only nonprofits that say their hours can be used for it; tap it again to see everything. The county decides each case.
 2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
 3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
 4. If the card said **Like to book it at once**, your shift is booked and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
@@ -56,7 +56,7 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 - **Like** (the heart) or **Pass** (the cross) on each card. You can also drag the card.
 - Tap the card, or **More**, to open **What you'll do**: the full description, "Good to know", any orientation, and any screening the nonprofit asks for. **Pass** and **Like** are there too.
 - **Next 48h** (top right) shows only openings starting within 48 hours, soonest first.
-- The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, and **Only this week**. Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
+- The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, **Only this week**, and **Hours for a benefit** (**CalFresh** or **Medi-Cal**: only nonprofits that say their hours can be used for it; never saved to your account). Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
 - If you ticked **I need proof of my volunteer hours** and no nonprofit near you confirms hours yet, the deck reads "No nonprofit near you confirms hours yet". **Also show nonprofits that can't confirm hours (N)** shows them, and turns the proof-of-hours choice off in your preferences, so hours with them won't go on a certificate.
 - A card marked **Screening required** means the nonprofit runs its own screening (a background check, Live Scan, a training or other) before your first shift.
 - **Orientation first** or **Orientation same day** means the nonprofit holds an orientation. Matches and the chat say it again after you like.

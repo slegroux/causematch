@@ -449,7 +449,7 @@ def delete_save(req, sess):
 # --- privacy ---------------------------------------------------------------------------------
 
 EFFECTIVE = "November 7, 2026"
-UPDATED = "December 27, 2026"  # the date of the latest change to this page's text
+UPDATED = "December 28, 2026"  # the date of the latest change to this page's text
 
 
 def Section(title, *paras):
@@ -538,7 +538,10 @@ def privacy():
             "Your browser keeps one cookie that signs you in and, for up to 10 minutes "
             "during a Google or Apple sign-in, one that ties their answer to your "
             "browser. If you look around without an account, the first one keeps the ZIP "
-            "code you typed. We use no advertising or analytics cookies.",
+            "code you typed. If you filter openings by CalFresh or Medi-Cal, that cookie "
+            "keeps the choice until you clear it, sign out or the cookie runs out after "
+            "30 days; we don't write it anywhere else, and nonprofits never see it. We "
+            "use no advertising or analytics cookies.",
         ),
         Section(
             "Who sees what",

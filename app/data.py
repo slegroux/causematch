@@ -29,6 +29,7 @@ from app.choices import (
     LANGUAGES,
     MAX_MINUTES,
     MIN_AGES,
+    PROGRAMS,
     SCREENING_KINDS,
     SHIFT_HOURS,
     SHIFT_LENGTHS,
@@ -218,6 +219,7 @@ def _deck_openings(uid, today=False, p=None, calls=None):
     }
     calls = _open_calls() if calls is None else calls
     confirming = _confirming_orgs()
+    program = p.get("program") and _program_orgs(p["program"])
     held_full = _held_full_openings()
     teen = teen_of(uid)
     ages = _opening_ages() if teen else {}
@@ -265,6 +267,8 @@ def _deck_openings(uid, today=False, p=None, calls=None):
             continue
         if p["verified_hours"] == "only" and o.org_id not in confirming:
             continue
+        if p.get("program") and o.org_id not in program:
+            continue
         near = None
         if not o.remote:
             if None in (o.lat, o.lon):
@@ -296,6 +300,14 @@ def _held_full_openings():
 def _confirming_orgs():
     """The ids of the orgs that say they can confirm volunteer hours."""
     return {g.id for g in _db.orgs(where="confirms_hours = 1")}
+
+
+def _program_orgs(program):
+    """The ids of the orgs that say their hours can be used for this program
+    (choices.PROGRAMS): the ones whose cards name it."""
+    if program not in dict(PROGRAMS):
+        raise ValueError("no such program")
+    return {g.id for g in _db.orgs(where=f"confirms_hours = 1 AND {program}_hours = 1")}
 
 
 def hours_need_empties_deck(uid, relax):
@@ -468,11 +480,13 @@ def apply_relaxation(uid, key):
 def _viewed(p, view):
     """_deck_prefs() under the deck's filter sheet, until the volunteer clears it (it lives
     in the session; the saved preferences never change). view: {"max_minutes", "hidden",
-    "this_week"}, each only when it differs from the saved value, or None.
+    "this_week", "program"}, each only when it differs from the saved value, or None.
 
     max_minutes sets the main place's travel time (only while distance is "Only show"; it
     may widen as well as narrow), hidden causes are hidden like "not for me", and
-    this_week caps the horizon at 7 days. Nothing else can be loosened."""
+    this_week caps the horizon at 7 days. program (choices.PROGRAMS) keeps the nonprofits
+    that name it; it is never saved or logged, since it says what benefit someone gets.
+    Nothing else can be loosened."""
     if not view:
         return p
     q = {**p, "causes": dict(p["causes"])}
@@ -480,6 +494,8 @@ def _viewed(p, view):
         q["causes"][slug] = _prefs.NO
     if view.get("this_week") and not 0 < p["horizon_days"] <= 7:
         q["horizon_days"] = 7
+    if view.get("program"):
+        q["program"] = view["program"]
     minutes = view.get("max_minutes")
     if minutes is not None and p["places"] and "distance" in p["dealbreakers"]:
         q["places"] = [_with_minutes(p["places"][0], minutes), *p["places"][1:]]
@@ -574,14 +590,7 @@ def _confirms_hours(org):
     for: every volunteer sees the same one. [] for an org that doesn't confirm any."""
     if not (org and org.confirms_hours):
         return []
-    named = [
-        name
-        for name, said in (
-            ("CalFresh", org.calfresh_hours),
-            ("Medi-Cal", org.medi_cal_hours),
-        )
-        if said
-    ]
+    named = [name for slug, name in PROGRAMS if getattr(org, f"{slug}_hours")]
     programs = f" ({', '.join(named)})" if named else ""
     return [{"text": f"Confirms your hours{programs}", "slug": None}]
 
@@ -739,13 +748,13 @@ def _open_prefs(places=()):
 BROWSE_LIMIT = 40  # cards on the public list
 
 
-def browse(lat, lon, minutes=None, students=False, only=None):
+def browse(lat, lon, minutes=None, students=False, only=None, program=None):
     """(cards, how many in all) of what anyone may see without an account, for a visitor at
     this point: last-minute calls first, then the soonest. The deck's own rules decide what
     is on it (_deck_openings, with nobody's profile). Never the meeting place, a photo
     (those need a sign-in), coordinates, or how many volunteers liked or joined.
     minutes: by car, None for any distance. students: only what welcomes under-18s.
-    only: just this opening."""
+    only: just this opening. program: only nonprofits that name it (choices.PROGRAMS)."""
     place = _with_minutes(
         {"id": None, "label": "you", "lat": lat, "lon": lon, "area": "", "mode": "car"},
         minutes or 0,
@@ -754,7 +763,9 @@ def browse(lat, lon, minutes=None, students=False, only=None):
     orgs = {g.id: g for g in _db.orgs()}
     drawn = [
         r
-        for r in _deck_openings(None, p=_open_prefs([place]), calls=calls)
+        for r in _deck_openings(
+            None, p={**_open_prefs([place]), "program": program}, calls=calls
+        )
         if (only is None or r[0].id == only)
         and not (students and (r[0].id in calls or ages.get(r[0].id, ADULT) >= ADULT))
     ]

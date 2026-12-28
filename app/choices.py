@@ -143,6 +143,8 @@ AGES = [("adult", "18 or older"), ("16-17", "16 or 17"), ("14-15", "14 or 15"),
         ("under", "Under 14")]  # fmt: skip
 # An opening's minimum age; ADULT unless the nonprofit says otherwise
 ADULT = 18
+# the benefits a nonprofit can say its hours may be used for (org.<slug>_hours)
+PROGRAMS = [("calfresh", "CalFresh"), ("medi_cal", "Medi-Cal")]
 MIN_AGES = [(18, "18 and over"), (16, "16 and over"), (14, "14 and over")]
 # What a nonprofit sees of a volunteer after a like. The privacy page says exactly
 # this and org_inbox returns exactly these fields; tests/test_match.py keeps them equal.
