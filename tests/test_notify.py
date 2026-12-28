@@ -38,6 +38,7 @@ from app.db import (
     rate_events,
     shifts,
 )
+from app.ui import like_sent
 from main import app
 
 BASE = "https://causematch.test"
@@ -196,9 +197,40 @@ def test_coordinator_message_texts_the_volunteer_without_the_message(chat, clock
     assert "secret" not in body
 
 
-def test_volunteers_own_messages_send_nothing(chat):
-    chat.vol.post(f"/chat/{chat.match.id}/send", data={"msg": "hello"})
+def test_a_volunteers_message_emails_the_nonprofit_once_per_30_minutes(chat, clock):
+    def wrote():
+        return [m for m in notify.get_emailer().sent if "wrote to you" in m[1]]
+
+    def send():
+        chat.vol.post(f"/chat/{chat.match.id}/send", data={"msg": "which door?"})
+
+    with chat.coord.websocket_connect(f"/org/chat/{chat.match.id}/ws"):
+        registered(chat.match.id)
+        send()
+        assert wrote() == []  # they are reading it
+    send()
+    send()
+    assert len(wrote()) == 1
+    _, _, body = wrote()[0]
+    assert f"/org/chat/{chat.match.id}" in body
+    assert "which door" not in body and "Zelda" not in body
     assert texts() == []
+    clock.advance(minutes=31)
+    send()
+    assert len(wrote()) == 2
+
+
+def test_a_blocked_volunteers_message_emails_nobody(chat):
+    notify.get_emailer().sent.clear()
+    data.block_volunteer(chat.coord.uid, chat.match.id)
+    notify.on_new_message(chat.match.id, chat.vol.uid)
+    assert notify.get_emailer().sent == []
+
+
+def test_a_like_promises_an_email_to_a_volunteer_without_a_number(world):
+    assert like_sent("Org", world.vol.uid).endswith("We'll text you.")
+    profiles.update(id=world.vol.uid, phone=None)
+    assert like_sent("Org", world.vol.uid).endswith("We'll email you.")
 
 
 def test_message_texts_are_throttled_per_match_for_30_minutes(chat, clock):

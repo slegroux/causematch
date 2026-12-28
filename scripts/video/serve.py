@@ -24,7 +24,6 @@ os.environ["CAUSEMATCH_TEENS"] = "1"  # high school students, as on the live sit
 port, db = int(sys.argv[1]), sys.argv[2]
 demo.configure(port, db)  # refuses production and an existing database
 os.environ.pop("CAUSEMATCH_DEMO_MATCHES", None)
-os.environ.pop("CAUSEMATCH_FAKE_SMS")  # as in the beta: email only, no phone numbers
 demo.demo_seed.seed(None)
 import main  # noqa: F401  after seeding, so its startup seeds nothing more
 from app.db import claim_requests

@@ -340,7 +340,9 @@ class Certificate:
 
 class Notification:
     id: int
-    kind: str  # accepted|message|likes|reminder|urgent|auto|cancel|withdrawn
+    kind: (
+        str  # accepted|message|org-message|likes|reminder|urgent|auto|cancel|withdrawn
+    )
     key: str  # unique per logical event, so a repeat or a throttled send is a no-op
     recipient_id: int  # the volunteer's profile id; for "likes", "auto", "cancel" and "withdrawn", the org id
     sent_at: str  # UTC; when this stream's last send was claimed

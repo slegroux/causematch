@@ -124,7 +124,7 @@ def _sync_swipe(req, form):
             # volunteer's daily share of like notices the org sees the like in its inbox.
             if not m.org_blind and security.allow((security.LIKE_NOTICES, uid)):
                 notify.after(req, notify.on_new_like, m.id)
-            notice = like_sent(data.org_name_of(m.opening_id))
+            notice = like_sent(data.org_name_of(m.opening_id), uid)
             if not data.about_asked(uid):  # the one optional card, once
                 more = (
                     f"/onboarding/more?liked={m.opening_id}"  # it shows the notice too

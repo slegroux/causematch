@@ -215,7 +215,7 @@ tour.card(
     "One down",
     [
         ("Three hours. Thirty-seven to go.", 56, "ink", 1),
-        ("Same app. One extra yes.", 56, "brand", 2),
+        ("A parent just says yes first.", 56, "brand", 2),
     ],
-    "Three hours booked, thirty-seven to go. The same app, with one extra yes.",
+    "Three hours booked, thirty-seven to go. Same app as everyone else. A parent just says yes first.",
 )

@@ -205,10 +205,11 @@ def StagingLink(link):
     )
 
 
-def SentPage(email, link=None):
+def SentPage(email, link=None, form="/login", intro=None, aside=None):
     """ "Check your email", after the form (the same page for every address, so it never
     says whether an account holds it): the address it went to, a button that sends the link
-    again to it (the same route, so the same limits), and the way back to the form."""
+    again to it (the same route, so the same limits), and the way back to the form. `form`:
+    the sign-in page it came from, /org/login for nonprofits."""
     return SignInPage(
         "Check your email",
         P(email, cls="break-all text-center text-lg font-bold text-ink"),
@@ -220,18 +221,19 @@ def SentPage(email, link=None):
                 type="submit",
                 cls="uk-btn uk-btn-default w-full h-12 text-lg",
             ),
-            action="/login/send",
+            action=f"{form}/send",
             method="post",
         ),
         P(
-            A("Use another address", href="/login", cls="text-brand font-bold"),
+            A("Use another address", href=form, cls="text-brand font-bold"),
             cls="text-center",
         ),
         P(
             f"The link works once and expires in {data.TOKEN_MINUTES} minutes.",
             cls=TextPresets.muted_sm + " text-center",
         ),
-        intro=SENT,
+        intro=intro or SENT,
+        aside=aside,
     )
 
 

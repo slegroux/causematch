@@ -19,7 +19,7 @@ from app.routes.auth import (
     BAD_LINK,
     ConfirmPage,
     ProviderSignIn,
-    StagingLink,
+    SentPage,
     asked_for,
 )
 from app.ui import (
@@ -39,10 +39,9 @@ ASIDE_LINK = "inline-flex min-h-11 items-center font-bold text-brand"
 SENT = "If that address belongs to a coordinator, a sign-in link is on its way."
 
 
-def EmailForm(email="", error=None, notice=None, link=None):
+def EmailForm(email="", error=None):
     return SignInPage(
         "Nonprofit sign in",
-        StagingLink(link),
         Form(
             Field(
                 "Email",
@@ -65,7 +64,7 @@ def EmailForm(email="", error=None, notice=None, link=None):
         ),
         ProviderSignIn(for_org=True),
         error=error,
-        intro=notice or "Sign in to post volunteer openings.",
+        intro="Sign in to post volunteer openings.",
         aside=Div(
             P(
                 "New here? ",
@@ -76,6 +75,21 @@ def EmailForm(email="", error=None, notice=None, link=None):
                 A("Volunteer sign in", href="/login", cls=ASIDE_LINK),
             ),
             DemoSignIn(volunteer=False),
+            cls="mt-6 text-center text-ink-muted",
+        ),
+    )
+
+
+def OrgSentPage(email, link=None):
+    """The same page for every address, so it never says whether one has an account."""
+    return SentPage(
+        email,
+        link,
+        form="/org/login",
+        intro=SENT,
+        aside=P(
+            "New here? ",
+            A("Add your nonprofit", href="/org/claim", cls=ASIDE_LINK),
             cls="mt-6 text-center text-ink-muted",
         ),
     )
@@ -125,7 +139,7 @@ def link_sent(req, email, sess):
     if is_preview() and not notify.staging_links() and not demo_address(email):
         # A preview with a real emailer for everyone stays demo-only: any other address
         # gets an unknown address's answer and nothing is sent
-        return EmailForm(notice=SENT)
+        return OrgSentPage(email)
     # with SMTP, a preview emails a real address's link (notify.StagingEmailer)
     staging = notify.staging_links() and not notify.real_mail_to(email)
     asked_for(sess, email)
@@ -136,9 +150,9 @@ def link_sent(req, email, sess):
         # else it stays in the fake emailer. An unknown address gets the notice alone.
         profile, is_coordinator = data.staff_by_email(email)
         if profile and (is_coordinator or demo_matches()):
-            return EmailForm(notice=SENT, link=_send_link(email))
+            return OrgSentPage(email, _send_link(email))
     notify.after(req, _send_link, email, limiter=notify.LINK_LIMITER)
-    return EmailForm(notice=SENT)
+    return OrgSentPage(email)
 
 
 @ar("/org/login/demo", methods=["POST"])

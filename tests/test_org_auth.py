@@ -30,6 +30,8 @@ def test_unknown_email_gets_same_message_and_no_email(anon):
     unknown = request_link(anon, "nobody@example.org")
     assert SENT in known.text and SENT in unknown.text
     assert known.status_code == unknown.status_code == 200
+    assert "Check your email" in unknown.text
+    assert known.text.replace("known@", "nobody@") == unknown.text
     assert [m[0] for m in notify.get_emailer().sent] == ["known@example.org"]
 
 
@@ -244,4 +246,5 @@ def test_link_is_sent_after_the_response_and_a_send_failure_changes_nothing(
     known = request_link(anon, email)
     unknown = request_link(anon, "nobody@example.org")
     assert known.status_code == unknown.status_code == 200
-    assert SENT in known.text and known.text == unknown.text
+    assert SENT in known.text
+    assert known.text.replace(email, "nobody@example.org") == unknown.text

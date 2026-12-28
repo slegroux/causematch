@@ -315,8 +315,8 @@ def MoreCard(uid, org=None, error=None):
     """org: the nonprofit the first like went to, confirmed at the top."""
     return VolunteerShell(
         "openings",
-        Alert(like_sent(org), cls=AlertT.success + " mb-4") if org else None,
-        H1("Liked! One quick question", cls=TITLE),
+        Alert(like_sent(org, uid), cls=AlertT.success + " mb-4") if org else None,
+        H1("One quick question", cls=TITLE),
         P(
             "Optional. It helps us see who Causematch reaches.",
             cls="-mt-2 text-sm text-ink-muted",

@@ -515,7 +515,7 @@ Volunteers see a bottom tab bar with **Openings** (`/deck`), **Matches** (`/matc
 | Org profile and media | Org about text and website (https only), a "We can confirm volunteer hours" box (off by default), a logo and a photo of the org's work, and the coordinator's own details. Each opening can have its own photo and a link to the org's own event page. | `GET /org/organization`, `POST /org/organization/{org_id}`, `.../{org_id}/logo`, `.../{org_id}/photo`, `GET /org/openings/{id}/media`, `POST /org/openings/{id}/photo`, `POST /org/openings/{id}/link` | `app/routes/org_profile.py`, `app/photos.py` |
 | Urgent calls (last-minute calls on screen) | From "Short of people? Post a last-minute call" under "More" on an open opening's card, for a shift in the next 48 hours, the coordinator posts "need N more" on an open opening, optionally auto-accepting the first N likes. Limit: 3 calls per org per 24 hours. A call can be stopped early. | `GET/POST /org/openings/{id}/urgent`, `POST /org/openings/{id}/urgent/close` | `app/routes/org.py`, `app/data.py`, `app/notify.py` |
 | Report and block a volunteer | Report or block a volunteer from a match. A block declines pending likes, withdraws an accepted match and silently drops the volunteer's future likes. | `GET/POST /org/matches/{id}/report`, `GET/POST /org/matches/{id}/block` | `app/routes/safety.py` |
-| Email notices | "New volunteer interest" (at most one per org per 15 minutes), "a volunteer was accepted automatically" for urgent calls, "a volunteer can't make" a shift (with their reason, and whether an urgent call went out or could be posted), and "a volunteer withdrew" from an accepted match. The last two never name the volunteer: the link does. All go out after the response is out. | sent by `app/notify.py` | `app/notify.py` |
+| Email notices | "New volunteer interest" (at most one per org per 15 minutes), "a volunteer was accepted automatically" for urgent calls, "a volunteer can't make" a shift (with their reason, and whether an urgent call went out or could be posted), and "a volunteer withdrew" from an accepted match, and "a volunteer wrote to you" when nobody at the nonprofit has that chat open (at most one per match per 30 minutes, never the message itself). The last three never name the volunteer: the link does. All go out after the response is out. | sent by `app/notify.py` | `app/notify.py` |
 
 ### Admin
 
@@ -1134,8 +1134,8 @@ sequenceDiagram
     A->>DB: save message
     A-->>V: pushed over every open socket on the match
     Note over A,T: beside the socket, which takes its next frame at once (notify.after)
-    opt volunteer has no socket open on this match
-        A->>T: "New message from Org", email or text, at most once per match per 30 min
+    opt the other side has no socket open on this match
+        A->>T: "New message from Org" (email or text) or "A volunteer wrote to you" (email), at most once per match and side per 30 min
     end
 ```
 

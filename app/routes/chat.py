@@ -294,6 +294,11 @@ async def _broadcast(match_id, m):
         _sockets.pop(match_id, None)
 
 
+def coordinator_online(match_id):
+    """True while someone at the nonprofit has the chat open on this match."""
+    return any(role == "coordinator" for _, role in _sockets.get(match_id, {}).values())
+
+
 def volunteer_online(match_id, vol_uid):
     """True while the volunteer has the chat open on this match (a live socket)."""
     return any(
