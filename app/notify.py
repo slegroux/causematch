@@ -1270,6 +1270,38 @@ def on_shift_cancelled(shift_id, done):
     )
 
 
+def on_place_changed(match_id):
+    """Called after a coordinator changed where a booked volunteer goes: tells them, and
+    a student's parent, every time. Not a message's notice, which an open chat or one
+    sent in the last half hour holds back."""
+    info = data.match_notice(match_id)
+    if not info or info["status"] != "accepted" or info["silent"]:
+        return
+    uid, key = info["volunteer_id"], f"place:{match_id}:{now().isoformat()}"
+    what = f"{info['opening']} with {info['org']}"
+    place = _where_to_meet(info)
+    body = f"{info['org']} updated where to meet for {info['opening']}." + (
+        place or "\n\nThere is no address now: ask in the chat."
+    )
+    chat = f"{public_base_url()}/chat/{match_id}"
+    _tell(
+        "place",
+        key,
+        uid,
+        f"New place to meet for {what}: {chat}",
+        f"New place to meet: {info['opening']}",
+        f"{body}\n\nQuestions? Ask them: {chat}",
+    )
+    if place:
+        _tell_parent(
+            "parent",
+            f"parent-{key}",
+            uid,
+            f"New place to meet: {info['opening']}",
+            f"The place to meet for {_child(uid)}'s shift has changed: {what}.{place}",
+        )
+
+
 def on_hours_confirmed(shift_id):
     """Called after a coordinator marks a shift: thanks the volunteer for the hours just
     confirmed, once per shift (a later correction shows on their Hours page only)."""

@@ -567,7 +567,7 @@ def privacy():
             "whose opening the student likes also sees the age group and that a "
             "parent agreed.",
             "The parent gets an email when a shift is "
-            "booked (with where to meet) or cancelled. They can withdraw from any of those emails: "
+            "booked (with where to meet) or cancelled, or the place changes. They can withdraw from any of those emails: "
             "upcoming shifts are cancelled and the student can't like openings any more.",
             "Deleting the student's account erases the parent's email, name and answer. If "
             "the parent had said no or withdrawn, we keep a one-way keyed hash of the "

@@ -1349,7 +1349,7 @@ def _sync_edit_opening_save(req, opening_id, form):
         # going to the wrong door is worse than one more email
         if "where to meet" in told:
             for match_id in data.booked_matches(uid, o.id):
-                notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+                notify.after(req, notify.on_place_changed, match_id)
     except PermissionError:
         return Refusal(403)
     return Redirect("/org")

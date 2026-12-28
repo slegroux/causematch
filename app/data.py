@@ -4891,7 +4891,8 @@ def sms_opted_out(uid):
 
 def match_notice(match_id):
     """{"volunteer_id", "org_id", "org", "opening", "status", "screening_pending",
-    "silent"} of a match, or None."""
+    "silent", "meeting_place"} of a match, or None. meeting_place is for a booked
+    volunteer's notices only."""
     try:
         m = _db.matches[match_id]
         o = _db.openings[m.opening_id]
@@ -4908,6 +4909,7 @@ def match_notice(match_id):
         "screening_pending": m.screening_status == "pending",
         # a blocked volunteer's like never reaches the org; a deactivated org sends nothing
         "silent": bool(m.org_blind or org.deactivated_at),
+        "meeting_place": o.meeting_place,
     }
 
 
@@ -4944,21 +4946,13 @@ def due_reminders(first, last):
 
 
 def shift_notice(shift_id):
-    """match_notice's keys and the shift's "match_id", "starts_at" and
-    "meeting_place", or None."""
+    """match_notice's keys and the shift's "match_id" and "starts_at", or None."""
     try:
         sh = _db.shifts[shift_id]
     except NotFoundError:
         return None
     info = match_notice(sh.match_id)
-    return info and {
-        **info,
-        "match_id": sh.match_id,
-        "starts_at": sh.starts_at,
-        "meeting_place": _db.openings[
-            _db.matches[sh.match_id].opening_id
-        ].meeting_place,
-    }
+    return info and {**info, "match_id": sh.match_id, "starts_at": sh.starts_at}
 
 
 # --- trust and safety: reports, blocks, suspension, org verification, deletion ---------------

@@ -20,6 +20,7 @@ from app.db import (
     causes,
     matches,
     messages,
+    notifications,
     openings,
     orgs,
     profiles,
@@ -1000,6 +1001,7 @@ def test_where_to_meet_shows_only_through_a_booked_shift_ahead(coord):
     edit(coord, openings[o.id], meeting_place="99 Example Ave")
     assert "99 Example Ave" in v.get("/matches").text
     assert any("where to meet" in x.body for x in messages())
+    assert notifications.count_where("kind = 'place'") == 1
     data.withdraw(v.uid, m.id)
     assert "99 Example Ave" not in "".join(
         v.get(p).text for p in ("/matches", "/history", f"/chat/{m.id}")

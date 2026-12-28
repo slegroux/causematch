@@ -502,6 +502,22 @@ def test_the_reminder_says_where_to_meet(world, clock, anon):
     assert "Where to meet: 12 Example St" in notify.get_emailer().sent[-1][2]
 
 
+def test_a_new_place_is_emailed_even_with_the_chat_open_or_just_messaged(
+    chat, clock, monkeypatch
+):
+    profiles.update(id=chat.vol.uid, phone=None, email="zelda@example.org")
+    monkeypatch.setattr("app.routes.chat.volunteer_online", lambda *_: True)
+    o = openings[chat.match.opening_id]
+    tomorrow = (datetime.now(notify.LA) + timedelta(days=1)).strftime(FMT)
+    shifts.update(id=shifts()[0].id, starts_at=tomorrow)
+    for place in ("12 Example St", "99 Example Ave"):
+        data.update_opening(chat.coord.uid, o.id, meeting_place=place)
+        assert data.booked_matches(chat.coord.uid, o.id) == [chat.match.id]
+        clock.at += timedelta(minutes=1)
+        notify.on_place_changed(chat.match.id)
+        assert f"Where to meet: {place}" in notify.get_emailer().sent[-1][2]
+
+
 def test_confirmed_hours_thank_the_volunteer_once_with_the_total(world):
     accept(world.coord, world.match)
     profiles.update(id=world.vol.uid, phone=None, email="zelda@example.org")

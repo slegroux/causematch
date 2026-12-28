@@ -181,6 +181,9 @@ def test_the_whole_story_over_the_pages(new_user, coord):
     coord.post(f"/org/chat/{m.id}/send", data={"msg": "Bring water"})
     new_user.post(f"/chat/{m.id}/send", data={"msg": "Will do"})
     assert "Shift booked" in sent_to(PARENT)[-1][0]  # the chat stays between them
+    openings.update(id=o.id, meeting_place="99 Example Ave")
+    notify.on_place_changed(m.id)
+    assert "Where to meet: 99 Example Ave" in sent_to(PARENT)[-1][1]
     (shift,) = shifts(where="match_id = ?", where_args=[m.id])
     coord.post(f"/org/shifts/{shift.id}/cancel")
     assert "Shift cancelled" in sent_to(PARENT)[-1][0]
