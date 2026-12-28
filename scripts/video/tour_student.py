@@ -28,54 +28,73 @@ tour.card(
 
 @off
 def door(t):
-    t.sign_in(t.phone, "jamie@example.org", "/login")
-    t.phone.wait_for_url("**/onboarding")
+    t.go(t.phone, "/")
 
 
 @beat(
     "Signing up",
     "phone",
-    "An age group, never a date of birth.",
-    "Jamie signs up in the same app as everyone else. One extra question: how old are "
-    "you? An age group is enough. No date of birth.",
+    "“In high school?” shows only openings for students.",
+    "Jamie types a ZIP code, and taps, in high school? Now the list holds only openings "
+    "that welcome students. And you can look without an account.",
 )
-def age(t):
+def look(t):
     p = t.phone
-    t.type_in(p, p.locator("input[name=first_name]"), "Jamie", 80)
+    t.type_in(p, p.locator("[name=zip]"), "90034", 80)
+    t.tap(p, p.get_by_role("button", name="See openings"))
+    p.wait_for_url("**/openings")
+    t.tap(p, p.get_by_role("link", name="In high school? See yours"))
+    p.wait_for_url("**students=1")
+    t.line(3)
+    t.show(
+        p, p.locator(".cm-browse-card", has_text=SATURDAY).get_by_text(SATURDAY).first
+    )
+
+
+@beat(
+    "Signing up",
+    "phone",
+    "An age group, never a date of birth. And a parent's email.",
+    "This one's made for them: a Saturday at the pantry. Jamie taps Like. A first name, "
+    "and an age group, never a date of birth. And one more thing: a parent's email. Not "
+    "Jamie's other email. We check for that.",
+)
+def join(t):
+    p = t.phone
+    like_ = p.locator(".cm-browse-card", has_text=SATURDAY).get_by_role(
+        "link", name="Like"
+    )
+    t.smooth_to(p, like_)
     t.line(2)
+    t.tap(p, like_)
+    p.wait_for_url("**/openings/*")
+    t.type_in(p, p.locator("input[name=first_name]"), "Jamie", 60)
     pick = p.locator("select[name=age]")
     t.show(p, pick)
-    t.hold(0.6)
     pick.select_option("16-17")
-
-
-@beat(
-    "Signing up",
-    "phone",
-    "A parent's or guardian's email.",
-    "And one more thing: a parent's email. Not Jamie's other email. We check for that.",
-)
-def parent_email(t):
-    p = t.phone
-    t.type_in(p, p.locator("input[name=parent_email]"), PARENT, 60)
+    t.line(4)
+    t.type_in(p, p.locator("input[name=parent_email]"), PARENT, 45)
+    t.line(5)
+    t.type_in(p, p.locator("input[name=email]"), "jamie@example.org", 30)
+    t.tap(p, p.locator("input[name=consent]"))
 
 
 @beat(
     "Signing up",
     "phone",
     "Look around now. Liking waits for a yes.",
-    "Jamie can look around right away, and sees only openings that welcome sixteen year "
-    "olds. But tap the heart, and the app says: ask your parent first.",
+    "One emailed link, one last tap, and Jamie is in. But the heart still waits. Tap it, "
+    "and the app says: ask your parent first.",
 )
 def waiting(t):
     p = t.phone
-    p.get_by_label("Neighborhood or ZIP").fill("Palms")
-    t.tap(p, p.locator("label:has(input[name='cause_food-insecurity'][value=love])"))
-    t.tap(p, p.locator("input[name=consent]"))
-    t.tap(p, p.get_by_role("button", name="Start swiping"))
-    p.wait_for_url("**/deck")
-    t.point(p, p.get_by_text("Waiting for your parent or guardian").first)
+    send = p.get_by_role("button", name="Like", exact=True)
+    t.emailed("jamie@example.org", lambda: t.tap(p, send), p)
+    t.tap(p, p.get_by_role("button", name="Sign up", exact=True))
+    p.wait_for_url("**/deck**")
     t.line(2)
+    t.point(p, p.get_by_text("Waiting for your parent or guardian").first)
+    t.line(3)
     t.tap(p, p.get_by_role("button", name="Like").first)
     p.get_by_text("once your parent or guardian says yes").first.wait_for()
 
@@ -132,8 +151,7 @@ def find_it(t):
     "The first like",
     "phone",
     "Now the heart works.",
-    "Now the heart works. And look at this one: a Saturday at the pantry, made for high "
-    "school students. Jamie taps.",
+    "Now the heart works. And there it is again: that Saturday at the pantry. Jamie taps.",
 )
 def like(t):
     p = t.phone

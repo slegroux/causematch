@@ -100,8 +100,7 @@ good take can be composed again and again.
 A shift can only be marked attended once it has started, and a recording can't wait for
 that. The `attend` beat moves the one shift's start two days into the past (9 am Los
 Angeles time) directly in the throwaway database (`days_pass()` in `record.py`), and the
-narration says "after the shift". The opening is posted for the next Saturday at 9 am (so
-Riley's card shows the "You're free Sat mornings" reason), which means the date on the
+narration says "after the shift". The opening is posted for the next Saturday at 9 am, which means the date on the
 schedule after the move is earlier than the one on Riley's card: the narration stays
 neutral about how many days passed. `days_pass()` refuses to run in production, on a path
 inside the repo, or on a database without the demo seed; it opens the file read-write only
@@ -148,7 +147,7 @@ The repo is public. The video uses the demo seed (`app/demo_seed.py`) and made-u
 
 ## The short cut
 
-`beats-short.json` makes `demo-short.mp4` (about 1 minute 11 seconds, for the website's hero)
+`beats-short.json` makes `demo-short.mp4` (about a minute, for the website's hero)
 from the same recording as the full video: no second take and no second story in
 `record.py`. Each beat has its own, shorter voice line (voiced into `voice-short/`) and lasts
 as long as that line plus a tail, and takes its footage from a beat of the recording:
@@ -202,10 +201,10 @@ emails included (`coming`, `last_minute`, `call_live`).
 
 ## Timing
 
-The result of one run (2026-12-27): the full video 2:42, 1920x1080; the short cut 1:02.
-The tours: volunteer 4:00, nonprofit 3:59, high school students 1:48, admin 2:01. Recording
+The result of one run (2026-12-28): the full video 2:44, 1920x1080; the short cut 1:00.
+The tours: volunteer 4:08, nonprofit 4:08, high school students 1:54, admin 2:01. Recording
 takes as long as the video, since the voice lines pace it, and composing both demo videos
-about 40 seconds. The volunteer appears at about 1:00 in the full video. When the length
+about 40 seconds. The volunteer appears at about 1:06 in the full video. When the length
 changes, change it in `site/index.html` too (four places).
 
 The README's picture, `docs/assets/demo-video.jpg`, is `demo-poster.jpg` with a play button

@@ -219,6 +219,23 @@ def post_when(t):
 @beat(
     "Posting an opening",
     "org",
+    "Your choice: let a like book the shift at once.",
+    "Short of time? Tick, book volunteers automatically, and a like becomes a booked "
+    "shift, until your spots are full. Pat likes to choose, so it stays off.",
+)
+def post_auto(t):
+    p = t.org
+    box = p.get_by_text("Book volunteers automatically").first
+    t.show(p, box)
+    t.line(2)
+    t.tap(p, box)
+    t.line(3)
+    t.tap(p, box)
+
+
+@beat(
+    "Posting an opening",
+    "org",
     "Need a background check? Use your own, with your own link.",
     "Need a background check first? Tick the box, pick the kind, and add your own link. "
     "You run it, your way, with the provider you already use. Causematch never sees the "

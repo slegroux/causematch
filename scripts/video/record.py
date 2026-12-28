@@ -172,11 +172,11 @@ def story(vol, org, adm, gst):
     adm.wait_for_url("**/admin")
     adm.goto("/admin/claims")
     org.goto("/org/claim")
-    vol.goto("/login")
+    vol.goto("/")
     for p, xy in ((vol, (195, 560)), (org, (640, 420)), (adm, (640, 420))):
         p.mouse.move(*xy)
 
-    # the front page: one place to start, two doors
+    # the front page: a ZIP code for volunteers, a door for nonprofits
     beat("front")
     gst.goto("/")
     gst.mouse.move(640, 420)
@@ -290,52 +290,47 @@ def story(vol, org, adm, gst):
         org, org.get_by_role("link", name="Edit").first
     )  # the new opening is editable
 
-    # 4. Riley signs up with an email address and opens the emailed link
+    # 4. Riley looks around with a ZIP code: no account yet
     beat("register")
     hold(0.6)
-    before = email_count()
-    type_in(vol, vol.get_by_label("Email"), "riley@example.org", 40)
-    tap(vol, vol.get_by_role("button", name="Email me a link"))
-    link = link_after(before, "r***@e", "/login/verify")
-    hold(1.2)  # the "check your email" page
-    vol.goto(link)
-    hold(0.5)
-    tap(vol, vol.get_by_role("button", name="Sign in"))
-    vol.wait_for_url("**/onboarding")
+    type_in(vol, vol.locator("[name=zip]"), "90026", 90)
+    tap(vol, vol.get_by_role("button", name="See openings"))
+    vol.wait_for_url("**/openings")
+    garden = vol.locator(".cm-browse-card", has_text="Silver Lake Garden Friends")
+    garden.wait_for()
 
-    # 5. onboarding
+    # 5. Jordan's opening, and a Like
+    beat("like")
+    smooth_to(vol, garden.get_by_text("Weed and water").first)
+    mark("deck")
+    chip = garden.get_by_text("Confirms your hours")
+    hold(3.2)
+    point(vol, chip.first)
+    hold(1.6)
+    heart = garden.get_by_role("link", name="Like")
+    smooth_to(vol, heart)
+    tap(vol, heart)
+    mark("liked")
+    vol.wait_for_url("**/openings/*")
+
+    # 6. the short form, then the emailed link signs up and sends the like
     beat("onboard")
-    hold(0.4)
-    type_in(vol, vol.locator("input[name=first_name]"), "Riley", 80)
+    first = vol.locator("input[name=first_name]")
+    smooth_to(vol, first)
+    type_in(vol, first, "Riley", 70)
     vol.locator("select[name=age]").select_option("adult")
-    type_in(vol, vol.get_by_label("Neighborhood or ZIP"), "90026", 90)
-    for slug in ("environment-parks", "food-insecurity"):
-        loc = vol.locator(f"label:has(input[name='cause_{slug}'][value=love])")
-        smooth_to(vol, loc)
-        tap(vol, loc)
-    consent = vol.locator("input[name=consent]")
-    smooth_to(vol, consent)
-    tap(vol, consent)
-    tap(vol, vol.get_by_role("button", name="Start swiping"))
-    vol.wait_for_url("**/deck")
-
-    # 6. free times
-    beat("times")
-    hold(0.4)
-    tap(vol, vol.get_by_role("link", name="Me").last)
-    vol.wait_for_url("**/profile")
-    tap(vol, vol.get_by_role("link", name="Preferences").first)
-    vol.wait_for_url("**/me/preferences")
-    smooth_to(vol, vol.locator("input[name=availability]").first)
-    for slot in ("sat_morning", "sun_morning", "wed_evening"):
-        box = vol.locator(f"input[name=availability][value={slot}]")
-        label = vol.locator(f"label:has(input[name=availability][value={slot}])")
-        target = label if label.count() else box
-        point(vol, target)
-        target.click(force=True)
-        hold(0.3)
-    tap(vol, vol.get_by_role("button", name="Save", exact=True))
-    vol.wait_for_url("**saved=1**")
+    type_in(vol, vol.locator("input[name=email]"), "riley@example.org", 35)
+    tap(vol, vol.locator("input[name=consent]"))
+    beat("confirm")
+    before = email_count()
+    tap(vol, vol.get_by_role("button", name="Like", exact=True))
+    link = link_after(before, "r***@e", "/login/verify")
+    hold(1.0)  # the "check your email" page
+    vol.goto(link)
+    hold(0.8)
+    tap(vol, vol.get_by_role("button", name="Sign up and like it"))
+    vol.wait_for_url("**/deck**")
+    hold(1.2)  # "Liked! When Silver Lake Garden Friends says yes, it's a match."
 
     # 7. Riley needs hours confirmed (one checkbox); the deck then shows only nonprofits
     # that do
@@ -359,32 +354,6 @@ def story(vol, org, adm, gst):
     tap(vol, vol.get_by_role("link", name="Openings").last)
     vol.wait_for_url("**/deck**")
     hold(0.6)
-
-    # 8. the deck: Jordan's opening, with its reasons; like it
-    beat("like")
-    hold(0.6)
-    for _ in range(12):
-        card = vol.locator("[data-swipe-card]").first
-        if "Silver Lake Garden Friends" in card.inner_text():
-            break
-        tap(vol, vol.get_by_role("button", name="Pass").first)
-        hold(1.0)
-    else:
-        raise RuntimeError("Jordan's opening never came up in Riley's deck")
-    card.get_by_text("Confirms your hours").wait_for()
-    card.get_by_text("You're free Sat mornings").wait_for()  # the reason chips
-    mark("deck")
-    hold(6.8)  # the reasons are read out; the heart is tapped as the line says so
-    tap(vol, vol.get_by_role("button", name="Like").first)
-    mark("liked")
-    # a first like asks two optional questions: skip them, back to the deck
-    vol.wait_for_url("**/onboarding/more**", timeout=8000)
-    hold(1.5)  # "Liked! When Silver Lake Garden Friends says yes, it's a match."
-    tap(vol, vol.get_by_role("button", name="Skip"))
-    vol.wait_for_url("**/deck**")
-    hold(0.6)
-    vol.reload()  # the deck drops the liked notice, so the takeover stands alone
-    hold(0.4)
 
     # 9. Jordan's inbox
     beat("inbox")

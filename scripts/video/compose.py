@@ -594,7 +594,7 @@ subprocess.run(
 
 # the poster: a still from just after the beat's "poster" mark, both screens on show. A tour
 # has no such mark: its poster is taken 3 seconds into one of these beats
-TOUR_POSTERS = {"card_", "home", "check"}
+TOUR_POSTERS = {"card_", "home", "check", "like"}
 poster_at = 0.0
 cum = 0.0
 for p, b in zip(segments, BEATS, strict=True):
