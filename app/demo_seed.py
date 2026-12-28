@@ -648,7 +648,7 @@ def _students(coord, org, opening_ids):
         cause=json.loads(org.causes)[0],
         lat=org.lat,
         lon=org.lon,
-        neighborhood="Sawtelle",
+        neighborhood=_hood(org),
         starts_at=f"{saturday}T10:00",
         recurrence="weekly",
         duration_minutes=180,
@@ -887,7 +887,7 @@ def _urgent_call(coord, org, first, sample=False):
             cause=json.loads(org.causes)[0],
             lat=org.lat,
             lon=org.lon,
-            neighborhood="Sawtelle",
+            neighborhood=_hood(org),
             starts_at=(datetime.now(LA) + timedelta(days=12)).strftime(
                 "%Y-%m-%dT10:00"
             ),
@@ -927,7 +927,7 @@ def _screening_opening(coord, org, sample=False):
         cause=json.loads(org.causes)[0],
         lat=org.lat,
         lon=org.lon,
-        neighborhood="Sawtelle",
+        neighborhood=_hood(org),
         starts_at=f"{sunday}T10:00",
         recurrence="weekly",
         duration_minutes=120,
@@ -941,6 +941,20 @@ def _screening_opening(coord, org, sample=False):
         screening_note="Sample: fill in the short form on our screening partner's site. "
         "We pay for it, and it takes two or three days.",
     )
+
+
+def _hood(org):
+    """The neighborhood the org's own seeded openings name, so a sample opening put at
+    the org's point is labelled with where that is."""
+    from app.db import openings
+
+    first = openings(
+        where="org_id = ? AND NOT remote AND neighborhood != ''",
+        where_args=[org.id],
+        order_by="id",
+        limit=1,
+    )
+    return first[0].neighborhood if first else ""
 
 
 def _instant_opening(coord, org, sample=False):
@@ -959,7 +973,7 @@ def _instant_opening(coord, org, sample=False):
         cause=json.loads(org.causes)[0],
         lat=org.lat,
         lon=org.lon,
-        neighborhood="Sawtelle",
+        neighborhood=_hood(org),
         starts_at=f"{saturday}T13:00",
         recurrence="weekly",
         duration_minutes=120,

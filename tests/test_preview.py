@@ -1079,6 +1079,11 @@ def test_seed_preview_loads_the_seed_dir_and_the_demos_people(
     (held,) = openings(where="title = ?", where_args=[flagged])
     assert held.screening_required and held.screening_kind == "background_check"
     assert held.org_id == harvest.id and held.id != call.opening_id  # not the call
+    # placed at the org's point, so labelled with its neighborhood
+    (meal,) = openings(
+        where="title = ?", where_args=["Sample: Restock the pantry shelves"]
+    )
+    assert held.neighborhood == meal.neighborhood != "Sawtelle"
     assert openings(where="title = ?", where_args=["Sample: Sort cans"])[0].photo_key
     sam = [p for p in profiles() if p.display_name == "Sam"]
     assert len(sam) == 1 and sam[0].photo_key
