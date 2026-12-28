@@ -132,6 +132,9 @@ def deploy(tmp_path, script="deploy_production.sh", **env):
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / "gcloud").write_text(GCLOUD)
     (bin_dir / "gcloud").chmod(0o755)
+    # never the real one: a deploy ends by making a public release
+    (bin_dir / "gh").write_text('#!/bin/sh\nprintf "gh %s\\n" "$*" >> "$LOG"\n')
+    (bin_dir / "gh").chmod(0o755)
     log.write_text("")
     path = f"{bin_dir}:/usr/bin:/bin"
     assert shutil.which("gcloud", path=path) == str(bin_dir / "gcloud")
@@ -383,3 +386,67 @@ def test_alerts_are_only_made_with_apply_and_only_when_missing(tmp_path):
     ]
     for p in policies:
         assert p["notificationChannels"] == ["projects/p/notificationChannels/1"]
+
+
+def test_a_release_is_named_by_the_day_and_made_once_per_commit(tmp_path):
+    """scripts/release.sh on a throwaway repo, with a fake gh."""
+    bin_dir, log = tmp_path / "bin", tmp_path / "gh.log"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOG"\n')
+    (bin_dir / "date").write_text("#!/bin/sh\necho 2027-01-05\n")
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    log.write_text("")
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "LOG": str(log),
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    repo = tmp_path / "repo"
+
+    def git(*args, cwd=repo):
+        who = ("-c", "user.name=T", "-c", "user.email=t@example.org")
+        subprocess.run(["git", *who, *args], cwd=cwd, env=env, check=True)
+
+    def commit(name):
+        (repo / name).write_text(name)
+        git("add", "-A")
+        git("commit", "-qm", name)
+
+    def release():
+        log.write_text("")
+        r = subprocess.run(
+            ["bash", str(repo / "scripts/release.sh"), "rev-1"],
+            check=False,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return r.returncode, log.read_text()
+
+    git("init", "-q", "--bare", "-b", "main", str(tmp_path / "origin"), cwd=tmp_path)
+    git("clone", "-q", str(tmp_path / "origin"), str(repo), cwd=tmp_path)
+    (repo / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/release.sh", repo / "scripts")
+    commit("one")
+    git("push", "-q", "origin", "HEAD:main")
+
+    rc, made = release()
+    assert rc == 0 and made.startswith("release create 2027-01-05 --target ")
+    assert "rev-1" in made and "--generate-notes" not in made  # the first one
+    git("tag", "2027-01-05")
+    assert release() == (0, "")  # this commit has its release
+
+    commit("two")
+    rc, made = release()
+    assert rc == 1 and made == ""  # not on main yet
+    git("push", "-q", "origin", "HEAD:main")
+    rc, made = release()
+    assert rc == 0 and made.startswith("release create 2027-01-05.2 ")
+    assert "--generate-notes --notes-start-tag 2027-01-05" in made
+
+    (repo / "stray").write_text("x")
+    rc, made = release()
+    assert rc == 1 and made == ""

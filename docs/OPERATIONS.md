@@ -352,6 +352,10 @@ BUCKET=$PROJECT-litestream   # the script's default LITESTREAM_BUCKET
 
 Every later deploy is step 5's command again. Startup runs pending migrations before the new revision serves, and they stay applied if its start then fails, while the previous revision keeps serving on that schema: **every migration must be safe for the release before it** (Schema changes, below).
 
+**Releases.** Each production deploy ends by making a [GitHub release](https://github.com/slegroux/causematch/releases) (`scripts/release.sh`), named by the day in Los Angeles (`2026-12-27`, then `2026-12-27.2`). It lists the titles of the pull requests merged since the last one, and the Cloud Run revision. Releases are public, so a pull request's title never names a real nonprofit or person. A release is a record, not an undo button: read the next paragraphs before going back to one. If a release fails, the deploy still stands: run `scripts/release.sh <revision>` from the deployed commit.
+
+**Before rolling back**, compare the two releases' `app/migrations/` and `app/db.py`. A release can't read a database to which a newer one added a column (it stops with `unexpected keyword argument`), so after such a deploy, fix forward instead. And never go back to a release from before student sign-up (#105) once students exist.
+
 To roll back the code, send the traffic to the previous revision:
 
 ```sh
