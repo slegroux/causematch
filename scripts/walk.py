@@ -77,6 +77,8 @@ class Walk:
         self.size = size
         self.name, self.browser, self.log, self.shots = name, browser, log, shots
         self.base = base  # with no log, a deployed preview
+        # near the sample nonprofit: the deployed preview's one is downtown
+        self.zip = "90025" if log else "90012"
         self.trouble, self.expected, self.lines, self.failed = [], set(), [], 0
         self.stuck = False
 
@@ -158,7 +160,7 @@ def volunteer(w):
 
     def front_door():
         w.go(p, "/")
-        p.locator("[name=zip]").fill("90025")
+        p.locator("[name=zip]").fill(w.zip)
         w.press(p, "See openings")
         w.sees(p, "soonest first", "Pack weekend lunches")
         w.press(p, "Try it as a volunteer")
@@ -375,7 +377,7 @@ def browse(w):
 
     def search(who):
         w.go(who, "/")
-        who.locator("[name=zip]").fill("90025")
+        who.locator("[name=zip]").fill(w.zip)
         w.press(who, "See openings")
         w.sees(who, "soonest first")
 
