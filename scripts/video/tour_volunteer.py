@@ -3,6 +3,7 @@
 from tours import PAT, Tour
 
 tour = Tour()
+tour.students = True
 beat, off = tour.beat, tour.off
 PANTRY, PICKUPS = "Sort and pack pantry boxes", "Help with Sunday food pickups"
 
@@ -58,6 +59,7 @@ def form_where(t):
     p = t.phone
     t.line(2)
     t.type_in(p, p.locator("input[name=first_name]"), "Riley", 80)
+    p.locator("select[name=age]").select_option("adult")
     t.line(3)
     t.type_in(p, p.get_by_label("Neighborhood or ZIP"), "Palms", 90)
     t.line(4)

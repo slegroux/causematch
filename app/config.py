@@ -51,8 +51,8 @@ def collect_phone(env=os.environ):
 
 def teens_on(env=os.environ):
     """CAUSEMATCH_TEENS=1 lets 14 to 17 year olds sign up with a parent's yes, and lets a
-    nonprofit open an opening to them. Off by default everywhere, production included,
-    until the under-18 rules are approved. Off only stops new ones: a student's account
+    nonprofit open an opening to them. Off unless set; scripts/deploy_production.sh and
+    deploy_preview.sh set it. Off only stops new ones: a student's account
     that exists keeps every limit (data.py never reads this to relax one), and can't like."""
     return env.get("CAUSEMATCH_TEENS") == "1"
 

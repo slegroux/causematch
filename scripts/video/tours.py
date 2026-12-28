@@ -162,6 +162,8 @@ class Player:
         """Sign a new volunteer up, off camera."""
         self.sign_in(page, email, "/login")
         page.locator("input[name=first_name]").fill(first)
+        if (age := page.locator("select[name=age]")).count():
+            age.select_option("adult")
         page.get_by_label("Neighborhood or ZIP").fill(place)
         page.locator("label:has(input[name=verified_hours])").click()
         page.locator("input[name=last_name]").fill(last)
