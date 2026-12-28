@@ -296,9 +296,6 @@ def JoinPage(c, f, zip_known, error=None):
             P(c["org"], cls="font-semibold text-ink-muted"),
             Facts(c),
             P(c["about"], cls="whitespace-pre-line text-ink") if c["about"] else None,
-            P(c["notes"], cls="whitespace-pre-line text-sm text-ink-muted")
-            if c["notes"]
-            else None,
             P(ORIENTATION_WORDS[c["orientation"]], cls="text-sm font-semibold text-ink")
             if c["orientation"] in ORIENTATION_WORDS
             else None,
@@ -369,6 +366,9 @@ def JoinPage(c, f, zip_known, error=None):
                 ),
             ),
             Hidden(name="call_id", value=str(c["call_id"])) if c["call_id"] else None,
+            Hidden(name="books", value="1")
+            if c["booked"] and not c["call_id"]
+            else None,
             LabelCheckboxX(
                 Span(
                     "I agree to the "
@@ -436,7 +436,16 @@ def _sync_join(req, sess, opening_id, form):
     them. The answer is the same whether or not the address has an account."""
     if not _allowed(req):
         return security.too_many()
-    keys = ("first_name", "age", "parent_email", "email", "zip", "consent", "call_id")
+    keys = (
+        "first_name",
+        "age",
+        "parent_email",
+        "email",
+        "zip",
+        "consent",
+        "call_id",
+        "books",
+    )
     f = {k: form.get(k, "").strip()[:254] for k in keys}
     raw_email = form.get("email", "").strip()
     zip_known = _near(sess)[0] == f["zip"] and bool(f["zip"])
@@ -486,6 +495,7 @@ def _sync_join(req, sess, opening_id, form):
     wish = {
         "opening_id": opening_id,
         "call_id": c["call_id"] if f["call_id"] == str(c["call_id"]) else None,
+        "books": f["books"] == "1",
         "first_name": f["first_name"],
         "age": age,
         "parent_email": parent,

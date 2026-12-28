@@ -100,7 +100,12 @@ def like_chosen(req, uid, wish, parent=""):
     opening_id = wish["opening_id"]
     try:
         m = data.swipe_created(
-            uid, opening_id, True, call_id=wish["call_id"], chosen=True
+            uid,
+            opening_id,
+            True,
+            call_id=wish["call_id"],
+            chosen=True,
+            books=wish["books"],
         )
     except data.CallPosted:  # its time changed since: its card says so first
         return Redirect(f"/deck?card={opening_id}")
@@ -135,6 +140,7 @@ def _sync_swipe(req, form):
             today,
             view,
             int(call) if re.fullmatch(r"[0-9]{1,18}", call) else None,
+            books=form.get("books") == "1",
         )
     except data.CallPosted as e:
         # an urgent call went up since the card was drawn: show its card, record nothing

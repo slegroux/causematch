@@ -117,6 +117,8 @@ def WishLines(wish, new):
     student = new and wish["age"] != "adult"
     # a demo hides a tester's like from its nonprofits (data._hidden_in_demo): never booked
     books = bool(c and c["booked"]) and not student and not demo_matches()
+    if c and not c["call_id"]:
+        books = books and wish["books"]
     what = (
         "That opening isn't available any more, but there are others."
         if not c
@@ -124,11 +126,12 @@ def WishLines(wish, new):
     )
     lines = [
         P(what, cls="font-bold text-ink"),
-        P(c["booked"].replace("Like and", "Tap and"), cls="text-ink")
+        P(c["booked"].replace("Like to book", "Tap to book"), cls="text-ink")
         if books
         else None,
         P(
-            f"You're signing up as {wish['first_name']}, {dict(AGES)[wish['age']]}. "
+            f"You're signing up as {wish['first_name']}, {dict(AGES)[wish['age']]}, "
+            f"near {wish['zip']}. "
             "You agreed to the ",
             A("privacy policy", href="/privacy", cls="underline"),
             ".",
@@ -602,7 +605,9 @@ def _sync_demo_sign_in(req, sess, student, liked=""):
     uid = demo_volunteer(DEMO_PHONE, student=student and teens_on())
     signed_in = sign_in(sess, data.get_profile(uid))
     if re.fullmatch(r"[0-9]{1,18}", liked):
-        return like_chosen(req, uid, {"opening_id": int(liked), "call_id": None})
+        return like_chosen(
+            req, uid, {"opening_id": int(liked), "call_id": None, "books": True}
+        )
     return signed_in
 
 

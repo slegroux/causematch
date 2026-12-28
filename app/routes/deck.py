@@ -284,13 +284,14 @@ def RoundButton(label, liked, icon, cls):
     )
 
 
-def SwipeButtons(opening_id, today=False, call_id=None):
+def SwipeButtons(opening_id, today=False, call_id=None, books=False):
     """call_id: the urgent call the card shows, so a like just after it fills still
-    counts toward it."""
+    counts toward it. books: the card says a like books it."""
     return PlainForm(
         Hidden(name="opening_id", value=str(opening_id)),
         Hidden(name="today", value="1") if today else None,
         Hidden(name="call_id", value=str(call_id)) if call_id else None,
+        Hidden(name="books", value="1") if books else None,
         RoundButton(
             "Pass",
             "0",
@@ -696,7 +697,9 @@ def DeckArea(uid, today=False, view=None, notice=None, first=None, sheet=None):
                     FilterSheet(uid, today, count, view),
                     cls="pointer-events-auto",
                 ),
-                SwipeButtons(c["id"], today, c["call_id"]),
+                SwipeButtons(
+                    c["id"], today, c["call_id"], bool(c["booked"] and not c["call_id"])
+                ),
                 Span(cls="w-12", aria_hidden="true"),  # keeps Pass and Like centred
                 cls="flex items-center justify-center gap-6",
             ),

@@ -419,7 +419,7 @@ def browse(w):
     def book_at_once():
         search(d)
         like_card(d, "Pack weekend lunches")
-        w.sees(d, "Like and you're booked")
+        w.sees(d, "Like to book it at once")
         w.press(d, "Try it as a volunteer")
         d.wait_for_url("**/chat/**")
         w.go(d, "/history")

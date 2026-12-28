@@ -47,10 +47,18 @@ def near(client, zip_code=ZIP):
     return client.post("/openings", data={"zip": zip_code})
 
 
+def shown(client, opening_id):
+    """The hidden fields of an opening's page: what its card promised."""
+    page = client.get(f"/openings/{opening_id}").text
+    return {"books": "1"} if 'name="books"' in page else {}
+
+
 def like(client, opening_id, **fields):
     """Like signed out, then open the emailed link and press its button in another
     browser: (the confirm page, where it lands, that browser)."""
-    sent = client.post(f"/openings/{opening_id}", data={**FORM, **fields})
+    sent = client.post(
+        f"/openings/{opening_id}", data={**FORM, **shown(client, opening_id), **fields}
+    )
     assert "Check your email" in sent.text, sent.text
     other = TestClient(app)
     page = other.get(f"/login/verify?token={last_link_token()}")
@@ -59,13 +67,22 @@ def like(client, opening_id, **fields):
 
 def test_a_zip_code_shows_openings_and_nothing_private(user):
     o = pantry_opening()
-    openings.update(id=o.id, meeting_place="Blue door, 12 Hidden Alley")
+    openings.update(
+        id=o.id, meeting_place="Blue door, 12 Hidden Alley", notes="Ring at 9 Side Road"
+    )
     data.swipe(uid_of(volunteer("Zelda")), o.id, True)
     c = TestClient(app)
     page = near(c).text
     one = c.get(f"/openings/{o.id}").text
     assert PANTRY in page and PANTRY in one
-    for secret in ("Hidden Alley", "Zelda", str(o.lat), str(o.lon), "/photos/"):
+    for secret in (
+        "Hidden Alley",
+        "Side Road",
+        "Zelda",
+        str(o.lat),
+        str(o.lon),
+        "/photos/",
+    ):
         assert secret not in page + one
     assert "Los Angeles County" in near(c, "10001").text
     openings.update(id=o.id, status="closed")
@@ -166,7 +183,9 @@ def test_an_opening_that_books_itself_books_the_like_until_it_is_full(monkeypatc
     assert data.auto_accept_notice(m.id)["opening"] == PANTRY
 
 
-@pytest.mark.parametrize("why", ["screening", "students", "busy", "blocked"])
+@pytest.mark.parametrize(
+    "why", ["screening", "students", "busy", "blocked", "old card"]
+)
 def test_an_opening_that_books_itself_still_waits_for_a_yes(why, monkeypatch):
     o = pantry_opening()
     openings.update(id=o.id, auto_book=True)
@@ -179,10 +198,12 @@ def test_an_opening_that_books_itself_still_waits_for_a_yes(why, monkeypatch):
         monkeypatch.setattr(data, "MAX_AUTO_BOOKED", 0)
     if why == "blocked":
         monkeypatch.setattr(data, "_org_blocked_volunteer", lambda *a: True)
-    if why != "blocked":  # a block must not show
-        card = next(c for c in data.deck(uid, limit=50) if c["id"] == o.id)
-        assert not card["booked"]
-    m = data.swipe(uid, o.id, True)
+    card = next(c for c in data.deck(uid, limit=50) if c["id"] == o.id)
+    # a blocked volunteer reads what anyone reads: a block must not show
+    assert bool(card["booked"]) == (why in ("blocked", "old card"))
+    assert "while spots last" in data.BOOKS_ITSELF
+    # an old card, drawn before the box was ticked, promised nothing
+    m = data.swipe_created(uid, o.id, True, books=why != "old card")
     assert m.status == "pending"
     assert not shifts(where="match_id = ?", where_args=[m.id])
 

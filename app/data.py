@@ -712,7 +712,11 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
 
 
 # what a like means on an opening that books by itself
-BOOKS_ITSELF = "Like and you're booked. They then see your full name."
+# (not a certainty: a spot may go first, and a volunteer the org blocked must not be able
+# to tell from a like that waits)
+BOOKS_ITSELF = (
+    "Like to book it at once, while spots last. They then see your full name."
+)
 
 
 def _open_prefs(places=()):
@@ -774,8 +778,9 @@ def browse(lat, lon, minutes=None, students=False, only=None):
                 "distance": _distance_label(near and near[1]),
                 "travel_short": near and _travel_short(near),
                 "minutes": near and near[2],
+                # not the notes: they were written for the signed-in, and an older one may
+                # hold an address
                 "about": o.about,
-                "notes": o.notes,
                 "orientation": o.orientation_required,
                 "screening": (o.screening_kind or "other")
                 if o.screening_required
@@ -1033,7 +1038,16 @@ def _match_for(uid, opening_id):
     return found[0] if found else None
 
 
-def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None, chosen=False):
+def _swipe(
+    uid,
+    opening_id,
+    liked,
+    today=False,
+    view=None,
+    call_id=None,
+    chosen=False,
+    books=False,
+):
     """Record a swipe; a like makes a pending match. (match, created), match None for a pass.
 
     Repeating a swipe changes nothing. LookupError when the volunteer could not see
@@ -1050,6 +1064,8 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None, chosen=
 
     chosen: they picked this opening from the public list (browse), so their preferences
     don't hide it; whatever else would still does (closed, full, a block, a student's age).
+    books: the card said a like books it (BOOKS_ITSELF). Without that, on a card drawn
+    before the nonprofit turned it on or while a last-minute call was up, it never does.
     """
     if not _is_id(opening_id):
         raise LookupError("no such opening")
@@ -1115,7 +1131,7 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None, chosen=
         )
         if call and call[0].auto_accept and not m.org_blind:
             _auto_accept(m, call[0])
-        elif not call and not m.org_blind:
+        elif books and not call and not m.org_blind:
             _auto_book(m, _db.openings[opening_id])
         return _db.matches[m.id], True
 
@@ -1216,13 +1232,20 @@ def swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
 
 
 def swipe_created(
-    uid, opening_id, liked, today=False, view=None, call_id=None, chosen=False
+    uid,
+    opening_id,
+    liked,
+    today=False,
+    view=None,
+    call_id=None,
+    chosen=False,
+    books=False,
 ):
     """Like `swipe`, but the Match only when this call created it (not a pass or a repeat);
     it is already accepted when an urgent call or the opening itself accepts likes. A blind match (the org
     blocked them) comes back too: the volunteer must see what any like shows, and only
     the caller's notice to the org is skipped."""
-    match, created = _swipe(uid, opening_id, liked, today, view, call_id, chosen)
+    match, created = _swipe(uid, opening_id, liked, today, view, call_id, chosen, books)
     return match if created else None
 
 

@@ -32,7 +32,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age.
 2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
 3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
-4. If the card said **Like and you're booked**, your shift is booked and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
+4. If the card said **Like to book it at once**, your shift is booked and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
 
 You start with every cause open and 30 minutes by car: change that any time under **Me**, **Preferences**.
 
