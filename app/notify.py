@@ -937,11 +937,7 @@ def on_accepted(match_id):
         chat = f"{public_base_url()}/chat/{match_id}"
         yes = f"{info['org']} said yes to {info['opening']}!"
         if info["screening_pending"]:
-            yes += (
-                " Your first shift waits until they have your signed parent permission form."
-                if data.match_student(match_id)
-                else " Your first shift waits for their screening."
-            )
+            yes += " Your first shift waits for their screening."
         return _tell(
             "accepted",
             f"accepted:{match_id}",
@@ -1016,8 +1012,8 @@ def on_parent_agreed(uid):
         f"parent-yes:{uid}:{stamp}",
         uid,
         "You agreed to your child volunteering on Causematch",
-        f"{_child(uid)} can now ask to join openings that welcome their age. You'll get "
-        "a copy of their chat messages and an email about each shift. Keep this email.",
+        f"{_child(uid)} can now ask to join openings that welcome their age. We'll "
+        "email you when a shift is booked or cancelled. Keep this email.",
     )
     deck = f"{public_base_url()}/deck"
     _tell(
@@ -1027,29 +1023,6 @@ def on_parent_agreed(uid):
         f"Your parent or guardian said yes. Find your first opening: {deck}",
         "Your parent or guardian said yes",
         f"You can like openings now: {deck}",
-    )
-
-
-def on_student_message(match_id, message_id, sender, text):
-    """A copy of each chat message, either side's, to the student's parent."""
-    uid = data.match_student(match_id)
-    info = uid and data.match_notice(match_id)
-    if not info:
-        return False
-    return _tell_parent(
-        "parent",
-        f"parent-msg:{message_id}",
-        uid,
-        f"Causematch chat: {info['org']}",
-        f"{sender} wrote in the chat about {info['opening']} with {info['org']}:\n\n{text}",
-    )
-
-
-def resend_parent_copies():
-    """The chat copies that failed to go out: the hourly sweep's."""
-    return sum(
-        bool(on_student_message(*copy))
-        for copy in data.failed_parent_copies(MAX_ATTEMPTS)
     )
 
 
@@ -1346,7 +1319,7 @@ def _send_due_reminders():
             f"Still coming? Let them know: {confirm}",
         ):
             reminded.add(volunteer_id)
-    return sent + len(reminded) + resend_parent_copies() + on_student_shifts_all()
+    return sent + len(reminded) + on_student_shifts_all()
 
 
 def send_urgent_waves():

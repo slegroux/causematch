@@ -6,7 +6,6 @@ import re
 from tours import PAT, Tour
 
 tour = Tour()
-tour.students = True
 beat, off = tour.beat, tour.off
 SATURDAY = "Student Saturday at the pantry"
 PARENT = "morgan@example.org"
@@ -100,14 +99,14 @@ def parent_reads(t):
     t.line(2)
     t.point(p, p.get_by_text("What you're agreeing to"))
     t.line(3)
-    t.point(p, p.get_by_text("You get a copy of every chat message").first)
+    t.point(p, p.get_by_text("We email you when a shift").first)
 
 
 @beat(
     "A parent says yes",
     "guest",
     "A full name, a tick, and it's done. Change your mind any time.",
-    "A copy of every chat message. An email about every shift. Morgan types a full name, "
+    "One email when a shift is booked, one if it's cancelled. Morgan types a full name, "
     "ticks the box, and agrees. And every email carries a way to take it back.",
     **AS_PARENT,
 )
@@ -179,7 +178,7 @@ def pat_inbox(t):
     "org",
     "The age group and “Parent agreed”, before saying yes.",
     "In the inbox, Pat sees Jamie's age group, and that a parent agreed. Never the "
-    "parent's email. Pat says yes.",
+    "parent's email. Pat says yes, and the shift is booked.",
 )
 def inbox(t):
     p = t.org
@@ -188,25 +187,6 @@ def inbox(t):
     t.line(3)
     t.tap(p, card.get_by_role("button", name="Accept"))
     p.wait_for_url("**accepted**")
-
-
-@beat(
-    "The nonprofit's side",
-    "org",
-    "The shift waits for the pantry's own signed permission form.",
-    "One last check. The shift isn't booked until Pat has the pantry's own permission "
-    "form, signed by the parent. The paper stays with the pantry. Got it? Confirm, and "
-    "the shift is booked.",
-)
-def form(t):
-    p = t.org
-    ask = p.get_by_role("link", name="Confirm permission form").first
-    t.show(p, ask)
-    t.line(4)
-    t.tap(p, ask)
-    t.line(5)
-    t.tap(p, p.get_by_role("button", name="Confirm", exact=True))
-    p.wait_for_url("**notice=screened**")
 
 
 @off
@@ -220,14 +200,14 @@ def open_chat(t):
 @beat(
     "Booked",
     "phone",
-    "Everyone in the chat knows a parent gets a copy.",
-    "On Jamie's phone: booked. There's a chat with the pantry, and it says, right at the "
-    "top, that a parent gets a copy. No surprises, for anyone.",
+    "Booked. And there's a chat with the pantry.",
+    "On Jamie's phone: booked. There's a chat with the pantry for any question. And "
+    "Morgan gets one email: what, where and when.",
 )
 def chat(t):
     p = t.phone
     t.line(2)
-    t.point(p, p.get_by_text("A parent or guardian gets a copy").first)
+    t.point(p, p.locator("input[name=msg]").first)
 
 
 tour.card(

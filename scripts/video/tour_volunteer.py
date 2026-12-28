@@ -3,7 +3,6 @@
 from tours import PAT, Tour
 
 tour = Tour()
-tour.students = True
 beat, off = tour.beat, tour.off
 PANTRY, PICKUPS = "Sort and pack pantry boxes", "Help with Sunday food pickups"
 
@@ -276,8 +275,8 @@ def reminder(t):
     "Before the day",
     "phone",
     "Still coming? One tap tells the nonprofit.",
-    "Still coming? Yes, I'll be there. One tap, and the coordinator can relax. The email "
-    "that asks starts at launch.",
+    "Still coming? An email asks, the day before. Yes, I'll be there. One tap, and the "
+    "coordinator can relax.",
 )
 def coming(t):
     p = t.phone
@@ -465,7 +464,7 @@ def prefs(t):
     "phone",
     "Last-minute calls: off, unless you turn them on.",
     "Like to save the day? Turn on last-minute calls, for when a nonprofit is suddenly "
-    "short of hands. They're off until Riley says so, and the emails start at launch.",
+    "short of hands. They're off until Riley says so, with a limit on emails a week.",
 )
 def last_minute(t):
     p = t.phone

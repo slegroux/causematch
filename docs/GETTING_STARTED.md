@@ -38,11 +38,10 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 
 The page asks, in this order:
 
-1. **About you:** your **First name**.
+1. **About you:** your **First name**, and **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. Until they say yes you can look at openings but not like them.
 2. **Where:** **Neighborhood or ZIP** (in Los Angeles County), or **Use my location** if your browser offers it. Then **Getting there** (**Car**, **Transit**, **Bike** or **Walk**) and **Up to (minutes)** (15, 30, 45, 60 or **Any**). Only you see where you are. Nonprofits you like see only the neighborhood, which onboarding fills in from this place: a listed neighborhood as you picked it, a ZIP's neighborhood, and nothing for **Use my location**. You can change or clear it later in **Your profile**.
 3. **What:** for each cause (Food insecurity, Environment & parks, Animal shelters, Homelessness services) pick **Love**, **Open to it** or **Not for me**. Pick at least one Love or Open to it. **Not for me** hides that cause's openings. Below the causes, tick **I need proof of my volunteer hours** if you need them for school, court or a work program: only nonprofits that confirm hours are shown, and you can get a certificate. Ticking it needs your **Last name**, because a certificate carries your full name.
-4. Answer **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. Until they say yes you can look at openings but not like them.
-5. Tick **I agree to the privacy policy**, then tap **Start swiping**.
+4. Tick **I agree to the privacy policy**, then tap **Start swiping**.
 
 Your free times, the kind of work and the rest can be set later under **Me**, **Preferences**, one page with one **Save**.
 
@@ -116,7 +115,7 @@ The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organizatio
 3. **Where and when:** the **ZIP code** (Los Angeles County only; the **Neighborhood** fills in from it), the **Date and time of the next shift** (Los Angeles time, in the future, within 12 months), **How long is a shift?**, and **Does it repeat?** (**One-time**, **Weekly**, **Monthly** or **Flexible / ongoing**).
 4. **Volunteers:** how many you need (1 to 200), whether an orientation is required, and anything volunteers should know.
 5. **Screening (optional):** tick **Volunteers must clear our screening before their first shift** and pick **Which screening?** (**Background check**, **Live Scan fingerprinting**, **Training** or **Other**). Add the link where volunteers do it and what they should do, if you like: volunteers see both once you accept them. You run the screening yourself; Causematch only records that you confirmed it.
-6. **Who can volunteer?** **18 and over**, unless you pick **16 and over** or **14 and over**. For students you also confirm that an adult leads and that no student is ever alone with one adult. A parent has agreed before a student can like your opening; the first shift is booked once you tap **Confirm permission form**, for your own signed form.
+6. **Who can volunteer?** **18 and over**, unless you pick **16 and over** or **14 and over**. For students you also confirm that an adult leads and that no student is ever alone with one adult. A parent has agreed before a student can like your opening. If you use your own permission form, collect it before the first shift.
    **The rule for adults (required):** tick the box that confirms the opening is for adults (18+). Without screening it also confirms there is no one-to-one contact with vulnerable people; with screening it says you screen each volunteer before their first shift. Homelessness services openings are for group shifts only, unless they require your screening.
 7. **More details (optional)** holds the kind of work, languages and skills. Tap **Post opening**.
 
@@ -126,7 +125,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 
 **Weekly openings, the limits.** Spots don't reset each week: a filled weekly opening stays filled from week to week, like a standing team, until someone leaves. Only the first shift is booked automatically (see Shifts). A closed weekly opening whose first date has passed can't be reopened: post a new one.
 
-**Last-minute calls.** When an opening starts within 48 hours and still has spots, its **More** menu offers **Short of people? Post a last-minute call** (not on screening-required openings, and up to 3 a day). Nearby volunteers who turned on last-minute calls see it first. The emails to them go out only once the site's scheduled jobs are running (an operator step).
+**Last-minute calls.** When an opening starts within 48 hours and still has spots, its **More** menu offers **Short of people? Post a last-minute call** (not on screening-required openings, and up to 3 a day). Nearby volunteers who turned on last-minute calls see it first. They also get an email, a few people at a time, within about 10 minutes.
 
 ### The inbox: accept or decline
 
@@ -135,6 +134,7 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 3. Tap **Accept**, or **Decline**. A decline can be undone for 2 minutes (**Undo**); the volunteer isn't told until then.
 4. Accepting books the volunteer's first shift at the opening's date and time, and opens the chat: tap **Say hi** in the green banner, or **Chat** on their card.
 5. **Screening required:** an accepted volunteer shows **Screening pending**. Once your own screening is done, tap **Confirm screening**, then **Confirm** on the next page. That books their first shift and is remembered for your nonprofit.
+6. **High school students:** the card shows an age group and **Parent agreed**. Accepting books the first shift, as for anyone. If you use your own permission form, collect it before then. Their parent or guardian gets an email when a shift is booked or cancelled.
 
 ### Shifts
 

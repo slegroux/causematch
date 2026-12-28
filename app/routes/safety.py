@@ -566,11 +566,9 @@ def privacy():
             "and when they gave it. Nonprofits never see the parent's email or name. A nonprofit "
             "whose opening the student likes also sees the age group and that a "
             "parent agreed.",
-            "The parent gets a copy of every chat message and an email when a shift is "
+            "The parent gets an email when a shift is "
             "booked or cancelled. They can withdraw from any of those emails: "
-            "upcoming shifts are cancelled and the student can't like openings any more. "
-            "The nonprofit keeps its own signed permission form; we only keep that it "
-            "confirmed having one.",
+            "upcoming shifts are cancelled and the student can't like openings any more.",
             "Deleting the student's account erases the parent's email, name and answer. If "
             "the parent had said no or withdrawn, we keep a one-way keyed hash of the "
             "student's sign-in (not the address itself), so the same sign-in can't open a "

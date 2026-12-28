@@ -57,7 +57,6 @@ class Tour:
     def __init__(self):
         self.steps = []  # (kind, beat, action)
         self.chapters = []
-        self.students = False  # serve the app with CAUSEMATCH_TEENS on
 
     def card(self, bid, chapter, lines, say):
         """A still card: lines are (text, size, "ink" | "muted" | "brand"), and optionally
@@ -162,8 +161,7 @@ class Player:
         """Sign a new volunteer up, off camera."""
         self.sign_in(page, email, "/login")
         page.locator("input[name=first_name]").fill(first)
-        if (age := page.locator("select[name=age]")).count():
-            age.select_option("adult")
+        page.locator("select[name=age]").select_option("adult")
         page.get_by_label("Neighborhood or ZIP").fill(place)
         page.locator("label:has(input[name=verified_hours])").click()
         page.locator("input[name=last_name]").fill(last)
@@ -228,7 +226,7 @@ def day(ahead, hour=9):
     return d.strftime(f"%Y-%m-%dT{hour:02}:00")
 
 
-def serve(work, students=False):
+def serve(work):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -240,8 +238,7 @@ def serve(work, students=False):
             [sys.executable, str(ROOT / "scripts/video/serve.py"), str(port), str(db)],
             stdout=out,
             stderr=subprocess.STDOUT,
-            env=os.environ
-            | {"PYTHONUNBUFFERED": "1", "CAUSEMATCH_TEENS": "1" if students else "0"},
+            env=os.environ | {"PYTHONUNBUFFERED": "1"},
         )
     base = f"http://127.0.0.1:{port}"
     for _ in range(120):
@@ -310,7 +307,7 @@ def record(tour, work, fast):
         stills.mkdir()
     lengths = work / "voice" / "durations.json"
     durations = {} if fast else json.loads(lengths.read_text())
-    server, base, log, db = serve(work, students=tour.students)
+    server, base, log, db = serve(work)
     failure = None
     try:
         with sync_playwright() as pw:

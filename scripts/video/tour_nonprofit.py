@@ -4,7 +4,6 @@ already busy, goes from an empty Saturday to confirmed hours on a laptop."""
 from tours import ADA, PAT, Tour, day
 
 tour = Tour()
-tour.students = True
 beat, off = tour.beat, tour.off
 PANTRY = "Sort and pack pantry boxes"
 NEW = "Pack weekend grocery bags"
@@ -428,8 +427,8 @@ def call(t):
     "Before the day",
     "org",
     "It jumps to the front of the cards.",
-    "It jumps to the front of the cards nearby. Emails to people who asked for these "
-    "start when Causematch launches.",
+    "It jumps to the front of the cards nearby. And volunteers nearby who "
+    "asked for these get an email.",
 )
 def call_live(t):
     p = t.org

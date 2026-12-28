@@ -162,7 +162,8 @@ ADULT_STUDENTS = (
 )
 MINORS = (
     "I confirm an adult leads this opening, no student is ever alone with one adult, and "
-    "our own rules, insurance and staff checks cover volunteers under 18"
+    "our own rules, insurance, staff checks and parent permission forms cover volunteers "
+    "under 18"
 )
 SCREENING_REQUIRED = "Volunteers must clear our screening before their first shift"
 
@@ -864,8 +865,8 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     ),
                     P(
                         "A parent or guardian agrees before a student can like an "
-                        "opening, and gets a copy of the chat. You confirm you have your own signed "
-                        "permission form before the first shift is booked.",
+                        "opening. If you use your own permission form, collect it before the "
+                        "first shift.",
                         cls=TextPresets.muted_sm,
                     ),
                     cls="cm-minors space-y-2",
@@ -1689,12 +1690,7 @@ def DecidedRow(m):
             ),
             Div(
                 status_pill(MATCH_STATUS, m["status"], "org"),
-                Pill(
-                    "Permission form pending" if m["age"] else "Screening pending",
-                    "wait",
-                )
-                if m["screening_pending"]
-                else None,
+                Pill("Screening pending", "wait") if m["screening_pending"] else None,
                 cls="flex flex-col items-end gap-1.5",
             ),
             cls="flex items-start gap-3",
@@ -1702,7 +1698,7 @@ def DecidedRow(m):
         # the first shift waits for this: the nonprofit ran its own screening off the app;
         # the page it opens asks first (screening_page)
         A(
-            "Confirm permission form" if m["age"] else "Confirm screening",
+            "Confirm screening",
             href=f"/org/matches/{m['id']}/screening",
             cls="uk-btn uk-btn-primary",
         )
@@ -1861,10 +1857,7 @@ def screening_page(req, match_id: int):
     return Shell(
         req.scope["uid"],
         "/org/inbox",
-        f"Confirm that you have {hold['name']}'s signed parent permission form"
-        + (", and that they cleared your screening?" if hold["both"] else "?")
-        if hold["student"]
-        else f"Confirm that {hold['name']} cleared your {hold['screening']}?",
+        f"Confirm that {hold['name']} cleared your {hold['screening']}?",
         P(
             f"{books} and we'll remember the clearance for your nonprofit.",
             cls="text-ink",

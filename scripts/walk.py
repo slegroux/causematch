@@ -757,8 +757,8 @@ def together(w):
 
 
 def student(w):
-    """A high school student: signs up, waits for a parent, and is then booked once the
-    nonprofit has the permission form. The parent's part needs the local log."""
+    """A high school student: signs up, waits for a parent, and is booked when the
+    nonprofit accepts. The parent's part needs the local log."""
     p, a, v, o = w.person(), w.person(), w.person(), w.person()
     title, st = "Sort books with students", {}
 
@@ -843,21 +843,15 @@ def student(w):
         need("16 or 17. Parent agreed" in card.last.inner_text(), "no age on the card")
         card.last.get_by_role("button", name="Accept").click()
         o.wait_for_url("**accepted**")
-        w.go(v, "/matches")
-        w.sees(v, "to confirm your parent permission form")
-
-    def permission_form():
-        w.go(o, "/org/inbox")
-        w.press(o, "Confirm permission form", "link")
-        w.press(o, "Confirm")
-        o.wait_for_url("**notice=screened**")
         w.go(v, "/history")
         w.sees(v, title)
 
-    def chat_says_who_reads():
+    def student_chats():
         w.go(v, "/matches")
         v.locator("a[href^='/chat/']").first.click()
-        w.sees(v, "A parent or guardian gets a copy of every message in this chat.")
+        v.locator("input[name=msg]").fill("See you there")
+        w.press(v, "Send")
+        w.sees(v, "See you there")
 
     mine = (
         (p, signs_up),
@@ -872,8 +866,7 @@ def student(w):
         (o, nonprofit_posts),
         (v, sample_student_likes),
         (o, nonprofit_accepts),
-        (o, permission_form),
-        (v, chat_says_who_reads),
+        (v, student_chats),
     ):
         w.step(fn.__name__.replace("_", " "), page, fn)
 

@@ -136,9 +136,9 @@ Everything on the preview, accounts included, is wiped at every deploy and every
 
 ### Scheduled jobs
 
-The host scales to zero, so nothing runs in the background: Cloud Scheduler is to call two endpoints with `Authorization: Bearer $TASKS_TOKEN` (anything else gets 401).
+The host scales to zero, so nothing runs in the background: Cloud Scheduler calls two endpoints with `Authorization: Bearer $TASKS_TOKEN` (anything else gets 401).
 
-> **Not set up yet.** No scheduler jobs exist today, so shift reminders, retries and urgent waves don't go out on their own. Create the jobs below as part of the production launch (Production deploy, step 7, has the commands). A preview can't be called this way at all: its password gate reads the same `Authorization` header, so a preview would first need `/tasks/*` exempted from `PreviewGate` or the token moved to its own header.
+> **Production has both jobs; a preview has none**, so there reminders, retries and urgent waves don't go out on their own. For a new production deploy, create them as below (Production deploy, step 7). A preview can't be called this way at all: its password gate reads the same `Authorization` header, so a preview would first need `/tasks/*` exempted from `PreviewGate` or the token moved to its own header.
 
 | Job | Schedule | Does |
 |---|---|---|
@@ -386,12 +386,12 @@ On with `CAUSEMATCH_TEENS=1`, which both deploy scripts and `scripts/demo.py` se
 - **Sign-up** asks for an age group, never a date of birth, and a parent's or guardian's email. Under 14 can't sign up.
 - **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree the student can look but not like. A student can correct the address only while nobody has answered.
 - **Openings** are 18+ unless the nonprofit sets a minimum age of 16 or 14 and confirms how students are looked after. A student never sees an older opening or a last-minute call.
-- **The first shift** is held until the nonprofit confirms it has its own signed parent permission form. The form stays with the nonprofit.
-- **The parent hears** of every chat message, and of each shift booked or cancelled. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).
-- **Known limit.** An emailed yes shows that whoever holds that inbox agreed, not that they are the parent. The permission form is the second check.
+- **The nonprofit's own permission form** is up to the nonprofit: it confirms, when it opens an opening to students, that its forms, rules, insurance and staff checks cover them. The app doesn't ask again per student.
+- **The parent hears** of each shift booked or cancelled, and never gets the chat. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).
+- **Known limit.** An emailed yes shows that whoever holds that inbox agreed, not that they are the parent.
 - **Turning it off again** stops new students and new openings for them. Existing students keep every limit and can't like anything.
 - **Deletion** erases the parent's email, name and answer, and sends the parent one last note. After a parent's no or withdrawal, a keyed hash of the student's sign-in is kept (reason `parent`), so the same sign-in can't open a new account, as a student or an adult. If the parent changes their mind after that, delete that row from `retained_identity_hash`.
-- **Mail to parents** has its own share of the day's ceiling (`PARENT_SHARE`, a quarter). A chat copy that couldn't go out is sent by the hourly sweep. Raise `SMTP_MAX_PER_DAY` or use Resend before many students chat: each message is one email.
+- **Mail to parents** has its own share of the day's ceiling (`PARENT_SHARE`, a quarter).
 - **Don't roll back** to a release from before students once any have signed up: it would treat them as adults.
 
 ## Admin

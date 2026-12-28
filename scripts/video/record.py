@@ -278,6 +278,10 @@ def story(vol, org, adm, gst):
     tap(org, row)
     if box.is_checked():
         raise RuntimeError("the screening box is still ticked")
+    ages = org.locator("select[name=min_age]")
+    smooth_to(org, ages)
+    point(org, ages)
+    hold(2.5)
     submit = org.locator("form button[type=submit]").last
     smooth_to(org, submit)
     tap(org, submit)
@@ -303,6 +307,7 @@ def story(vol, org, adm, gst):
     beat("onboard")
     hold(0.4)
     type_in(vol, vol.locator("input[name=first_name]"), "Riley", 80)
+    vol.locator("select[name=age]").select_option("adult")
     type_in(vol, vol.get_by_label("Neighborhood or ZIP"), "90026", 90)
     for slug in ("environment-parks", "food-insecurity"):
         loc = vol.locator(f"label:has(input[name='cause_{slug}'][value=love])")
