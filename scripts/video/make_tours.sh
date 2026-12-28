@@ -2,7 +2,7 @@
 # Make the narrated tours, one video per role, at the same time.
 #
 #   scripts/video/make_tours.sh [volunteer] [nonprofit] [admin] [student]
-#   (none: the website's three; student is for a feature the live site has off)
+#   (none: all four)
 #
 # Needs `make_demo_video.sh setup` once. See scripts/video/README.md.
 set -euo pipefail
@@ -21,7 +21,7 @@ make_one() {
   uv run python "$HERE/compose.py" "$work/beats.json" "$work/voice" "$work/take" "$work/$1.mp4"
 }
 
-[ $# -gt 0 ] || set -- volunteer nonprofit admin
+[ $# -gt 0 ] || set -- volunteer nonprofit student admin
 pids=()
 for tour in "$@"; do
   mkdir -p "$WORK/$tour"

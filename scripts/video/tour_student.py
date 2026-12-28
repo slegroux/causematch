@@ -1,6 +1,5 @@
 """The high school tour: Jamie signs up on a phone, a parent says yes on a laptop, and
-Pat's food pantry books the first shift. Only while students are on (CAUSEMATCH_TEENS), so
-it isn't one of the website's tours."""
+Pat's food pantry books the first shift."""
 
 import re
 
@@ -237,8 +236,6 @@ tour.card(
     [
         ("Three hours. Thirty-seven to go.", 56, "ink", 1),
         ("Same app. One extra yes.", 56, "brand", 2),
-        ("Being tested. Not open to students yet.", 26, "muted", 3),
     ],
-    "Three hours booked, thirty-seven to go. The same app, with one extra yes. We're still "
-    "testing this part, so it isn't open to students yet.",
+    "Three hours booked, thirty-seven to go. The same app, with one extra yes.",
 )

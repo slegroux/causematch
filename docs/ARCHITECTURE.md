@@ -1591,7 +1591,7 @@ flowchart LR
 | `PREVIEW_SEED_DIR` | Folder with `orgs.json`, `logos-raw/`, `photos-raw/` | optional, preview |
 | `CAUSEMATCH_FAKE_SMS`, `CAUSEMATCH_FAKE_EMAIL` | `1` = fakes (the SMS fake's add-a-number code is `000000`) | optional; dev, test, preview only |
 | `CAUSEMATCH_COLLECT_PHONE` | `1` = Me offers the optional mobile number (also needs Twilio Verify or the SMS fake); default off everywhere | optional |
-| `CAUSEMATCH_TEENS` | `1` = 14 to 17 year olds may sign up with a parent's yes, and openings may welcome them (tables `teen` and `opening_age`; rules in `app/data.py`, pages in `app/routes/teens.py`); set by `scripts/demo.py` and the preview deploy, off everywhere else, production included | optional |
+| `CAUSEMATCH_TEENS` | `1` = 14 to 17 year olds may sign up with a parent's yes, and openings may welcome them (tables `teen` and `opening_age`; rules in `app/data.py`, pages in `app/routes/teens.py`); set by `scripts/demo.py` and both deploy scripts, off everywhere else | optional |
 | `CAUSEMATCH_FAKE_OAUTH` | A local consent page stands in for the providers: `1` for Google alone, or names such as `google,apple` | optional; dev, test, preview only |
 | `CAUSEMATCH_DEMO_BANNER` | `1` = demo banner (set by `scripts/demo.py --seed-file`) | optional; refused in production |
 | `CAUSEMATCH_DEMO_MATCHES` | `1` = "Try it as a volunteer", "Try it as a nonprofit" and "Try it as an admin" buttons, a fresh demo volunteer per tap, and stand-in coordinators that accept likes (set by `scripts/demo.py` and the preview deploy) | optional; dev, test, preview only |

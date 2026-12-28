@@ -40,7 +40,7 @@
 
 Follow one person through the app, one short narrated video for each:
 
-<table><tr><td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>4:00</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>3:56</td> <td align="center" width="33%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>2:01</td></tr></table>
+<table><tr><td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-volunteer"><img alt="Play the video for volunteers" src="docs/assets/tour-volunteer.jpg"></a><br><b>For volunteers</b><br>4:00</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-nonprofit"><img alt="Play the video for nonprofits" src="docs/assets/tour-nonprofit.jpg"></a><br><b>For nonprofits</b><br>3:59</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-student"><img alt="Play the video for high school students" src="docs/assets/tour-student.jpg"></a><br><b>For high school students</b><br>2:00</td> <td align="center" width="25%"><a href="https://slegroux.github.io/causematch/#tour-admin"><img alt="Play the video for the people who run it" src="docs/assets/tour-admin.jpg"></a><br><b>For the people who run it</b><br>2:01</td></tr></table>
 
 Causematch matches people with nonprofits across Los Angeles County that need a hand: food insecurity, environment and parks, animal shelters, homelessness services. Volunteers swipe through openings ranked for them, the nonprofit says yes too, and a chat opens. Open source, built with [FastHTML](https://fastht.ml), [MonsterUI](https://monsterui.answer.ai) and SQLite. Status: pre-launch; a password-protected preview is live.
 
@@ -71,7 +71,7 @@ The server renders HTML with FastHTML and MonsterUI, htmx swaps the parts that c
 
 ## Safety and screening
 
-Volunteers attest they are 18 or older at onboarding, and every opening is for adults only. Support for 14 to 17 year olds, with a parent's permission, is built but off by default (`CAUSEMATCH_TEENS=1`; see [docs/OPERATIONS.md](docs/OPERATIONS.md#volunteers-aged-14-to-17)). The homelessness-services cause is for group shifts, not one-to-one work.
+Volunteers say at onboarding whether they are 18 or older. High school students aged 14 to 17 can join once a parent or guardian says yes, and see only the openings a nonprofit has opened to their age; every other opening is for adults (`CAUSEMATCH_TEENS=1`; see [docs/OPERATIONS.md](docs/OPERATIONS.md#volunteers-aged-14-to-17)). The homelessness-services cause is for group shifts, not one-to-one work.
 
 A nonprofit that needs more can post a screening-required opening (a background check, Live Scan or a training). The nonprofit runs and confirms its own screening; the first shift is held until a coordinator confirms it in the inbox. Causematch stores only the fact, its kind and its date, never documents or results, and remembers a confirmation per nonprofit so a volunteer isn't asked twice. Deleting a volunteer account deletes it. Details in [docs/OPERATIONS.md](docs/OPERATIONS.md#safety-and-screening).
 

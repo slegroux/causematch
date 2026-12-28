@@ -8,7 +8,8 @@
 # LITESTREAM_BUCKET [the project id + -litestream], CONTACT_EMAIL [the privacy page's
 # address; required], GMAIL_PURGE [unset; daily once the mailbox purge runs, OPERATIONS
 # step 6], ADMIN_EMAILS [unset; comma-separated addresses startup makes admins, docs/ADMIN_GUIDE.md
-# Becoming an admin], CPU_ALWAYS_ALLOCATED [required, 1 or 0].
+# Becoming an admin], CPU_ALWAYS_ALLOCATED [required, 1 or 0], CAUSEMATCH_TEENS [1: 14 to
+# 17 year olds may sign up with a parent's yes; 0 stops new ones, docs/OPERATIONS.md].
 #
 # One instance, always: --min-instances 1 --max-instances 1. The database is SQLite on the
 # instance's disk, streamed to the bucket by Litestream (entrypoint.sh) and restored from it
@@ -131,7 +132,7 @@ case "$google" in
 esac
 secrets="${secrets#,}"
 
-env_vars="CAUSEMATCH_ENV=production;TRUSTED_PROXY_HOPS=1;LITESTREAM_BUCKET=$LITESTREAM_BUCKET;CONTACT_EMAIL=$CONTACT_EMAIL"
+env_vars="CAUSEMATCH_ENV=production;TRUSTED_PROXY_HOPS=1;LITESTREAM_BUCKET=$LITESTREAM_BUCKET;CONTACT_EMAIL=$CONTACT_EMAIL;CAUSEMATCH_TEENS=${CAUSEMATCH_TEENS:-1}"
 if [ -n "$GMAIL_PURGE" ]; then
 	env_vars="$env_vars;GMAIL_PURGE=$GMAIL_PURGE"
 fi

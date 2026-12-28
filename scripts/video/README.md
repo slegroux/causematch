@@ -167,12 +167,12 @@ take, and the narration is lined up with them (the heart is tapped as the line s
 
 ## The tours: one video per role
 
-`tours.py` makes three more videos, for someone who watches alone instead of being shown
+`tours.py` makes four more videos, for someone who watches alone instead of being shown
 the app: a short story that walks through the volunteer's side (on a phone), the nonprofit's and the
-admin's (on a laptop), in chapters.
+admin's (on a laptop), and how a high school student joins, in chapters.
 
 ```
-scripts/video/make_tours.sh                      # all three, at the same time
+scripts/video/make_tours.sh                      # all four, at the same time
 scripts/video/make_tours.sh nonprofit            # one
 ```
 
@@ -184,8 +184,8 @@ shows smaller copies, `site/assets/tour-<role>.mp4`, made by hand from them:
 ffmpeg -i volunteer.mp4 -vf scale=1280:-2 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 80k -ac 1 -movflags +faststart tour-volunteer.mp4
 ```
 
-`make_tours.sh student` makes a fourth, about high school students. The live site has them
-off (`CAUSEMATCH_TEENS`), so it isn't on the website; the other videos are filmed with them off.
+A tour with `tour.students = True` is filmed with high school students on
+(`CAUSEMATCH_TEENS`), as the live site has them; the overview and the admin's are filmed without.
 
 The words and the actions are together in `tour_volunteer.py`, `tour_nonprofit.py` and
 `tour_admin.py`, one function per beat. `t.line(3)` in an action waits for the third sentence

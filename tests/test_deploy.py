@@ -164,6 +164,10 @@ def test_production_deploys_only_to_a_litestream_bucket_in_its_own_project(tmp_p
     bucket = "storage buckets describe gs://causematch-la-litestream --raw"
     assert any(c.startswith(bucket) for c in calls)
     assert len(deployed(calls)) == 1
+    # high school students are on, and one setting stops new ones
+    assert "CAUSEMATCH_TEENS=1;" in deployed(calls)[0]
+    rc, _, calls = deploy(tmp_path, CAUSEMATCH_TEENS="0")
+    assert rc == 0 and "CAUSEMATCH_TEENS=0;" in deployed(calls)[0]
 
     # another project's bucket (a squatted name), no bucket, an empty answer, and no
     # project number to compare with

@@ -4,6 +4,7 @@ already busy, goes from an empty Saturday to confirmed hours on a laptop."""
 from tours import ADA, PAT, Tour, day
 
 tour = Tour()
+tour.students = True
 beat, off = tour.beat, tour.off
 PANTRY = "Sort and pack pantry boxes"
 NEW = "Pack weekend grocery bags"
@@ -118,13 +119,13 @@ def to_pat(t):
     "Your page",
     "org",
     "What needs an answer comes first.",
-    "Pat's page starts with what can't wait. Two volunteers want to help. Below, every "
+    "Pat's page starts with what can't wait. Three volunteers want to help. Below, every "
     "opening, and how many spots are filled.",
 )
 def home(t):
     p = t.org
     t.line(2)
-    t.point(p, p.get_by_text("2 volunteers waiting").first)
+    t.point(p, p.get_by_text("3 volunteers waiting").first)
     t.line(3)
     t.point(p, p.get_by_text("spots filled").first)
 
@@ -246,14 +247,17 @@ def post_screening(t):
 @beat(
     "Posting an opening",
     "org",
-    "Adults only. Post it, and it's live.",
-    "Adults only, for now. Post. And it's live, exactly as volunteers will see it.",
+    "Choose who can come. Post it, and it's live.",
+    "Who can come? Adults, or high school students too, with a parent's yes. Post. And it's "
+    "live, exactly as volunteers will see it.",
 )
 def post_rule(t):
     p = t.org
-    t.show(p, p.locator("[name=adult_only_ok]"))
-    p.locator("[name=adult_only_ok]").check()
+    t.show(p, p.locator("select[name=min_age]"))
     t.line(2)
+    t.hold(1)
+    p.locator("[name=adult_only_ok]").check()
+    t.line(3)
     t.tap(p, p.get_by_role("button", name="Post opening"))
     p.wait_for_url("**posted=**")
     t.kept["new"] = p.url.split("posted=")[1].split("&")[0]

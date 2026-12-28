@@ -372,7 +372,7 @@ Adding a table: edit `app/db.py`; startup creates it. Everything else (a new col
 
 ## Safety and screening
 
-- **Adults only.** A volunteer ticks "I'm 18 or older" with the privacy policy at onboarding. A coordinator cannot post an opening without confirming it is for adults (18+); without screening, that includes "no one-to-one contact with vulnerable people". The homelessness-services cause is for group shifts only (meal service, hygiene kits, donation sorting, events), unless the opening requires the nonprofit's screening.
+- **Adults, unless the nonprofit says otherwise.** A volunteer says at onboarding whether they are 18 or older; 14 to 17 year olds need a parent's yes (below). An opening is for adults (18+) unless the coordinator picks a lower age, and it can't be posted without confirming the rule for that age; without screening, that includes "no one-to-one contact with vulnerable people". The homelessness-services cause is for group shifts only (meal service, hygiene kits, donation sorting, events), unless the opening requires the nonprofit's screening.
 - **Screening-required openings.** A coordinator can tick "Volunteers must clear our screening before their first shift" and pick the kind: background check, Live Scan, training or other. The nonprofit runs and confirms its own screening off the app. Causematch is not a screening provider and never says a volunteer passed anything.
 - **The first shift is held.** A volunteer who likes such an opening is matched and can chat once the nonprofit says yes, but no shift exists until a coordinator confirms the screening (Inbox, Confirm screening, then a confirm page). That books the first shift. Last-minute calls cannot be posted on these openings, and an auto-accepting call never books a held match.
 - **What is stored.** Only the fact: that the nonprofit confirmed, the kind, the date and which coordinator confirmed. Never documents, results, dates of birth or ID numbers.
@@ -381,7 +381,7 @@ Adding a table: edit `app/db.py`; startup creates it. Everything else (a new col
 
 ### Volunteers aged 14 to 17
 
-Off unless `CAUSEMATCH_TEENS=1`. The preview and `scripts/demo.py` set it; production doesn't, and must not until a lawyer has approved the rules and the owner has said yes.
+On with `CAUSEMATCH_TEENS=1`, which both deploy scripts and `scripts/demo.py` set. To stop new students in production, deploy with `CAUSEMATCH_TEENS=0`.
 
 - **Sign-up** asks for an age group, never a date of birth, and a parent's or guardian's email. Under 14 can't sign up.
 - **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree the student can look but not like. A student can correct the address only while nobody has answered.
