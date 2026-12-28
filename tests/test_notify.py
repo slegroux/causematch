@@ -493,6 +493,70 @@ def test_reminders_skip_withdrawn_matches_and_opted_out_volunteers(world, clock,
     assert texts() == []
 
 
+def test_the_reminder_says_where_to_meet(world, clock, anon):
+    openings.update(id=world.match.opening_id, meeting_place="12 Example St")
+    accept(world.coord, world.match)
+    profiles.update(id=world.vol.uid, phone=None, email="zelda@example.org")
+    shifts.update(id=shifts()[0].id, starts_at=local(clock, hours=24))
+    post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    assert "Where to meet: 12 Example St" in notify.get_emailer().sent[-1][2]
+
+
+def test_a_new_place_is_emailed_even_with_the_chat_open_or_just_messaged(
+    chat, clock, monkeypatch
+):
+    profiles.update(id=chat.vol.uid, phone=None, email="zelda@example.org")
+    monkeypatch.setattr("app.routes.chat.volunteer_online", lambda *_: True)
+    o = openings[chat.match.opening_id]
+    tomorrow = (datetime.now(notify.LA) + timedelta(days=1)).strftime(FMT)
+    shifts.update(id=shifts()[0].id, starts_at=tomorrow)
+    for place in ("12 Example St", "99 Example Ave"):
+        data.update_opening(chat.coord.uid, o.id, meeting_place=place)
+        assert data.booked_matches(chat.coord.uid, o.id) == [chat.match.id]
+        clock.at += timedelta(minutes=1)
+        notify.on_place_changed(chat.match.id)
+        assert f"Where to meet: {place}" in notify.get_emailer().sent[-1][2]
+
+
+def test_confirmed_hours_thank_the_volunteer_once_with_the_total(world):
+    accept(world.coord, world.match)
+    profiles.update(id=world.vol.uid, phone=None, email="zelda@example.org")
+    first = shifts()[0]
+    over = {
+        "status": "completed",
+        "confirmed_minutes": 60,
+        "marked_at": "2026-01-03T20:00:00+00:00",
+    }
+    shifts.insert(
+        shifts.cls(
+            match_id=first.match_id,
+            starts_at="2026-01-03T09:00",
+            created_at="x",
+            **over,
+        )
+    )
+    two_days_ago = (datetime.now(notify.LA) - timedelta(days=2)).strftime(FMT)
+    shifts.update(id=first.id, starts_at=two_days_ago, duration_minutes=180)
+    thanks = lambda: [m for m in notify.get_emailer().sent if "Thank you" in m[1]]
+    mark = lambda **f: world.coord.post(f"/org/shifts/{first.id}/mark", data=f)
+    mark(result="no_show")
+    assert thanks() == []
+    mark(result="attended", minutes="150")  # the one correction
+    mark(result="attended", minutes="150")
+    ((to, subject, body),) = thanks()
+    assert to == "zelda@example.org" and subject == "Thank you! 2.5 hours confirmed"
+    assert "That makes 3.5 hours in all." in body and "/deck" in body
+
+
+def test_no_thanks_across_a_block(world):
+    accept(world.coord, world.match)
+    (first,) = shifts()
+    shifts.update(id=first.id, status="completed", confirmed_minutes=60)
+    assert data.thanks_notice(first.id)
+    data.block_org(world.vol.uid, world.match.id)
+    assert data.thanks_notice(first.id) is None
+
+
 # --- configuration ----------------------------------------------------------------------
 
 

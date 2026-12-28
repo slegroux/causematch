@@ -20,6 +20,7 @@ from app.db import (
     causes,
     matches,
     messages,
+    notifications,
     openings,
     orgs,
     profiles,
@@ -967,3 +968,41 @@ def test_a_weekly_roll_onto_a_skipped_wall_time_moves_on_to_the_next_valid_one(
     assert data.next_start("2027-03-07T02:30", "weekly") == "2027-03-14T03:30"
     assert data.next_start("2027-02-28T02:30", "weekly") == "2027-03-14T03:30"
     assert data.next_start("2027-03-07T09:00", "weekly") == "2027-03-14T09:00"
+
+
+def test_where_to_meet_shows_only_through_a_booked_shift_ahead(coord):
+    place = "12 Example St; side door,\nfree parking"
+    o = openings[
+        int(
+            post(coord, starts_at=future(2), meeting_place=place)
+            .headers["location"]
+            .split("posted=")[1]
+        )
+    ]
+    assert o.meeting_place == place
+    assert "12 Example St" in coord.get(f"/org/openings/{o.id}/edit").text
+    v = volunteer()
+    seen = lambda: [
+        p
+        for p in ("/deck", f"/deck?card={o.id}", "/matches", "/history")
+        if "12 Example St" in v.get(p).text
+    ]
+    assert seen() == []
+    m = data.swipe(v.uid, o.id, True)
+    assert seen() == [] and "12 Example St" not in str(data.deck(volunteer().uid, 50))
+    data.decide(coordinator_for(0)[0], m.id, True)
+    assert seen() == ["/matches", "/history"]
+    shift = data.my_matches(v.uid)[0]["shift"]
+    assert "12 Example St" in v.get(f"/chat/{m.id}").text
+    assert "12 Example St" in v.get(f"/shifts/{shift['id']}/confirm").text
+    ics = v.get(f"/shifts/{shift['id']}.ics").text.replace("\r\n ", "")
+    assert "LOCATION:12 Example St\\; side door\\,\\, free parking" in ics
+    # a new door reaches whoever is booked, by email too
+    edit(coord, openings[o.id], meeting_place="99 Example Ave")
+    assert "99 Example Ave" in v.get("/matches").text
+    assert any("where to meet" in x.body for x in messages())
+    assert notifications.count_where("kind = 'place'") == 1
+    data.withdraw(v.uid, m.id)
+    assert "99 Example Ave" not in "".join(
+        v.get(p).text for p in ("/matches", "/history", f"/chat/{m.id}")
+    )

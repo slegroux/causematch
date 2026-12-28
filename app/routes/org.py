@@ -146,6 +146,7 @@ LIMITS = {
     "neighborhood": 80,
     "notes": 500,
     "screening_note": 500,
+    "meeting_place": 300,
 }
 ADULT_ONLY = (
     "I confirm this opening is for adults (18+) and involves no one-to-one contact "
@@ -574,6 +575,7 @@ def opening_fields(o):
         "slots": str(o.slots),
         "orientation_required": o.orientation_required or "",
         "notes": o.notes or "",
+        "meeting_place": o.meeting_place or "",
         "reply_channel": o.reply_channel or "",
         "adult_only_ok": "1",
         "min_age": str(data.min_age(o.id)),
@@ -689,6 +691,21 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     ),
                 ),
                 cls="grid gap-4 sm:grid-cols-2",
+            ),
+            Field(
+                "Where to meet: address, door, parking (optional)",
+                Textarea(
+                    f.get("meeting_place", ""),
+                    name="meeting_place",
+                    rows=2,
+                    maxlength=str(LIMITS["meeting_place"]),
+                    cls="uk-textarea",
+                ),
+                P(
+                    "Your opening shows only the neighborhood. Volunteers see this once "
+                    "their shift is booked, and so does a student's parent.",
+                    cls=TextPresets.muted_sm,
+                ),
             ),
             Locked(
                 "Date and time",
@@ -1045,7 +1062,9 @@ def opening_error(f, profile, skip=()):
     for k, n in LIMITS.items():
         if len(f[k]) > n:
             return Wrong(k, f"Too long: {n} characters at most."), None, None
-        if hidden_chars(f[k], multiline=k in ("about", "notes", "screening_note")):
+        if hidden_chars(
+            f[k], multiline=k in ("about", "notes", "screening_note", "meeting_place")
+        ):
             return Wrong(k, HIDDEN_CHARS_MESSAGE), None, None
     if not f["title"]:
         return Wrong("title", "Give the opening a title."), None, None
@@ -1225,6 +1244,7 @@ def _sync_new_opening_save(req, form):
             orientation_required=f["orientation_required"],
             skills=f["skills"],
             notes=f["notes"],
+            meeting_place=f["meeting_place"],
             reply_channel=f["reply_channel"],
             setting=f["setting"],
             effort=f["effort"],
@@ -1298,6 +1318,7 @@ def _sync_edit_opening_save(req, opening_id, form):
             "title": f["title"],
             "about": f["about"],
             "notes": f["notes"],
+            "meeting_place": f["meeting_place"],
             "slots": int(f["slots"]),
             "orientation_required": f["orientation_required"],
             "reply_channel": f["reply_channel"],
@@ -1322,9 +1343,13 @@ def _sync_edit_opening_save(req, opening_id, form):
             changes["starts_at"] = start.isoformat(timespec="minutes")
             changes["duration_minutes"] = int(f["duration_minutes"])
         try:
-            data.update_opening(uid, o.id, **changes)
+            told = data.update_opening(uid, o.id, **changes)
         except ValueError as e:
             return OpeningForm(uid, {**fixed, **f}, str(e), editing=o)
+        # going to the wrong door is worse than one more email
+        if "where to meet" in told:
+            for match_id in data.booked_matches(uid, o.id):
+                notify.after(req, notify.on_place_changed, match_id)
     except PermissionError:
         return Refusal(403)
     return Redirect("/org")

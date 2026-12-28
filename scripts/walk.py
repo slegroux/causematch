@@ -645,6 +645,7 @@ def together(w):
             o.locator(f"[name={box}]").first.evaluate("e => e.click()")
         o.locator("[name=screening_url]").fill("https://example.org/check")
         o.locator("[name=screening_note]").fill("Fill in the short form.")
+        o.locator("[name=meeting_place]").fill("12 Example St, side door")
         w.press(o, "Post opening")
         w.sees(o, "Posted")
         st["id"] = o.url.split("posted=")[1].split("&")[0]
@@ -674,6 +675,7 @@ def together(w):
     def waits_for_screening():
         w.go(v, "/matches")
         w.sees(v, "to confirm your screening", "Fill in the short form.")
+        need("12 Example St" not in v.content(), "told where before a shift is booked")
         link = v.get_by_role("link", name="Start on example.org").first
         need(link.get_attribute("href") == "https://example.org/check", "wrong link")
 
@@ -685,7 +687,7 @@ def together(w):
 
     def booked():
         w.go(v, "/history")
-        w.sees(v, title)
+        w.sees(v, title, "Where to meet: 12 Example St, side door")
         href = v.locator("a[href$='.ics']").first.get_attribute("href")
         st["shift"] = re.search(r"/shifts/(\d+)", href).group(1)
 
@@ -697,7 +699,7 @@ def together(w):
 
     def talk():
         w.go(v, "/matches")
-        w.sees(v, title)
+        w.sees(v, title, "12 Example St")
         v.locator("a[href^='/chat/']").first.click()  # the newest match
         match = v.url.split("/chat/")[1].split("?")[0]
         w.go(o, f"/org/chat/{match}")

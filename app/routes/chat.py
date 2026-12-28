@@ -27,6 +27,7 @@ from app.ui import (
     AddToCalendar,
     BackLink,
     Icon,
+    MeetingPlace,
     OrgFace,
     OrgShell,
     Refusal,
@@ -176,6 +177,7 @@ def ChatPage(uid, match_id, role, notice=""):
             A("How to do your screening", href="/matches", cls=SMALL_LINK + " text-sm")
             if role == "volunteer" and head.get("screening_pending")
             else None,
+            MeetingPlace(head["shift"]) if role == "volunteer" else None,
             AddToCalendar(head["shift"])
             if role == "volunteer" and head["shift"]
             else None,

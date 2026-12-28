@@ -654,6 +654,7 @@ def _students(coord, org, opening_ids):
         slots=8,
         orientation_required="same_day",
         notes="",
+        meeting_place="Sample address: 100 Example Street, side door. Free parking.",
         reply_channel="email",
         min_age=14,
     )
