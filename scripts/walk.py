@@ -397,6 +397,10 @@ def browse(w):
         search(p)
         w.press(p, "In high school? See yours", "link")
         w.press(p, "Show openings for every age", "link")
+        w.press(p, "CalFresh")  # only nonprofits that name it; again: everything
+        w.sees(p, "that name CalFresh", "The county decides each case")
+        w.press(p, "CalFresh")
+        w.sees(p, "soonest first")
 
     def like_and_sign_up():
         like_card(p, "Sunday food pickups")

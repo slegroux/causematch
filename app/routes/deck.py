@@ -24,7 +24,7 @@ from monsterui.all import Container
 from starlette.concurrency import run_in_threadpool
 
 from app import data, prefs
-from app.choices import MAX_MINUTES, ORIENTATION_SHORT
+from app.choices import MAX_MINUTES, ORIENTATION_SHORT, PROGRAMS
 from app.forms import bad_request, query, str_form
 from app.routes.prefs import Chip
 from app.routes.teens import PARENT_NOTICES, ParentNote
@@ -413,6 +413,12 @@ SLIDERS = (
 )
 
 
+# beside each filter by program: the nonprofit's word, never a promise
+PROGRAM_NOTE = (
+    "Shows nonprofits that say their hours can be used for it. The county decides each "
+    "case. We don't save your choice to your account."
+)
+
 VIEW = "deck_view"  # the session key of the filter sheet's choices (data._viewed)
 
 
@@ -501,6 +507,23 @@ def FilterSheet(uid, today, count, view):
                 "1",
                 "Only this week",
                 bool(view.get("this_week")) or f["horizon_days"] == 7,
+            ),
+            Fieldset(
+                Legend("Hours for a benefit", cls=LEGEND),
+                Div(
+                    *[
+                        Chip(
+                            "radio",
+                            "program",
+                            slug,
+                            name,
+                            view.get("program", "") == slug,
+                        )
+                        for slug, name in [("", "Any"), *PROGRAMS]
+                    ],
+                    cls="flex flex-wrap gap-2",
+                ),
+                P(PROGRAM_NOTE, cls="mt-1.5 text-sm text-ink-muted"),
             ),
             Div(
                 Button(
@@ -811,9 +834,13 @@ async def filters_save(req):
 def _sync_filters(req, form):
     minutes = form.get("max_minutes")
     shown = form.getlist("causes")
+    program = form.get("program", "")
     if (
         minutes is not None and minutes not in {str(m) for m, _ in MAX_MINUTES}
-    ) or not set(shown) <= {c.slug for c in data.active_causes()}:
+    ) or not (
+        set(shown) <= {c.slug for c in data.active_causes()}
+        and program in ("", *dict(PROGRAMS))
+    ):
         return bad_request()
     saved = data.preferences(req.scope["uid"])
     main = saved["places"][0] if saved["places"] else None
@@ -830,6 +857,8 @@ def _sync_filters(req, form):
         view["hidden"] = hidden
     if form.get("this_week") == "1" and not 0 < saved["horizon_days"] <= 7:
         view["this_week"] = True
+    if program:
+        view["program"] = program
     if form.get("clear") == "1" or not view:
         req.session.pop(VIEW, None)
     else:  # the session, never the saved preferences

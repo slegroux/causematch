@@ -7,6 +7,7 @@ from fasthtml.common import (
     H1,
     H2,
     A,
+    Button,
     Div,
     Form,
     Hidden,
@@ -18,7 +19,7 @@ from monsterui.all import AT, Alert, AlertT, LabelCheckboxX
 from starlette.concurrency import run_in_threadpool
 
 from app import data, prefs, security
-from app.choices import ADULT, AGES, MAX_MINUTES, ORIENTATION_SHORT
+from app.choices import ADULT, AGES, MAX_MINUTES, ORIENTATION_SHORT, PROGRAMS
 from app.config import teens_on
 from app.forms import (
     EMAIL,
@@ -33,6 +34,7 @@ from app.geo import zip_latlon
 from app.routes.auth import BAD_EMAIL, link_sent
 from app.routes.deck import (
     ORIENTATION_WORDS,
+    PROGRAM_NOTE,
     SCREENING_CHIP,
     SCREENING_WORDS,
     CauseArt,
@@ -70,6 +72,7 @@ from app.ui import (
 ar = Router()
 
 NEAR = "near"  # the session's ZIP code, as typed on the list
+PROGRAM = "program"  # the session's benefit filter (choices.PROGRAMS), never an address
 MINUTES = 30  # by car: the same reach a new volunteer's deck starts with
 LA_CENTER = (34.05, -118.24)  # stands in until there is a ZIP; no distance is shown
 GONE = "That opening isn't available any more. Here is what's open now."
@@ -80,6 +83,11 @@ def _near(sess):
     zip_code = sess.get(NEAR)
     point = zip_latlon(zip_code) if isinstance(zip_code, str) else None
     return (zip_code, point) if point else (None, None)
+
+
+def _program(sess):
+    slug = sess.get(PROGRAM)
+    return slug if slug in dict(PROGRAMS) else None
 
 
 def _allowed(req):
@@ -180,7 +188,38 @@ def BrowseCard(c):
     )
 
 
-def ListPage(zip_code, point, students=False, error=None, typed=None):
+def ProgramFilter(program, students):
+    """One button per benefit program; pressing the one that is on shows everything again.
+    A POST to the ZIP search's own address, so a server's log shows neither the choice nor
+    that anyone made one."""
+    return Form(
+        Hidden(name="students", value="1") if students else None,
+        P("Need hours for a benefit? Show only:", cls="font-bold text-ink"),
+        Div(
+            *[
+                Button(
+                    name,
+                    type="submit",
+                    name="program",
+                    value="" if slug == program else slug,
+                    aria_pressed="true" if slug == program else "false",
+                    cls="uk-btn h-11 px-5 "
+                    + ("uk-btn-primary" if slug == program else "uk-btn-default"),
+                )
+                for slug, name in PROGRAMS
+            ],
+            cls="mt-1.5 flex flex-wrap gap-2",
+        ),
+        P(PROGRAM_NOTE, cls="mt-1.5 max-w-md text-sm text-ink-muted")
+        if program
+        else None,
+        action="/openings",
+        method="post",
+        cls="mt-3",
+    )
+
+
+def ListPage(zip_code, point, students=False, error=None, typed=None, program=None):
     """What is near the ZIP code, soonest first; past MINUTES away only when nothing is
     nearer. Without a ZIP code, the question alone."""
     ask = Div(
@@ -200,11 +239,13 @@ def ListPage(zip_code, point, students=False, error=None, typed=None):
             DemoSignIn(),
             narrow=True,
         )
-    cards, count = data.browse(*point, MINUTES, students)
+    cards, count = data.browse(*point, MINUTES, students, program=program)
     far = not cards
     if far:
-        cards, count = data.browse(*point, None, students)
+        cards, count = data.browse(*point, None, students, program=program)
     who = " for high school students" if students else ""
+    if program:
+        who += f" from nonprofits that name {dict(PROGRAMS)[program]}"
     line = (
         f"Nothing{who} is open right now. Check back soon."
         if not cards
@@ -229,6 +270,7 @@ def ListPage(zip_code, point, students=False, error=None, typed=None):
         )
         if teens_on()
         else None,
+        ProgramFilter(program, students),
         Div(
             *[BrowseCard(c) for c in cards],
             cls="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
@@ -255,20 +297,27 @@ def openings_page(req, sess):
         point,
         students=query(req, "students") == "1" and teens_on(),
         error=GONE if query(req, "gone") == "1" else None,
+        program=_program(sess),
     )
 
 
 @ar("/openings", methods=["POST"])
 async def openings_search(req, sess):
-    """The ZIP code goes into the visitor's own session, never into an address."""
+    """The ZIP code, or the benefit filter's choice, goes into the visitor's own session,
+    never into an address."""
     form = await str_form(req)
     if form is None:
         return bad_request()
-    typed = form.get("zip", "").strip()[:20]
     students = form.get("students") == "1" and teens_on()
-    if error := zip_error(typed):
-        return ListPage(None, None, students, error, typed)
-    sess[NEAR] = typed
+    if "program" in form:
+        if form["program"] not in ("", *dict(PROGRAMS)):
+            return bad_request()
+        sess[PROGRAM] = form["program"]
+    else:
+        typed = form.get("zip", "").strip()[:20]
+        if error := zip_error(typed):
+            return ListPage(None, None, students, error, typed)
+        sess[NEAR] = typed
     return Redirect("/openings?students=1" if students else "/openings")
 
 

@@ -890,6 +890,31 @@ def test_filter_sheet_narrows_this_visit_and_saves_nothing(bare):
     assert ">2 openings<" in page and "Filtered" not in page
 
 
+def test_filter_sheet_benefit_shows_who_names_it_and_stores_nothing(bare):
+    downtown_15(bare)
+    orgs.update(id=orgs()[0].id, confirms_hours=True, calfresh_hours=True)
+    orgs.update(id=orgs()[1].id, confirms_hours=True, medi_cal_hours=True)
+    named = add("pantry shift", DOWNTOWN)
+    add("garden shift", DOWNTOWN, org_id=orgs()[1].id)
+    sheet = {"max_minutes": "15", "causes": [FOOD, ANIMALS]}
+
+    def mentions():
+        rows = [[*r.values()] for t in db.t for r in t.rows]
+        return str(rows).lower().count("calfresh")
+
+    before = mentions()
+    bare.post("/deck/filters", data={**sheet, "program": "calfresh"})
+    page = bare.get("/deck").text
+    assert "pantry shift" in page and "garden shift" not in page
+    assert ">1 opening · filtered<" in page
+    bare.post("/swipe", data={"opening_id": named, "liked": "1"})
+    bare.get("/deck")  # empty under the filter: logged, without the reason
+    assert mentions() == before  # what benefit someone gets is written nowhere
+    assert "Clear filters" in bare.get("/deck").text
+    r = bare.post("/deck/filters", data={**sheet, "program": "x"})
+    assert r.status_code == 400
+
+
 def test_filter_sheet_offers_only_causes_that_are_not_ruled_out(bare):
     downtown_15(bare, **{"cause_animal-shelters": "no"})
     page = bare.get("/deck").text
