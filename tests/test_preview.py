@@ -1071,6 +1071,7 @@ def test_seed_preview_loads_the_seed_dir_and_the_demos_people(
         "Sample: Prep vegetables for the evening meal",
         "Sample: Restock the pantry shelves",
         flagged,
+        "Sample: Pack weekend lunches",
         *_first_deck_titles("Sample: "),
     }
     (call,) = urgent_calls()
@@ -1332,8 +1333,8 @@ def test_a_demo_visitor_gets_hours_and_a_certificate_in_one_visit(
     # "I need proof of my volunteer hours"
     profiles.update(id=uid, verified_hours="only")
     hours_deck = data.deck(uid, 50)
-    # the call, 3 more openings, and the seed's one from-home opening per cause
-    assert len(hours_deck) == 4 + len(demo_seed.FIRST_DECK) and hours_deck[0]["urgent"]
+    # the call, 4 more openings, and the seed's one from-home opening per cause
+    assert len(hours_deck) == 5 + len(demo_seed.FIRST_DECK) and hours_deck[0]["urgent"]
     profiles.update(id=uid, verified_hours=None)
     history = browser.get("/me/hours").text
     assert demo_seed.CONFIRMING_ORG in history and "hours" in history

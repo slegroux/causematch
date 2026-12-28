@@ -449,7 +449,7 @@ def delete_save(req, sess):
 # --- privacy ---------------------------------------------------------------------------------
 
 EFFECTIVE = "November 7, 2026"
-UPDATED = "November 9, 2026"  # the date of the latest change to this page's text
+UPDATED = "December 27, 2026"  # the date of the latest change to this page's text
 
 
 def Section(title, *paras):
@@ -520,18 +520,25 @@ def privacy():
             "Activity: the openings you like or pass, your matches, your chat messages, "
             "and your shifts, including whether a nonprofit marked you as attended or as "
             "a no-show.",
-            "Nonprofits: a coordinator's email and name, the openings "
-            "they post, and the organization's logo, photos, about text, website and "
-            "event links, which anyone signed in can see, and the street address and contact "
+            "Nonprofits: a coordinator's email and name; the organization's name, the openings "
+            "it posts and their event links, which anyone can see, with or without an "
+            "account; its logo, photos, about text and website, which anyone signed in can "
+            "see; where to meet, which only volunteers with a booked shift and a student's "
+            "parent see; and the street address and contact "
             "email it wants on hours certificates, which only those certificates show. Someone who asks to manage a "
             "nonprofit gives the same, plus the "
             "organization's EIN and name; we blank their name and email 90 days "
             "after we approve or reject the request.",
             "Reports and blocks: if you report someone or block them, we keep what you "
             "wrote and who it was about.",
+            "If you like an opening before you have an account, we email you a link, and "
+            "keep your answers (first name, age group, ZIP code, email and, under 18, your "
+            "parent's email) only with that link. It lasts 15 minutes. If you don't use it, "
+            "we erase them within about an hour, and nobody else sees them.",
             "Your browser keeps one cookie that signs you in and, for up to 10 minutes "
             "during a Google or Apple sign-in, one that ties their answer to your "
-            "browser. We use no advertising or analytics cookies.",
+            "browser. If you look around without an account, the first one keeps the ZIP "
+            "code you typed. We use no advertising or analytics cookies.",
         ),
         Section(
             "Who sees what",

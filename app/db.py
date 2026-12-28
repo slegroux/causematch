@@ -102,6 +102,8 @@ class Opening:
     # address, door, parking (migration 0029): read only through a booked shift ahead
     # (data._EVENT_SELECT) and the parent's email about one, never on a card
     meeting_place: str
+    # a like books the first shift at once (migration 0030; data._books_itself says when)
+    auto_book: bool
 
 
 class Profile:
@@ -228,6 +230,9 @@ class LoginToken:
     channel: str  # a volunteer's link: where a new account came from (choices.CHANNELS)
     expires_at: str
     used_at: str
+    # a like from before signing in, as JSON (migration 0030, data.create_email_token);
+    # gone once the link is used or has expired
+    wish: str
 
 
 class ClaimRequest:

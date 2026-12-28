@@ -576,6 +576,7 @@ def opening_fields(o):
         "orientation_required": o.orientation_required or "",
         "notes": o.notes or "",
         "meeting_place": o.meeting_place or "",
+        "auto_book": "1" if o.auto_book else "",
         "reply_channel": o.reply_channel or "",
         "adult_only_ok": "1",
         "min_age": str(data.min_age(o.id)),
@@ -904,6 +905,23 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                     required=True,
                     aria_describedby="homeless-note",
                 ),
+                # hidden by static/theme.css, and off (data._books_itself), when it needs
+                # their screening or welcomes students
+                Div(
+                    LabelCheckboxX(
+                        "Book volunteers automatically",
+                        name="auto_book",
+                        value="1",
+                        checked=f.get("auto_book") == "1",
+                    ),
+                    P(
+                        "Fastest for everyone: a Like books the shift, until your spots "
+                        "are full. The volunteer sees where to meet, and we email you each "
+                        "time. Leave it off to say yes to each person yourself.",
+                        cls=TextPresets.muted_sm,
+                    ),
+                    cls="cm-auto-book space-y-1 border-t border-line pt-3",
+                ),
                 cls="cm-adult-box space-y-3 rounded-2xl border border-line p-4"
                 + (" cm-screening" if f.get("screening") == "1" else ""),
             ),
@@ -1047,6 +1065,7 @@ def opening_input(form):
         "screening": form.get("screening"),
         "min_age": text("min_age"),
         "minors_ok": form.get("minors_ok"),
+        "auto_book": form.get("auto_book"),
         "screening_kind": text("screening_kind"),
         "screening_url": text("screening_url"),
     }
@@ -1245,6 +1264,7 @@ def _sync_new_opening_save(req, form):
             skills=f["skills"],
             notes=f["notes"],
             meeting_place=f["meeting_place"],
+            auto_book=f["auto_book"] == "1",
             reply_channel=f["reply_channel"],
             setting=f["setting"],
             effort=f["effort"],
@@ -1319,6 +1339,7 @@ def _sync_edit_opening_save(req, opening_id, form):
             "about": f["about"],
             "notes": f["notes"],
             "meeting_place": f["meeting_place"],
+            "auto_book": f["auto_book"] == "1",
             "slots": int(f["slots"]),
             "orientation_required": f["orientation_required"],
             "reply_channel": f["reply_channel"],

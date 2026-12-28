@@ -76,6 +76,53 @@ async def swipe(req):
     return await run_in_threadpool(_sync_swipe, req, form)
 
 
+def tell_nonprofit(req, uid, m):
+    """The email a new like sends: one line about a volunteer who is booked already, else
+    that someone waits. The org never hears of a blind like; the volunteer can't tell. Past
+    the volunteer's daily share of like notices the org sees the like in its inbox."""
+    if m.status == "accepted":
+        notify.after(req, notify.on_auto_accepted, m.id)
+    elif not m.org_blind and security.allow((security.LIKE_NOTICES, uid)):
+        notify.after(req, notify.on_new_like, m.id)
+
+
+def in_the_chat(uid, m):
+    """The chat a like that booked at once opens. It is the match's moment: no sheet too."""
+    fresh = data.new_matches(uid)
+    if [r["id"] for r in fresh] == [m.id]:
+        data.saw_new_matches(uid, fresh)
+    return f"/chat/{m.id}?notice=in"
+
+
+def like_chosen(req, uid, wish, parent=""):
+    """The like someone sent before signing in, now that they have (auth._sync_verify).
+    parent: the notice a new student's deck shows (onboarding.quick_sign_up)."""
+    opening_id = wish["opening_id"]
+    try:
+        m = data.swipe_created(
+            uid,
+            opening_id,
+            True,
+            call_id=wish["call_id"],
+            chosen=True,
+            books=wish["books"],
+        )
+    except data.CallPosted:  # its time changed since: its card says so first
+        return Redirect(f"/deck?card={opening_id}")
+    except data.NeedsParent:
+        return Redirect(
+            f"/deck?card={opening_id}" + (f"&parent={parent}" if parent else "")
+        )
+    except LookupError:
+        return Redirect("/deck?like=gone")
+    if m is None:  # liked before
+        return Redirect("/matches")
+    tell_nonprofit(req, uid, m)
+    if m.status == "accepted":
+        return Redirect(in_the_chat(uid, m))
+    return Redirect(f"/deck?like={opening_id}")
+
+
 def _sync_swipe(req, form):
     uid = req.scope["uid"]
     raw = form.get("opening_id", "")
@@ -93,6 +140,7 @@ def _sync_swipe(req, form):
             today,
             view,
             int(call) if re.fullmatch(r"[0-9]{1,18}", call) else None,
+            books=form.get("books") == "1",
         )
     except data.CallPosted as e:
         # an urgent call went up since the card was drawn: show its card, record nothing
@@ -112,19 +160,14 @@ def _sync_swipe(req, form):
         # closed or gone since the card was drawn: say so, and show what's next
         notice = "That opening isn't available any more."
     else:
-        if m and m.status == "accepted":  # an urgent call took them: off to the chat
-            notify.after(req, notify.on_auto_accepted, m.id)
-            fresh = data.new_matches(uid)
-            if [r["id"] for r in fresh] == [m.id]:  # the chat is its moment: no sheet
-                data.saw_new_matches(uid, fresh)
-            if req.headers.get("HX-Request"):
-                return Response(headers={"HX-Redirect": f"/chat/{m.id}?notice=in"})
-            return Redirect(f"/chat/{m.id}?notice=in")
         if m:
-            # the org never hears of a blind like; the volunteer can't tell. Past the
-            # volunteer's daily share of like notices the org sees the like in its inbox.
-            if not m.org_blind and security.allow((security.LIKE_NOTICES, uid)):
-                notify.after(req, notify.on_new_like, m.id)
+            tell_nonprofit(req, uid, m)
+        if m and m.status == "accepted":  # booked at once: off to the chat
+            chat = in_the_chat(uid, m)
+            if req.headers.get("HX-Request"):
+                return Response(headers={"HX-Redirect": chat})
+            return Redirect(chat)
+        if m:
             notice = like_sent(data.org_name_of(m.opening_id), uid)
             if not data.about_asked(uid):  # the one optional card, once
                 more = (

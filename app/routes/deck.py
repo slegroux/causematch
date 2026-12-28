@@ -49,6 +49,7 @@ from app.ui import (
     OrgFace,
     Router,
     VolunteerNav,
+    like_sent,
     when,
 )
 
@@ -138,7 +139,11 @@ def OpeningCard(c):
             )
             if c.get("urgent")
             else None,
-            P(c["booked"], cls="text-sm font-bold text-red-800")
+            P(
+                c["booked"],
+                cls="text-sm font-bold "
+                + ("text-red-800" if c.get("urgent") else "text-brand-ink"),
+            )
             if c.get("booked")
             else None,
             # screening and orientation are never cut with the why-chips: volunteers need to know
@@ -279,13 +284,14 @@ def RoundButton(label, liked, icon, cls):
     )
 
 
-def SwipeButtons(opening_id, today=False, call_id=None):
+def SwipeButtons(opening_id, today=False, call_id=None, books=False):
     """call_id: the urgent call the card shows, so a like just after it fills still
-    counts toward it."""
+    counts toward it. books: the card says a like books it."""
     return PlainForm(
         Hidden(name="opening_id", value=str(opening_id)),
         Hidden(name="today", value="1") if today else None,
         Hidden(name="call_id", value=str(call_id)) if call_id else None,
+        Hidden(name="books", value="1") if books else None,
         RoundButton(
             "Pass",
             "0",
@@ -691,7 +697,9 @@ def DeckArea(uid, today=False, view=None, notice=None, first=None, sheet=None):
                     FilterSheet(uid, today, count, view),
                     cls="pointer-events-auto",
                 ),
-                SwipeButtons(c["id"], today, c["call_id"]),
+                SwipeButtons(
+                    c["id"], today, c["call_id"], bool(c["booked"] and not c["call_id"])
+                ),
                 Span(cls="w-12", aria_hidden="true"),  # keeps Pass and Like centred
                 cls="flex items-center justify-center gap-6",
             ),
@@ -761,6 +769,13 @@ def deck(req):
     uid = req.scope["uid"]
     me = data.get_profile(uid)
     nudge = not (me.photo_key or me.photo_nudge_dismissed_at)
+    # back from a like sent before signing in (matches.like_chosen)
+    like, said = query(req, "like"), None
+    if like == "gone":
+        said = "That opening isn't available any more."
+    elif like and re.fullmatch(r"[0-9]{1,18}", like):
+        org = data.liked_org(uid, int(like))
+        said = org and like_sent(org, uid)
     return Container(
         VolunteerNav("openings", uid),
         H1("Openings near you", cls="sr-only"),  # the Openings tab says it on screen
@@ -776,7 +791,7 @@ def deck(req):
         # one nudge at a time: the photo prompt first, the Home Screen tip after it. On the
         # deck only: elsewhere it would push the page's content
         None if nudge else AddToHomeScreen(),
-        DeckArea(uid, today, deck_view(req), first=first, sheet=MatchSheet(uid)),
+        DeckArea(uid, today, deck_view(req), said, first=first, sheet=MatchSheet(uid)),
         MomentSlot(),
         PhotoNudge() if nudge else None,
         Script(src="/static/swipe.js", defer=True),

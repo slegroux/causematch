@@ -1,6 +1,6 @@
 """Walk every role's flows in a demo, pressing the buttons as a person would.
 
-uv run python scripts/walk.py [--desktop] [--screenshots DIR] [--only volunteer signup nonprofit admin together safety]
+uv run python scripts/walk.py [--desktop] [--screenshots DIR] [--only volunteer browse signup student nonprofit admin together safety]
 PREVIEW_PASSWORD=... uv run python scripts/walk.py --at https://<service>.run.app
 
 Starts a throwaway copy (scripts/demo.py) for each walk and opens it at http://localhost,
@@ -44,6 +44,7 @@ DESKTOP = {"width": 1280, "height": 900}
 LA = ZoneInfo("America/Los_Angeles")
 RILEY = "riley.walk@demo.causematch.test"
 JORDAN = "jordan.walk@demo.causematch.test"
+CASEY = "casey.walk@demo.causematch.test"
 STUDENT = "noa.walk@demo.causematch.test"
 PARENT = "dana.walk@demo.causematch.test"
 SECRET = ""
@@ -138,12 +139,16 @@ class Walk:
         if not self.log:
             self.press(page, "Open your sign-in link", "link")
             return self.press(page, "Sign in")
+        page.goto(self.link_after(before, email))
+        return self.press(page, "Sign in")
+
+    def link_after(self, before, email):
+        """The link in the first sign-in email after the first `before` emails."""
         for _ in range(40):
             sent = self.log.read_text().split("FAKE EMAIL")[before + 1 :]
             for mail in sent:
                 if m := re.search(r"https?://\S+/verify\?token=[\w-]+", mail):
-                    page.goto(m.group(0))
-                    return self.press(page, "Sign in")
+                    return m.group(0)
             time.sleep(0.2)
         raise AssertionError(f"no sign-in link was sent for {email}")
 
@@ -153,7 +158,9 @@ def volunteer(w):
 
     def front_door():
         w.go(p, "/")
-        w.press(p, "I want to volunteer", "link")
+        p.locator("[name=zip]").fill("90025")
+        w.press(p, "See openings")
+        w.sees(p, "soonest first", "Pack weekend lunches")
         w.press(p, "Try it as a volunteer")
         p.wait_for_url("**/deck")
 
@@ -358,6 +365,73 @@ def signup(w):
     for fn in (by_email, onboarding, first_like, back_in, delete_account):
         w.step(fn.__name__.replace("_", " "), p, fn)
     w.step("by google", g, by_google)
+
+
+def browse(w):
+    """Signed out: what is near a ZIP code, one Like, and signed up; then an opening that
+    books by itself, liked as the sample volunteer (a demo hides an emailed tester's like
+    from its nonprofit, so theirs can't book)."""
+    p, d = w.person(), w.person()
+
+    def search(who):
+        w.go(who, "/")
+        who.locator("[name=zip]").fill("90025")
+        w.press(who, "See openings")
+        w.sees(who, "soonest first")
+
+    def like_card(who, title):
+        card = who.locator(".cm-browse-card", has_text=title).first
+        card.get_by_role("link", name="Like").click()
+        who.wait_for_load_state()
+        w.sees(who, "Tell them who's coming")
+
+    def bad_zip():
+        w.go(p, "/")
+        p.locator("[name=zip]").fill("10001")
+        w.press(p, "See openings")
+        w.sees(p, "only in Los Angeles County")
+
+    def look_around():
+        search(p)
+        w.press(p, "In high school? See yours", "link")
+        w.press(p, "Show openings for every age", "link")
+
+    def like_and_sign_up():
+        like_card(p, "Sunday food pickups")
+        p.locator("[name=first_name]").fill("Casey")
+        p.locator("select[name=age]").select_option("adult")
+        p.locator("[name=email]").fill(CASEY)
+        p.locator("[name=consent]").check()
+        before = w.log.read_text().count("FAKE EMAIL") if w.log else 0
+        w.press(p, "Like")
+        w.sees(p, "Check your email")
+        if w.log:
+            p.goto(w.link_after(before, CASEY))
+        else:
+            w.press(p, "Open your sign-in link", "link")
+        w.sees(p, "signing up as Casey")
+        w.press(p, "Sign up and like it")
+        p.wait_for_url("**/deck?like=**")
+        w.sees(p, "Liked!")
+        w.go(p, "/matches")
+        w.sees(p, "Sunday food pickups")
+
+    def book_at_once():
+        search(d)
+        like_card(d, "Pack weekend lunches")
+        w.sees(d, "Like to book it at once")
+        w.press(d, "Try it as a volunteer")
+        d.wait_for_url("**/chat/**")
+        w.go(d, "/history")
+        w.sees(d, "Pack weekend lunches", "Where to meet")
+
+    def delete_account():
+        w.go(p, "/profile/delete")
+        w.press(p, "Delete my account")
+
+    for fn in (bad_zip, look_around, like_and_sign_up, delete_account):
+        w.step(fn.__name__.replace("_", " "), p, fn)
+    w.step("book at once", d, book_at_once)
 
 
 def nonprofit(w):
@@ -977,7 +1051,7 @@ def safety(w):
 
 WALKS = {
     f.__name__: f
-    for f in (volunteer, signup, student, nonprofit, admin, together, safety)
+    for f in (volunteer, browse, signup, student, nonprofit, admin, together, safety)
 }
 
 

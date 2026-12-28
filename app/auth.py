@@ -29,7 +29,9 @@ SECOND_STEP_TTL = 15 * 60  # seconds from sign-in to do it
 PENDING_TTL = 15 * 60  # seconds Me's add-a-number keeps the number a code went to
 
 PUBLIC = [
-    r"/welcome",  # the front page: two links, no data of anyone's
+    r"/welcome",  # the front page: no data of anyone's
+    r"/openings",  # what is near a ZIP code (data.browse), rate-limited
+    r"/openings/[^/]+",  # one of them, and a like's short form
     r"/login",
     r"/login/send",  # the emailed link (app/routes/auth.py), rate-limited
     r"/login/verify",  # GET shows a button, POST uses the link up

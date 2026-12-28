@@ -24,6 +24,7 @@ def reminders(req):
     if not _scheduler(req):
         return Response("Unauthorized", status_code=401)
     sent = notify.send_due_reminders()
+    data.drop_expired_tokens()  # and what was typed for a sign-up that never happened
     data.scrub_decided_claims()  # decided claim requests keep no contact details for long
     return Response(f"sent {sent}")
 

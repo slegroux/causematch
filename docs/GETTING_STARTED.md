@@ -29,14 +29,18 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 
 ### Sign up
 
-1. Open the site and tap **I want to volunteer** (`/login`, "Sign in"). Type your email and tap **Email me a link**.
-2. You see **Check your email**. Open the email and tap the link.
-3. A page titled **Sign in to Causematch** says **Sign in as** and your address. Tap **Sign in**.
-4. The first time, you land on onboarding, **Welcome to Causematch**.
+1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age.
+2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
+3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
+4. If the card said **Like to book it at once**, your shift is booked and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
+
+You start with every cause open and 30 minutes by car: change that any time under **Me**, **Preferences**.
+
+You can also sign up without liking anything first: tap **Sign in** (`/login`), type your email, tap **Email me a link**, open it and tap **Sign in**. The first time, you land on onboarding.
 
 ### Onboarding
 
-The page asks, in this order:
+Only for someone who signed up from **Sign in**. The page asks, in this order:
 
 1. **About you:** your **First name**, and **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. Until they say yes you can look at openings but not like them.
 2. **Where:** **Neighborhood or ZIP** (in Los Angeles County), or **Use my location** if your browser offers it. Then **Getting there** (**Car**, **Transit**, **Bike** or **Walk**) and **Up to (minutes)** (15, 30, 45, 60 or **Any**). Only you see where you are. Nonprofits you like see only the neighborhood, which onboarding fills in from this place: a listed neighborhood as you picked it, a ZIP's neighborhood, and nothing for **Use my location**. You can change or clear it later in **Your profile**.
@@ -116,6 +120,7 @@ The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organizatio
 4. **Volunteers:** how many you need (1 to 200), whether an orientation is required, and anything volunteers should know.
 5. **Screening (optional):** tick **Volunteers must clear our screening before their first shift** and pick **Which screening?** (**Background check**, **Live Scan fingerprinting**, **Training** or **Other**). Add the link where volunteers do it and what they should do, if you like: volunteers see both once you accept them. You run the screening yourself; Causematch only records that you confirmed it.
 6. **Who can volunteer?** **18 and over**, unless you pick **16 and over** or **14 and over**. For students you also confirm that an adult leads and that no student is ever alone with one adult. A parent has agreed before a student can like your opening. If you use your own permission form, collect it before the first shift.
+   **Book volunteers automatically** (off unless you tick it): a Like then books the shift at once, until your spots are full. The volunteer sees where to meet, and you get an email each time. It is not offered with screening or for students, who need your yes, and someone with 5 shifts ahead already waits for your answer too.
    **The rule for adults (required):** tick the box that confirms the opening is for adults (18+). Without screening it also confirms there is no one-to-one contact with vulnerable people; with screening it says you screen each volunteer before their first shift. Homelessness services openings are for group shifts only, unless they require your screening.
 7. **More details (optional)** holds the kind of work, languages and skills. Tap **Post opening**.
 
@@ -165,6 +170,7 @@ Everything else (the checks before approving, reports, suspensions, blocks, read
 The preview is a separate copy of Causematch filled with sample data, for trying the three roles before you use the live site. Open it with the preview link you were sent, and don't pass the link on.
 
 - **Try it as a volunteer** on `/login` signs you in as Sam, a fresh copy for each tap, with matches, a chat, shifts and hours already confirmed, so a certificate is ready. Nonprofits there answer a like within a few seconds.
+- The same button under an opening's Like form also sends that like. **Pack weekend lunches** books by itself.
 - **Try it as a nonprofit** on `/org/login` signs you in as the sample coordinator, Pat.
 - **Try it as an admin** on `/org/login` signs you in as the sample admin.
 

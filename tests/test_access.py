@@ -110,6 +110,11 @@ ROUTES = {
     ("POST", "/profile/delete"): ("volunteer", "own-record"),
     ("GET", "/privacy"): ("public", None),
     ("GET", "/welcome"): ("public", None),
+    ("GET", "/openings"): ("public", None),  # what anyone may see, rate-limited
+    ("POST", "/openings"): ("public", None),  # a ZIP code, into their own session
+    # one of them: nobody's record, so any id may be asked for (check_public_opening)
+    ("GET", "/openings/{opening_id}"): ("public", "own-org"),
+    ("POST", "/openings/{opening_id}"): ("public", "own-org"),  # only emails a link
     ("GET", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("POST", "/org/matches/{match_id}/report"): ("coordinator", "own-org"),
     ("GET", "/org/matches/{match_id}/block"): ("coordinator", "own-org"),
@@ -1145,6 +1150,26 @@ def org_media_check(method, template, record):
 
 
 # route -> check(world), for every route that takes an id from the path or the body
+def check_public_opening(method):
+    """Anyone may see an open opening, never one that is closed or of a nonprofit that
+    isn't approved, nor who liked it or where to meet."""
+
+    def check(w):
+        openings.update(id=w.opening.id, meeting_place="Blue door, 12 Hidden Alley")
+        path = f"/openings/{w.opening.id}"
+        page = w.anon.request(method, path, data={}).text
+        assert PANTRY in page and NAME not in page and "Hidden Alley" not in page
+        openings.update(id=w.opening.id, status="closed")
+        r = w.anon.request(method, path, data={}, follow_redirects=False)
+        assert r.headers["location"] == "/openings?gone=1"
+        openings.update(id=w.opening.id, status="open")
+        orgs.update(id=w.opening.org_id, verified_at=None)
+        r = w.anon.request(method, path, data={}, follow_redirects=False)
+        assert r.headers["location"] == "/openings?gone=1"
+
+    return check
+
+
 OWNERSHIP = {
     **{
         (method, path): org_media_check(
@@ -1238,6 +1263,8 @@ OWNERSHIP = {
         "POST"
     ),
     ("GET", "/check/{code}"): check_check_link,
+    ("GET", "/openings/{opening_id}"): check_public_opening("GET"),
+    ("POST", "/openings/{opening_id}"): check_public_opening("POST"),
     **{
         (method, f"/shifts/{{shift_id}}/{action}"): own_shift_check(method, action)
         for method in ("GET", "POST")

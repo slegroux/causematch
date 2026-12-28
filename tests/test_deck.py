@@ -115,7 +115,7 @@ def test_root_redirects_to_deck(user):
 
 def test_a_signed_out_first_visit_offers_both_ways_in(anon):
     page = anon.get("/")  # to /welcome
-    assert page.status_code == 200 and "I want to volunteer" in page.text
+    assert page.status_code == 200 and "See openings" in page.text
     assert 'href="/login"' in page.text and 'href="/org/login"' in page.text
     # the picture of a match is only a picture: nothing in it to tap, or read out
     picture = page.text.split('aria-hidden="true" class="relative', 1)[1]

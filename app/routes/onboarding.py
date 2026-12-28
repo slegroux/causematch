@@ -304,6 +304,38 @@ def _sync_onboarding_save(req, form, sess):
     return Redirect("/deck" if asked else "/deck?parent=wait")
 
 
+def quick_sign_up(req, uid, wish):
+    """The sign-up a like's link carries (app/routes/browse.py checked the answers): a name,
+    an age and a ZIP code. The rest starts as this form's own defaults, and Me changes it:
+    every cause open, 30 minutes by car (more when the opening is farther). None when it
+    can't be saved, else the deck's parent notice to show ("" for none)."""
+    place, error = prefs.resolve_place(
+        {**HOME, "where": wish["zip"], "minutes": str(wish["minutes"])}, None, 0
+    )
+    if error or not place:
+        return None
+    causes = {c.slug: prefs.OPEN for c in data.active_causes()}
+    teen = None if wish["age"] == "adult" else (wish["age"], wish["parent_email"])
+    try:
+        data.save_onboarding(
+            uid,
+            display_name=wish["first_name"],
+            email=data.get_profile(uid).email or "",
+            neighborhood=zip_neighborhood(wish["zip"]) or "",
+            lat=place["lat"],
+            lon=place["lon"],
+            radius_km=round(match.reach_km(place["mode"], place["max_minutes"]) or 0)
+            or ANY_DISTANCE_KM,
+            causes=prefs.picked(causes),
+            cause_prefs=causes,
+            place=place,
+            teen=teen,
+        )
+    except ValueError:  # students are off now, or this parent already said no
+        return None
+    return "" if not teen or ask_parent(req, uid) else "wait"
+
+
 # --- the one optional card after the first Like ---------------------------------------------
 
 # Written to volunteered_last_year once the card has been shown, so it isn't asked twice.

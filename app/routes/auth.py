@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import logging
+import re
 import time
 
 from fasthtml.common import (
@@ -23,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, notify, oauth, security
 from app.auth import sign_in
-from app.choices import CHANNELS
+from app.choices import AGES, CHANNELS
 from app.config import (
     DEMO_PHONE,
     demo_address,
@@ -33,6 +34,8 @@ from app.config import (
     teens_on,
 )
 from app.forms import EMAIL, abuse_key, bad_request, query, str_form
+from app.routes.matches import like_chosen
+from app.routes.onboarding import quick_sign_up
 from app.ui import (
     CALENDAR,
     CROSS,
@@ -52,6 +55,8 @@ from app.ui import (
     SignInPage,
     TextInput,
     Wordmark,
+    ZipForm,
+    when,
 )
 
 ar = Router()
@@ -103,7 +108,51 @@ def _asked(sess, email):
     return fresh and hmac.compare_digest(str(digest), _mailbox_digest(email))
 
 
-def ConfirmPage(action, email, sess, owner):
+def WishLines(wish, new):
+    """(what the button of a like's link does, line by line, and its words). new: it also
+    signs up, with what was typed, which is named here: whoever opens the link may not be
+    who typed it."""
+    cards, _ = data.browse(0, 0, only=wish["opening_id"])
+    c = cards[0] if cards else None
+    student = new and wish["age"] != "adult"
+    # a demo hides a tester's like from its nonprofits (data._hidden_in_demo): never booked
+    books = bool(c and c["booked"]) and not student and not demo_matches()
+    if c and not c["call_id"]:
+        books = books and wish["books"]
+    what = (
+        "That opening isn't available any more, but there are others."
+        if not c
+        else f"{c['title']}, {c['org']}, {when(c['starts_at'])}."
+    )
+    lines = [
+        P(what, cls="font-bold text-ink"),
+        P(c["booked"].replace("Like to book", "Tap to book"), cls="text-ink")
+        if books
+        else None,
+        P(
+            f"You're signing up as {wish['first_name']}, {dict(AGES)[wish['age']]}, "
+            f"near {wish['zip']}. "
+            "You agreed to the ",
+            A("privacy policy", href="/privacy", cls="underline"),
+            ".",
+            cls="text-ink",
+        )
+        if new
+        else None,
+        P(
+            f"We'll ask {wish['parent_email']} to say yes. After that you can like "
+            "openings.",
+            cls="text-ink",
+        )
+        if student
+        else None,
+    ]
+    start = "Sign up" if new else "Sign in"
+    end = "" if student or not c else " and book it" if books else " and like it"
+    return [x for x in lines if x is not None], start + end
+
+
+def ConfirmPage(action, email, sess, owner, wish=None):
     """An emailed link's confirm page (both sign-ins): the account it signs in to by
     address, and a warning when this browser didn't ask for the link or is signed in as
     someone else, since pressing the button on a link someone sent you would sign you in
@@ -114,11 +163,15 @@ def ConfirmPage(action, email, sess, owner):
         None if _asked(sess, email) else NOT_ASKED,
         SIGNED_IN if sess.get("uid") and sess.get("uid") != owner else None,
     ]
+    profile = data.get_profile(owner) if owner else None
+    new = not (profile and profile.onboarded_at)
+    lines, button = WishLines(wish, new) if wish else ((), "Sign in")
     return HttpHeader("Referrer-Policy", "same-origin"), SignInPage(
-        "Sign in to Causematch",
+        "One last tap" if wish else "Sign in to Causematch",
         *[Alert(w, cls=AlertT.warning) for w in warnings if w],
-        Form(BigButton("Sign in"), action=action, method="post"),
-        intro=f"Sign in as {email}",
+        *lines,
+        Form(BigButton(button), action=action, method="post"),
+        intro=email if wish else f"Sign in as {email}",
     )
 
 
@@ -205,27 +258,33 @@ def StagingLink(link):
     )
 
 
-def SentPage(email, link=None, form="/login", intro=None, aside=None):
+def SentPage(email, link=None, form="/login", intro=None, aside=None, again=None):
     """ "Check your email", after the form (the same page for every address, so it never
     says whether an account holds it): the address it went to, a button that sends the link
     again to it (the same route, so the same limits), and the way back to the form. `form`:
-    the sign-in page it came from, /org/login for nonprofits."""
+    the sign-in page it came from, /org/login for nonprofits. again: (action, fields) of a
+    form that sends more than the address (a like's, app/routes/browse.py)."""
+    action, fields = again or (f"{form}/send", {"email": email})
     return SignInPage(
         "Check your email",
         P(email, cls="break-all text-center text-lg font-bold text-ink"),
         StagingLink(link),
         Form(
-            Hidden(name="email", value=email),
+            *[Hidden(name=k, value=v) for k, v in fields.items()],
             Button(
                 "Send it again",
                 type="submit",
                 cls="uk-btn uk-btn-default w-full h-12 text-lg",
             ),
-            action=f"{form}/send",
+            action=action,
             method="post",
         ),
         P(
-            A("Use another address", href=form, cls="text-brand font-bold"),
+            A(
+                "Use another address",
+                href=again[0] if again else form,
+                cls="text-brand font-bold",
+            ),
             cls="text-center",
         ),
         P(
@@ -326,7 +385,7 @@ FOR_NONPROFITS = (
 @ar("/welcome", methods=["GET"])
 def welcome():
     """The front page, where "/" sends a signed-out visitor: what Causematch is, the
-    volunteer's sign-in or the nonprofit's, and a picture of both sides of a match (made
+    volunteer's ZIP code or the nonprofit's sign-in, and a picture of both sides of a match (made
     up, and only a picture: nothing in it can be tapped or is read out)."""
     return Div(
         Div(Wordmark(), cls="py-5"),
@@ -343,18 +402,19 @@ def welcome():
                     cls="mt-4 max-w-md text-lg text-ink-muted sm:text-xl",
                 ),
                 Div(
-                    A(
-                        "I want to volunteer",
-                        href="/login",
-                        cls="uk-btn uk-btn-primary h-14 px-7 text-lg shadow-warm",
+                    ZipForm(),
+                    P(
+                        "No account needed to look. Signed up already? ",
+                        A("Sign in", href="/login", cls="font-bold text-brand-ink"),
+                        cls="text-ink-muted",
                     ),
                     A(
                         "I'm with a nonprofit",
                         href="/org/login",
-                        cls="uk-btn uk-btn-default h-14 border-2 border-ink px-7 "
-                        "text-lg",
+                        cls="uk-btn uk-btn-default h-14 w-full border-2 border-ink px-7 "
+                        "text-lg sm:w-auto",
                     ),
-                    cls="mt-7 flex flex-col gap-3 sm:flex-row",
+                    cls="mt-7 space-y-4",
                 ),
             ),
             Div(
@@ -394,7 +454,7 @@ def login_page(req, sess):
     return LoginPage()
 
 
-def _send_link(email, channel=""):
+def _send_link(email, channel="", wish=None):
     """After the response (notify.after), so every address takes the same time to answer
     (data.volunteer_link_kind decides what is sent). (link, whether a preview may show
     it: not a staff address's, which /org/login shows), or (None, False) when nothing was
@@ -408,7 +468,7 @@ def _send_link(email, channel=""):
             token = data.create_login_token(profile.id)
             return notify.send_login_link(email, token), False
         if kind:
-            token = data.create_email_token(email, channel)
+            token = data.create_email_token(email, channel, wish)
             return notify.send_volunteer_link(email, token, kind == "sign-up"), True
     except Exception as e:  # noqa: BLE001  nothing here may reach the user: it would reveal the account
         log.warning("sending a sign-in link failed: %s", type(e).__name__)
@@ -431,11 +491,12 @@ def _sync_send(req, form, sess):
     return link_sent(req, raw.lower(), sess)
 
 
-def link_sent(req, email, sess):
+def link_sent(req, email, sess, wish=None, again=None):
     """What a request for a volunteer's link to this (lowercased, valid) address answers:
     the "check your email" page, the link sent after the response (notify.after), under the
     link limits. Also a volunteer's Google or Apple sign-in's answer when its address is
-    staff's (app/routes/oauth.py). A page or the 429 response."""
+    staff's (app/routes/oauth.py), and to a signed-out visitor's like (app/routes/browse.py:
+    wish, again as create_email_token and SentPage take them). A page or the 429 response."""
     # every valid-shape address is counted, in the nonprofit link's own buckets, so a
     # refusal says nothing about the account and the two pages share one budget
     if not security.allow(*security.link_limits(req, email, notify.smtp_for(email))):
@@ -445,17 +506,17 @@ def link_sent(req, email, sess):
     if is_preview() and not notify.staging_links() and not demo_address(email):
         # A preview with a real emailer for everyone stays demo-only, as /org/login
         # there: any other address gets the same answer and nothing is sent or shown
-        return SentPage(email)
+        return SentPage(email, again=again)
     asked_for(sess, email)
     channel = sess.get(CHANNEL, "")
     if staging:
         # Staging: nothing is emailed to this address, so the page shows the link, as
         # /org/login does (org_auth.link_sent). A staff address's goes to the fake
         # emailer only: one address, one role, so /login shows it no staff link.
-        link, shown = _send_link(email, channel)
-        return SentPage(email, link if shown else None)
-    notify.after(req, _send_link, email, channel, limiter=notify.LINK_LIMITER)
-    return SentPage(email)
+        link, shown = _send_link(email, channel, wish)
+        return SentPage(email, link if shown else None, again=again)
+    notify.after(req, _send_link, email, channel, wish, limiter=notify.LINK_LIMITER)
+    return SentPage(email, again=again)
 
 
 @ar("/login/verify", methods=["GET"])
@@ -471,7 +532,8 @@ def confirm(req, sess):
     if not email:
         return HttpHeader("Referrer-Policy", "same-origin"), LoginPage(error=BAD_LINK)
     owner = data.email_sign_in_owner(email)
-    return ConfirmPage("/login/verify", email, sess, owner)
+    wish = data.peek_wish(sess.get(TOKEN_KEY, ""))
+    return ConfirmPage("/login/verify", email, sess, owner, wish)
 
 
 @ar("/login/verify", methods=["POST"])
@@ -479,14 +541,16 @@ async def verify(req, sess):
     form = await str_form(req)
     if form is None:
         return bad_request()
-    return await run_in_threadpool(_sync_verify, form, sess)
+    return await run_in_threadpool(_sync_verify, req, form, sess)
 
 
-def _sync_verify(form, sess):
+def _sync_verify(req, form, sess):
     """Uses the token up, then signs in the volunteer who signed up with its address, or
     creates them (data.volunteer_for_identity, as a first Google sign-in does): a deleted
-    account's suspension and org blocks on the address come back."""
+    account's suspension and org blocks on the address come back. A link that carries a
+    like then signs up with what was typed there, and sends the like."""
     token = sess.pop(TOKEN_KEY, "") or form.get("token", "")
+    wish = data.peek_wish(token)
     email, channel = (
         data.consume_email_token(token) if 0 < len(token) <= 200 else (None, "")
     )
@@ -507,20 +571,30 @@ def _sync_verify(form, sess):
         sess.clear()
         return LoginPage(error=SUSPENDED)
     notify.prove(email, profile.id)  # the link reached this inbox (staging's real mail)
-    return sign_in(sess, profile)
+    signed_in = sign_in(sess, profile)
+    if not wish:
+        return signed_in
+    parent = ""
+    if not profile.onboarded_at:
+        parent = quick_sign_up(req, profile.id, wish)
+        if parent is None:
+            return signed_in  # the whole form then says what is wrong
+    return like_chosen(req, profile.id, wish, parent)
 
 
 @ar("/login/demo", methods=["POST"])
 async def demo_sign_in(req, sess):
     form = await str_form(req)
     student = form is not None and form.get("student") == "1"
-    return await run_in_threadpool(_sync_demo_sign_in, req, sess, student)
+    liked = form.get("opening_id", "") if form is not None else ""
+    return await run_in_threadpool(_sync_demo_sign_in, req, sess, student, liked)
 
 
-def _sync_demo_sign_in(req, sess, student):
+def _sync_demo_sign_in(req, sess, student, liked=""):
     """ "Try it as a volunteer" (config.demo_matches only; production answers 403): a fresh
     copy of the demo volunteer. Counted against the address's sign-in link limit, as the
-    nonprofit's demo is, so it can't make copies in a loop."""
+    nonprofit's demo is, so it can't make copies in a loop. liked: the opening whose page
+    (app/routes/browse.py) they came from, liked as they arrive."""
     if not (demo_matches() and demo_volunteer):
         return Refusal(403)
     if not security.allow(
@@ -529,7 +603,12 @@ def _sync_demo_sign_in(req, sess, student):
     ):
         return security.too_many()
     uid = demo_volunteer(DEMO_PHONE, student=student and teens_on())
-    return sign_in(sess, data.get_profile(uid))
+    signed_in = sign_in(sess, data.get_profile(uid))
+    if re.fullmatch(r"[0-9]{1,18}", liked):
+        return like_chosen(
+            req, uid, {"opening_id": int(liked), "call_id": None, "books": True}
+        )
+    return signed_in
 
 
 @ar("/logout", methods=["POST"])

@@ -282,6 +282,11 @@ form.cm-homeless .cm-adult-box {
     display: inline;
   }
 }
+/* Booking by itself is only for openings that need neither screening nor a parent's yes. */
+.cm-adult-box:has(input[name="screening"]:checked) .cm-auto-book,
+.cm-adult-box:has(select[name="min_age"] option:not([value="18"]):checked) .cm-auto-book {
+  display: none;
+}
 /* A long form's save button (preferences, onboarding) stays in reach: at the bottom of the
    screen, or just above the volunteer's tab bar. */
 .cm-savebar {
