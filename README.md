@@ -48,7 +48,7 @@ Causematch matches people with nonprofits across Los Angeles County that need a 
 
 | | |
 |---|---|
-| **Volunteers** | Type a ZIP code and see what is open nearby, with no account. Like one, give a first name, an age and an email, and confirm from one emailed link. Then swipe on a phone. No phone number is asked for: volunteers are reached by email. Each card says why it is shown; "Free in the next 48h" and a filter sheet narrow the deck. |
+| **Volunteers** | Type a ZIP code and see what is open nearby, with no account. Like one, give a first name, an age and an email, and confirm from one emailed link. Then swipe on a phone. No phone number is asked for: volunteers are reached by email. Each card says why it is shown; "Free in the next 48h" and filters (travel time, causes, hours for CalFresh or Medi-Cal) narrow the deck. |
 | **Match preferences** | Places you help from (never an address), causes, the days you're free, the kind of work and languages. Private. Causes, distance, timing and kind of work can each rank openings or hide the ones that don't fit; languages only rank. |
 | **Nonprofits** | A dashboard to post openings anywhere in the county, accept volunteers (or let an opening book them at once) and mark shifts done, with chat and shifts once matched and a reminder the day before. |
 | **High school students** | Ages 14 to 17 join the same app once a parent or guardian says yes by email. A nonprofit sets each opening's minimum age (18, 16 or 14) and confirms how students are looked after, and the parent hears about every shift. |

@@ -154,7 +154,8 @@ def organization(t):
     "One box brings more volunteers: “We can confirm volunteer hours.”",
     "And this little box brings people in. Plenty of volunteers need proof of their "
     "hours, for school or a job. They only see nonprofits that tick it. Know that your "
-    "hours can be used for CalFresh or Medi-Cal? Say so here, and every card shows it.",
+    "hours can be used for CalFresh or Medi-Cal? Say so here: every card shows it, and "
+    "volunteers can filter for it.",
 )
 def confirms(t):
     p = t.org
