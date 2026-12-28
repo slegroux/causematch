@@ -617,6 +617,7 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
     ]
     calls = _open_calls()
     full = _full_weeks(me)
+    books = not teen_of(uid) and _shifts_ahead(uid) < MAX_AUTO_BOOKED
     drawn = _deck_openings(uid, today, p, calls)
     for o, cause_labels, km, near in drawn:
         slugs = [s for s in json.loads(o.causes or "[]") if s in active]
@@ -700,10 +701,108 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
                 "booked": call
                 and call.auto_accept
                 and f"Like and you're booked for {urgent_when(call.starts_at)}; "
-                "they then see your full name.",
+                "they then see your full name."
+                or not call
+                and books
+                and _books_itself(o)
+                and BOOKS_ITSELF,
             }
         )
     return cards, len(ranked)
+
+
+# what a like means on an opening that books by itself
+BOOKS_ITSELF = "Like and you're booked. They then see your full name."
+
+
+def _open_prefs(places=()):
+    """_deck_prefs() of someone we know nothing about but perhaps a place: every active
+    cause, any time, and only the distance filters."""
+    return {
+        "causes": {c.slug: _prefs.OPEN for c in _db.causes() if c.active},
+        "places": list(places),
+        "horizon_days": 0,
+        "dealbreakers": ["distance"],
+        "verified_hours": "",
+        "availability": [],
+        "free_dates": [],
+        "commitment": "either",
+        "work": {},
+        "orientation_ok": True,
+    }
+
+
+BROWSE_LIMIT = 40  # cards on the public list
+
+
+def browse(lat, lon, minutes=None, students=False, only=None):
+    """(cards, how many in all) of what anyone may see without an account, for a visitor at
+    this point: last-minute calls first, then the soonest. The deck's own rules decide what
+    is on it (_deck_openings, with nobody's profile). Never the meeting place, a photo
+    (those need a sign-in), coordinates, or how many volunteers liked or joined.
+    minutes: by car, None for any distance. students: only what welcomes under-18s.
+    only: just this opening."""
+    place = _with_minutes(
+        {"id": None, "label": "you", "lat": lat, "lon": lon, "area": "", "mode": "car"},
+        minutes or 0,
+    )
+    calls, ages = _open_calls(), _opening_ages()
+    orgs = {g.id: g for g in _db.orgs()}
+    drawn = [
+        r
+        for r in _deck_openings(None, p=_open_prefs([place]), calls=calls)
+        if (only is None or r[0].id == only)
+        and not (students and (r[0].id in calls or ages.get(r[0].id, ADULT) >= ADULT))
+    ]
+    drawn.sort(key=lambda r: (r[0].id not in calls, r[0].starts_at, r[0].id))
+    active = {c.slug for c in _db.causes() if c.active}
+    cards = []
+    for o, labels, _km, near in drawn[:BROWSE_LIMIT]:
+        call, org = calls.get(o.id), orgs[o.org_id]
+        slugs = [s for s in json.loads(o.causes or "[]") if s in active]
+        cards.append(
+            {
+                "id": o.id,
+                "title": o.title,
+                "org": org.name,
+                "slugs": slugs,
+                "starts_at": o.starts_at,
+                "duration_minutes": o.duration_minutes,
+                "neighborhood": o.neighborhood,
+                "slots": o.slots,
+                "remote": bool(o.remote),
+                "distance": _distance_label(near and near[1]),
+                "travel_short": near and _travel_short(near),
+                "minutes": near and near[2],
+                "about": o.about,
+                "notes": o.notes,
+                "orientation": o.orientation_required,
+                "screening": (o.screening_kind or "other")
+                if o.screening_required
+                else None,
+                "why": [
+                    {"text": label, "slug": slug}
+                    for label, slug in zip(labels, slugs, strict=True)
+                ]
+                + _confirms_hours(org),
+                "event_url": o.event_url,
+                "min_age": ages.get(o.id, ADULT),
+                "urgent": call
+                and urgent_label(call.starts_at, call.needed - _urgent_found(call.id)),
+                "call_id": call and call.id,
+                "booked": BOOKS_ITSELF
+                if (call.auto_accept if call else _books_itself(o))
+                else None,
+            }
+        )
+    return cards, len(drawn)
+
+
+def open_to_age(opening_id, age_group):
+    """Whether someone of this age (choices.AGES) may like the opening."""
+    return age_group == "adult" or min_age(opening_id) <= next(
+        (n for k, _, n in AGE_GROUPS if k == age_group), 0
+    )
 
 
 def _skills(me):
@@ -934,7 +1033,7 @@ def _match_for(uid, opening_id):
     return found[0] if found else None
 
 
-def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
+def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None, chosen=False):
     """Record a swipe; a like makes a pending match. (match, created), match None for a pass.
 
     Repeating a swipe changes nothing. LookupError when the volunteer could not see
@@ -948,15 +1047,22 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
     records nothing, so the volunteer sees the call's card before saying yes to its time.
     A like on the call just after it filled still counts toward it (for its time),
     pending for the org.
+
+    chosen: they picked this opening from the public list (browse), so their preferences
+    don't hide it; whatever else would still does (closed, full, a block, a student's age).
     """
     if not _is_id(opening_id):
         raise LookupError("no such opening")
     with _db.db.conn:
+        if chosen:  # an earlier pass gives way to asking for it by name
+            _db.swipes.delete_where(
+                "volunteer_id = ? AND opening_id = ? AND NOT liked", [uid, opening_id]
+            )
         if _db.swipes(
             where="volunteer_id = ? AND opening_id = ?", where_args=[uid, opening_id]
         ):
             return _match_for(uid, opening_id), False
-        p = _deck_prefs(_db.profiles[uid])
+        p = _open_prefs() if chosen else _deck_prefs(_db.profiles[uid])
         drawn = _deck_openings(uid, today, _viewed(p, view))  # the deck it was shown in
         if opening_id not in {o.id for o, *_ in drawn} and (
             not (today or view)
@@ -1009,7 +1115,49 @@ def _swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
         )
         if call and call[0].auto_accept and not m.org_blind:
             _auto_accept(m, call[0])
+        elif not call and not m.org_blind:
+            _auto_book(m, _db.openings[opening_id])
         return _db.matches[m.id], True
+
+
+MAX_AUTO_BOOKED = 5  # shifts ahead: past these, a nonprofit answers the like itself
+
+
+def _books_itself(o):
+    """Whether a like on this opening books its shift at once: the nonprofit said so, and it
+    neither needs their screening nor welcomes students, who both need their yes."""
+    return bool(o.auto_book) and not o.screening_required and min_age(o.id) >= ADULT
+
+
+def _shifts_ahead(uid):
+    return _db.db.q(
+        "SELECT count(*) AS n FROM shift h JOIN match m ON m.id = h.match_id "
+        "WHERE m.volunteer_id = ? AND h.status = 'scheduled' AND h.starts_at > ?",
+        [uid, _local_now()],
+    )[0]["n"]
+
+
+def _auto_book(m, o):
+    """Accept a like on an opening that books by itself, while it has spots left, and book
+    its shift as decide does. One statement decides, so concurrent likes never take more
+    than the spots. Otherwise the like stays pending for the org."""
+    if (
+        not _books_itself(o)
+        or teen_of(m.volunteer_id)
+        or _shifts_ahead(m.volunteer_id) >= MAX_AUTO_BOOKED
+    ):
+        return
+    held, args = _filling(holds=True)
+    _db.db.execute(
+        "UPDATE match SET status = 'accepted', decided_at = ? "
+        "WHERE id = ? AND status = 'pending' "
+        "AND (SELECT status FROM opening WHERE id = ?) = 'open' "
+        f"AND (SELECT count(*) FROM match WHERE opening_id = ? AND status = 'accepted'{held}) "
+        "< (SELECT slots FROM opening WHERE id = ?)",
+        [_now(), m.id, o.id, o.id, *args, o.id],
+    )
+    if _db.db.conn.changes() == 1:
+        _book_first_shift(m, o, None)
 
 
 def _auto_accept(m, call):
@@ -1067,12 +1215,14 @@ def swipe(uid, opening_id, liked, today=False, view=None, call_id=None):
     return _swipe(uid, opening_id, liked, today, view, call_id)[0]
 
 
-def swipe_created(uid, opening_id, liked, today=False, view=None, call_id=None):
+def swipe_created(
+    uid, opening_id, liked, today=False, view=None, call_id=None, chosen=False
+):
     """Like `swipe`, but the Match only when this call created it (not a pass or a repeat);
-    it is already accepted when an urgent call auto-accepted it. A blind match (the org
+    it is already accepted when an urgent call or the opening itself accepts likes. A blind match (the org
     blocked them) comes back too: the volunteer must see what any like shows, and only
     the caller's notice to the org is skipped."""
-    match, created = _swipe(uid, opening_id, liked, today, view, call_id)
+    match, created = _swipe(uid, opening_id, liked, today, view, call_id, chosen)
     return match if created else None
 
 
@@ -3853,16 +4003,27 @@ def create_login_token(uid):
     return _new_login_token("user_id", uid)
 
 
-def create_email_token(email, channel=""):
+def create_email_token(email, channel="", wish=None):
     """A fresh single-use token for a volunteer's emailed link (/login), tied to the
     lowercased address, not to a profile: none is created until the link is used
     (volunteer_for_identity). Only its SHA-256 is stored; it replaces the address's last.
     channel (choices.CHANNELS, anything else is dropped) travels with it, so a link opened
-    in another browser still says where the sign-up came from."""
-    return _new_login_token("email", email, channel if channel in CHANNELS else None)
+    in another browser still says where the sign-up came from. wish: the like a signed-out
+    visitor sent (app/routes/browse.py), a dict that travels the same way."""
+    return _new_login_token(
+        "email",
+        email,
+        channel if channel in CHANNELS else None,
+        json.dumps(wish) if wish else None,
+    )
 
 
-def _new_login_token(column, value, channel=None):
+def drop_expired_tokens():
+    """Emailed links past their time go, with what was typed for them (the hourly task)."""
+    _db.login_tokens.delete_where("expires_at < ?", [_now()])
+
+
+def _new_login_token(column, value, channel=None, wish=None):
     """The replacement is one transaction, so two requests at once leave one live token."""
     token = secrets.token_urlsafe(32)
     with _db.db.conn:
@@ -3874,6 +4035,7 @@ def _new_login_token(column, value, channel=None):
                 token_hash=_hash(token),
                 **{column: value},
                 channel=channel,
+                wish=wish,
                 expires_at=(
                     datetime.now(UTC) + timedelta(minutes=TOKEN_MINUTES)
                 ).isoformat(timespec="seconds"),
@@ -3896,6 +4058,18 @@ def peek_login_token(token):
     return (rows[0]["user_id"], rows[0]["email"]) if rows else (None, None)
 
 
+def peek_wish(token):
+    """The wish a live, unused volunteer's link carries (create_email_token), or None."""
+    if not 0 < len(token) <= 200:
+        return None
+    rows = _db.db.q(
+        "SELECT wish FROM login_token WHERE token_hash = ? AND email IS NOT NULL "
+        "AND used_at IS NULL AND expires_at > ?",
+        [_hash(token), _now()],
+    )
+    return json.loads(rows[0]["wish"]) if rows and rows[0]["wish"] else None
+
+
 def consume_login_token(token):
     """User id a staff link's token was issued to, or None. Marks it used in one statement.
     A volunteer's token is left alone: /org/login/verify can't use it up."""
@@ -3909,9 +4083,10 @@ def consume_login_token(token):
 
 def consume_email_token(token):
     """(address, channel or "") of a volunteer's link, or (None, ""); create_email_token's
-    half of consume_login_token, which leaves a staff link's token alone."""
+    half of consume_login_token, which leaves a staff link's token alone. Its wish is
+    erased: peek_wish first."""
     rows = _db.db.q(
-        "UPDATE login_token SET used_at = ? WHERE token_hash = ? AND email IS NOT NULL "
+        "UPDATE login_token SET used_at = ?, wish = NULL WHERE token_hash = ? AND email IS NOT NULL "
         "AND used_at IS NULL AND expires_at > ? RETURNING email, channel",
         [_now(), _hash(token), _now()],
     )
@@ -4022,6 +4197,7 @@ def create_opening(
     screening_url=None,
     screening_note=None,
     meeting_place=None,
+    auto_book=False,
     min_age=ADULT,
 ):
     """Opening id. min_age: under ADULT opens it to students (_set_min_age). Only an org member may post; the status always starts open. The kind
@@ -4068,6 +4244,7 @@ def create_opening(
                 screening_url=(screening_url or None) if screening_required else None,
                 screening_note=(screening_note or None) if screening_required else None,
                 meeting_place=meeting_place or None,
+                auto_book=bool(auto_book),
             )
         )
         _set_min_age(coordinator_uid, o.id, min_age)
@@ -4255,6 +4432,7 @@ _OPENING_EDITS = {
     "screening_url": None,
     "screening_note": None,
     "reply_channel": None,
+    "auto_book": None,
 }
 
 
@@ -4763,11 +4941,26 @@ def urgent_notice(call_id, at):
 
 
 def auto_accept_notice(match_id):
-    """What the org's "accepted automatically" email says, or None when the match isn't an
-    auto-accepted like on an urgent call (or the org must not hear of it)."""
+    """What the org's "accepted automatically" email says, for a like that an urgent call or
+    the opening itself accepted; None when the match isn't accepted (or the org must not hear of it)."""
     m = _db.matches[match_id]
-    if m.status != "accepted" or not m.urgent_call_id or m.org_blind:
+    if m.status != "accepted" or m.org_blind:
         return None
+    if not m.urgent_call_id:  # the opening books by itself
+        o = _db.openings[m.opening_id]
+        if _db.orgs[o.org_id].deactivated_at:
+            return None
+        booked = _db.shifts(where="match_id = ?", where_args=[m.id], order_by="id")
+        return {
+            "org_id": o.org_id,
+            "opening": o.title,
+            "when": _match.start_text(
+                booked[0].starts_at if booked else _like_starts_at(m, o)
+            ),
+            "found": _accepted(o.id),
+            "needed": o.slots,
+            "call": False,
+        }
     call = _db.urgent_calls[m.urgent_call_id]
     org = _db.orgs[call.org_id]
     if org.deactivated_at:
@@ -4778,6 +4971,7 @@ def auto_accept_notice(match_id):
         "when": urgent_when(call.starts_at),
         "found": _urgent_found(call.id),
         "needed": call.needed,
+        "call": True,
     }
 
 
@@ -5973,6 +6167,7 @@ def opening_card(coordinator_uid, opening_id):
         "photo": o.photo_key or org.photo_key,
         "logo": org.logo_key,
         "event_url": o.event_url,
+        "booked": BOOKS_ITSELF if _books_itself(o) else None,
     }
 
 

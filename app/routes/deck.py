@@ -49,6 +49,7 @@ from app.ui import (
     OrgFace,
     Router,
     VolunteerNav,
+    like_sent,
     when,
 )
 
@@ -138,7 +139,11 @@ def OpeningCard(c):
             )
             if c.get("urgent")
             else None,
-            P(c["booked"], cls="text-sm font-bold text-red-800")
+            P(
+                c["booked"],
+                cls="text-sm font-bold "
+                + ("text-red-800" if c.get("urgent") else "text-brand-ink"),
+            )
             if c.get("booked")
             else None,
             # screening and orientation are never cut with the why-chips: volunteers need to know
@@ -761,6 +766,13 @@ def deck(req):
     uid = req.scope["uid"]
     me = data.get_profile(uid)
     nudge = not (me.photo_key or me.photo_nudge_dismissed_at)
+    # back from a like sent before signing in (matches.like_chosen)
+    like, said = query(req, "like"), None
+    if like == "gone":
+        said = "That opening isn't available any more."
+    elif like and re.fullmatch(r"[0-9]{1,18}", like):
+        org = data.liked_org(uid, int(like))
+        said = org and like_sent(org, uid)
     return Container(
         VolunteerNav("openings", uid),
         H1("Openings near you", cls="sr-only"),  # the Openings tab says it on screen
@@ -776,7 +788,7 @@ def deck(req):
         # one nudge at a time: the photo prompt first, the Home Screen tip after it. On the
         # deck only: elsewhere it would push the page's content
         None if nudge else AddToHomeScreen(),
-        DeckArea(uid, today, deck_view(req), first=first, sheet=MatchSheet(uid)),
+        DeckArea(uid, today, deck_view(req), said, first=first, sheet=MatchSheet(uid)),
         MomentSlot(),
         PhotoNudge() if nudge else None,
         Script(src="/static/swipe.js", defer=True),

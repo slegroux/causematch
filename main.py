@@ -28,6 +28,7 @@ from app.config import (
 )
 from app.routes import (
     admin,
+    browse,
     chat,
     claim,
     deck,
@@ -154,6 +155,7 @@ app.mount(
 # demo seed; it only runs while demo_matches() is on
 auth_routes.demo_volunteer = demo_seed.demo_volunteer
 for routes in (
+    browse,
     auth_routes,
     oauth_routes,
     org_auth,

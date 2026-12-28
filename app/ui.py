@@ -9,6 +9,7 @@ from fasthtml.common import (
     Details,
     Div,
     Form,
+    Hidden,
     Img,
     Input,
     Nav,
@@ -139,11 +140,11 @@ def BigButton(text):
     )
 
 
-def DemoSignIn(volunteer=True):
+def DemoSignIn(volunteer=True, opening_id=None):
     """One tap into a demo (config.demo_matches, never production), in a box of its own
     under the sign-in card: a fresh copy of the demo volunteer on /login; the demo
     coordinator, and quietly the demo admin, on /org/login. POSTs, so the same-origin
-    check applies."""
+    check applies. opening_id: the sample volunteer likes this opening on the way in."""
     if not demo_matches():
         return None
     return Div(
@@ -158,6 +159,7 @@ def DemoSignIn(volunteer=True):
                 type="submit",
                 cls="uk-btn uk-btn-default mt-2 h-12 w-full text-ink",
             ),
+            Hidden(name="opening_id", value=str(opening_id)) if opening_id else None,
             action="/login/demo" if volunteer else "/org/login/demo",
             method="post",
         ),
@@ -248,6 +250,37 @@ def DemoBanner():
 def body_wrap(content):
     """Every full page (main.py's fast_app): the demo banner first, when it is on."""
     return (DemoBanner(), content) if demo_banner() else content
+
+
+def ZipForm(value="", students=False):
+    """The way in for a volunteer: a ZIP code, then the openings near it, before any
+    account (app/routes/browse.py)."""
+    return Form(
+        FormLabel("Your ZIP code", fr="near-zip", cls="font-bold text-ink"),
+        Div(
+            TextInput(
+                id="near-zip",
+                name="zip",
+                value=value,
+                inputmode="numeric",
+                autocomplete="postal-code",
+                maxlength="5",
+                placeholder="90012",
+                required=True,
+                cls="h-14 w-32 shrink-0 text-lg",
+            ),
+            Hidden(name="students", value="1") if students else None,
+            Button(
+                "See openings",
+                type="submit",
+                cls="uk-btn uk-btn-primary h-14 flex-1 px-5 text-lg shadow-warm",
+            ),
+            cls="mt-1.5 flex gap-2",
+        ),
+        action="/openings",
+        method="post",
+        cls="max-w-md",
+    )
 
 
 def Router():

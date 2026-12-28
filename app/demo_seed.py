@@ -508,6 +508,7 @@ def seed(seed_file=None):
     soon = _soon_shifts(me, org.id)
     urgent = _urgent_call(coord, org, first, sample=bool(seed_file))
     _screening_opening(coord, org, sample=bool(seed_file))
+    _instant_opening(coord, org, sample=bool(seed_file))
     # the match with the coordinator holds a chat and shifts already
     _matches(me, org.id, ("calendar", "waiting"))
     _pending_claim()
@@ -939,6 +940,35 @@ def _screening_opening(coord, org, sample=False):
         screening_url="https://example.org/",
         screening_note="Sample: fill in the short form on our screening partner's site. "
         "We pay for it, and it takes two or three days.",
+    )
+
+
+def _instant_opening(coord, org, sample=False):
+    """An opening that books by itself (Opening.auto_book), on the coordinator's org: a
+    like is a booked shift, and the inbox shows who. The opening's id."""
+    from app import data
+
+    saturday = datetime.now(LA).date() + timedelta(days=4)
+    saturday += timedelta(days=(5 - saturday.weekday()) % 7)
+    return data.create_opening(
+        coord,
+        org.id,
+        title=("Sample: " if sample else "") + "Pack weekend lunches",
+        about="Make sandwiches and pack lunch bags with a small team. No experience "
+        "needed: we show you everything on the day.",
+        cause=json.loads(org.causes)[0],
+        lat=org.lat,
+        lon=org.lon,
+        neighborhood="Sawtelle",
+        starts_at=f"{saturday}T13:00",
+        recurrence="weekly",
+        duration_minutes=120,
+        slots=12,
+        orientation_required="no",
+        notes="",
+        meeting_place="Sample address: 100 Example Street, side door. Free parking.",
+        reply_channel="email",
+        auto_book=True,
     )
 
 

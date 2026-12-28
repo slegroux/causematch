@@ -1173,7 +1173,7 @@ def on_new_like(match_id):
 
 
 def on_auto_accepted(match_id):
-    """Called after a like an urgent call accepted by itself: emails the org's
+    """Called after a like an urgent call or its opening accepted by itself: emails the org's
     coordinators, once per match. No name: the inbox shows who."""
     info = data.auto_accept_notice(match_id)
     if not info:
@@ -1188,9 +1188,14 @@ def on_auto_accepted(match_id):
                 get_emailer().send(
                     to,
                     f"A volunteer is in for {info['opening']}, {info['when']}",
-                    f"A volunteer said yes to your last-minute call for {info['opening']}, "
-                    f"{info['when']}, and was accepted automatically ({info['found']} "
-                    f"of {info['needed']} found). Their shift is booked.\n\n"
+                    (
+                        "A volunteer said yes to your last-minute call for "
+                        if info["call"]
+                        else "A volunteer liked "
+                    )
+                    + f"{info['opening']}, {info['when']}, and was accepted automatically "
+                    f"({info['found']} of {info['needed']} found). Their shift is "
+                    "booked.\n\n"
                     f"Who and chat: {public_base_url()}/org/inbox",
                 )
 
