@@ -298,6 +298,8 @@ def story(vol, org, adm, gst):
     vol.wait_for_url("**/openings")
     garden = vol.locator(".cm-browse-card", has_text="Silver Lake Garden Friends")
     garden.wait_for()
+    hold(3)
+    point(vol, vol.get_by_role("button", name="CalFresh", exact=True))
 
     # 5. Jordan's opening, and a Like
     beat("like")

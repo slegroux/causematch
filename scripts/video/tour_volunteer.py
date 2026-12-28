@@ -32,7 +32,9 @@ def door(t):
     "phone",
     "A ZIP code, and what's open nearby. No account.",
     "Riley types a ZIP code. That's all. And there it is: what's open nearby, soonest "
-    "first. No account, and no form.",
+    "first. No account, and no form. Need hours for CalFresh or Medi-Cal? One tap shows "
+    "only nonprofits that say theirs can be used for it. Riley's are for school, so: back "
+    "to everything.",
 )
 def look(t):
     p = t.phone
@@ -41,7 +43,15 @@ def look(t):
     t.type_in(p, p.locator("[name=zip]"), "90034", 90)
     t.tap(p, p.get_by_role("button", name="See openings"))
     p.wait_for_url("**/openings")
-    t.line(4)
+    t.line(5)
+    program = p.get_by_role("button", name="CalFresh", exact=True)
+    t.point(p, program)
+    t.line(6)
+    t.tap(p, program)
+    p.get_by_text("The county decides each case").wait_for()
+    t.line(7)
+    t.tap(p, program)
+    p.get_by_text("The county decides each case").wait_for(state="detached")
     t.show(p, listed(p, PANTRY).get_by_text(PANTRY).first)
 
 
@@ -191,14 +201,14 @@ def soon(t):
     "Finding an opening",
     "phone",
     "Filters narrow the cards until you clear them.",
-    "Filters narrow the cards: say, a shorter trip. They hold until you clear them, and "
-    "saved preferences don't move.",
+    "Filters narrow the cards: a shorter trip, only this week, or hours for CalFresh or "
+    "Medi-Cal. They hold until you clear them, and saved preferences don't move.",
 )
 def filters(t):
     p = t.phone
     t.tap(p, p.locator("summary", has_text="Filters").first)
     t.hold(1.5)
-    t.show(p, p.get_by_text("Only this week").first)
+    t.show(p, p.get_by_text("Hours for a benefit").first)
     t.line(2)
     t.hold(0.8)
     t.tap(p, p.get_by_text("Close filters").first)
@@ -427,8 +437,8 @@ def certificate(t):
     "Hours that count",
     "phone",
     "Send your hours: for school, a job, CalFresh or Medi-Cal.",
-    "So, where does it go? To a school, a job, or for benefits such as CalFresh and Medi- "
-    "Cal. The page gives the steps. Many offices want a signature, so the message asking "
+    "So, where does it go? To a school, a job, or for benefits such as CalFresh and "
+    "Medi-Cal. The page gives the steps. Many offices want a signature, so the message asking "
     "for one is already written. The school or the county decides what it accepts, so ask "
     "them first.",
 )
