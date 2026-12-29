@@ -41,7 +41,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import data, notify, propublica, security
 from app.config import demo_address, is_preview
-from app.forms import query, str_form
+from app.forms import EMAIL, query, str_form
 from app.match import LA
 from app.metrics import (
     BREAKDOWNS,
@@ -436,9 +436,11 @@ def admin_reports(req):
     )
 
 
-def _resolve(fn, req, report_id):
+def _resolve(fn, req, report_id, tell=None):
+    """tell(match id): the notice (function and arguments) of a match that fn ended."""
     try:
-        fn(req.scope["uid"], report_id)
+        for match_id in fn(req.scope["uid"], report_id) or []:
+            notify.after(req, *tell(match_id))
     except LookupError:
         pass  # already resolved by someone else
     except (ValueError, PermissionError):
@@ -457,7 +459,12 @@ def admin_suspend(req, report_id: int):
     uid = data.report_student(req.scope["uid"], report_id)
     contact = uid and data.parent_contact(uid)
     name = contact and notify._child(uid)
-    done = _resolve(data.suspend_target, req, report_id)
+    done = _resolve(
+        data.suspend_target,
+        req,
+        report_id,
+        lambda match_id: (notify.on_withdrawn, match_id, "accepted"),
+    )
     if contact and not data.parent_contact(uid):
         notify.after(req, notify.on_student_suspended, contact, name)
     return done
@@ -465,7 +472,12 @@ def admin_suspend(req, report_id: int):
 
 @ar("/admin/reports/{report_id}/deactivate", methods=["POST"])
 def admin_deactivate(req, report_id: int):
-    done = _resolve(data.deactivate_target_org, req, report_id)
+    done = _resolve(
+        data.deactivate_target_org,
+        req,
+        report_id,
+        lambda match_id: (notify.on_ended, match_id),
+    )
     notify.after(req, notify.on_student_shifts_all)
     return done
 
@@ -473,6 +485,61 @@ def admin_deactivate(req, report_id: int):
 @ar("/admin/reports/{report_id}/remove-photo", methods=["POST"])
 def admin_remove_photo(req, report_id: int):
     return _resolve(data.remove_reported_photo, req, report_id)
+
+
+STUDENT_NOTICE = {
+    "lifted": ("Done. That account is an adult's now.", AlertT.success),
+    "none": ("No student account has that email address.", AlertT.warning),
+}
+
+
+def StudentForm(notice):
+    """A student who turned 18 writes to us: the one way out of a student's limits."""
+    said = STUDENT_NOTICE.get(notice)
+    return Div(
+        H2("A student who turned 18", cls=ORG_SECTION + " mt-8 mb-2"),
+        Alert(said[0], cls=said[1] + " mb-3") if said else None,
+        Div(
+            P(
+                "Only after they wrote to us from that address and you're satisfied they "
+                "are 18. It lifts every student limit, a parent's no included, and erases "
+                "the parent's details. It can't be undone.",
+                cls="text-sm text-ink",
+            ),
+            Form(
+                TextInput(
+                    name="email",
+                    type="email",
+                    required=True,
+                    aria_label="The student's email address",
+                    placeholder="The student's email address",
+                ),
+                PlainButton("They are 18", cls=ButtonT.default, type="submit"),
+                action="/admin/students/adult",
+                method="post",
+                cls="mt-3 flex flex-col gap-3 sm:flex-row",
+            ),
+            cls=BOX,
+        ),
+        cls="max-w-2xl",
+    )
+
+
+@ar("/admin/students/adult", methods=["POST"])
+async def admin_student_adult(req):
+    form = await str_form(req)
+    email = form.get("email", "").strip().lower() if form else ""
+    if not EMAIL.fullmatch(email):
+        return Refusal(400)
+    return await run_in_threadpool(_sync_student_adult, req.scope["uid"], email)
+
+
+def _sync_student_adult(uid, email):
+    try:
+        data.student_turned_18(uid, email)
+    except LookupError:
+        return Redirect("/admin/blocks?student=none")
+    return Redirect("/admin/blocks?student=lifted")
 
 
 @ar("/admin/blocks", methods=["GET"])
@@ -501,6 +568,7 @@ def admin_blocks(req):
                 ),
                 cls="flex flex-col gap-3 max-w-2xl",
             ),
+            StudentForm(query(req, "student")),
         ),
         NO_STORE_HEADER,
     )

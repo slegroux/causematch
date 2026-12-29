@@ -19,6 +19,7 @@ from conftest import (
     TestClient,
     add_number,
     adder,
+    admin_client,
     coordinator,
     coordinator_for,
     link_sign_in,
@@ -36,6 +37,7 @@ from app.db import (
     orgs,
     profiles,
     rate_events,
+    reports,
     shifts,
 )
 from app.ui import like_sent
@@ -541,8 +543,8 @@ def test_confirmed_hours_thank_the_volunteer_once_with_the_total(world):
     mark = lambda **f: world.coord.post(f"/org/shifts/{first.id}/mark", data=f)
     mark(result="no_show")
     assert thanks() == []
-    mark(result="attended", minutes="150")  # the one correction
-    mark(result="attended", minutes="150")
+    mark(result="attended", minutes="150", corrected="1")  # the one correction
+    mark(result="attended", minutes="150", corrected="1")
     ((to, subject, body),) = thanks()
     assert to == "zelda@example.org" and subject == "Thank you! 2.5 hours confirmed"
     assert "That makes 3.5 hours in all." in body and "/deck" in body
@@ -1151,7 +1153,7 @@ def test_a_send_the_deadline_cuts_is_unknown_and_later_sends_wait(
     monkeypatch.setattr(data, "notification_done", lambda n, status: nid.append(status))
     monkeypatch.setattr(data, "notification_claim", lambda *a: 1)
     notify._deliver("likes", "likes:x", 1, lambda: e.send("c@example.org", "s", "b"))
-    assert nid == ["failed"]  # for the sweep to retry
+    assert nid == ["deferred"]  # for the sweep to retry, using up no try
     e._no_connect_until = 0  # a minute later
     monkeypatch.setattr(FakeSMTP, "hang", False)
     e.send("d@example.org", "s", "b")
@@ -1402,3 +1404,137 @@ def test_new_sign_in_none_for_the_demo_one_tap_or_volunteers(monkeypatch):
         assert r.status_code == 303, path
     link_sign_in(TestClient(app), "sam@example.org")
     assert sign_in_notices() == []
+
+
+# --- a notice that didn't go out is tried again, whatever its kind ------------------------
+
+
+class BadAddress:
+    """An emailer that refuses the addresses in `bad` and sends to the others."""
+
+    def __init__(self, *bad):
+        self.bad, self.sent = set(bad), []
+
+    def send(self, to, subject, body, headers=None, kind="notice"):
+        if to in self.bad:
+            raise smtplib.SMTPRecipientsRefused({to: (550, b"no")})
+        self.sent.append((to, subject, body))
+
+
+def test_one_bad_address_holds_up_nobody_and_only_it_is_retried(
+    chat, monkeypatch, anon
+):
+    coordinator_for(0, "two@example.org")
+    post = BadAddress("coord0@example.org")
+    monkeypatch.setattr(notify, "_emailer", post)
+    soon = (datetime.now(notify.LA) + timedelta(days=9)).strftime(FMT)
+    s = data.add_shift(chat.coord.uid, chat.match.id, soon)
+    chat.vol.post(f"/shifts/{s.id}/cancel", data={"reason": "sick"})
+    assert [to for to, _, _ in post.sent] == ["two@example.org"]
+    post.bad.clear()
+    post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    assert [to for to, _, _ in post.sent] == ["two@example.org", "coord0@example.org"]
+    assert (
+        "can't make their" in post.sent[-1][2] and "it isn't here" in post.sent[-1][2]
+    )
+
+
+def test_five_failures_dont_silence_a_nonprofit_for_good(clock, monkeypatch, anon):
+    coordinator()
+    post = BadAddress("coord0@example.org")
+    monkeypatch.setattr(notify, "_emailer", post)
+    like(volunteer("A"))
+    for _ in range(8):
+        clock.advance(hours=1)
+        post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    (row,) = notifications()
+    assert (row.status, row.attempts) == ("failed", notify.MAX_ATTEMPTS)
+    post.bad.clear()
+    like(volunteer("B"))
+    assert "2 volunteers are waiting" in post.sent[-1][2]
+
+
+def test_a_mail_outage_uses_up_no_try_and_a_cut_off_send_goes_again(
+    world, clock, monkeypatch, anon
+):
+    profiles.update(id=world.vol.uid, phone=None, email="zelda@example.org")
+
+    class Down:
+        def send(self, *a, **k):
+            raise smtplib.SMTPAuthenticationError(535, b"no")
+
+    monkeypatch.setattr(notify, "_emailer", Down())
+    accept(world.coord, world.match)
+    key = f"accepted:{world.match.id}"
+    for _ in range(9):  # longer than MAX_ATTEMPTS sweeps
+        clock.advance(hours=1)
+        post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    assert status_of(key) == "deferred"
+    post = BadAddress()
+    monkeypatch.setattr(notify, "_emailer", post)
+    (row,) = notifications(where="key = ?", where_args=[key])
+    notifications.update(id=row.id, status="pending", sent_at=clock.at.isoformat())
+    post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    assert post.sent == []  # someone may still be sending it
+    clock.advance(minutes=16)
+    post_reminders(anon, Authorization=f"Bearer {TOKEN}")
+    assert [s for _, s, _ in post.sent] == [f"You're matched with {orgs()[0].name}"]
+
+
+# --- nobody turns up to a shift that is off, or misses one that is on ----------------------
+
+
+def test_the_volunteer_hears_of_a_shift_booked_and_one_cancelled(chat, monkeypatch):
+    monkeypatch.setattr("app.routes.chat.volunteer_online", lambda *_: True)
+    soon = (datetime.now(notify.LA) + timedelta(days=9)).strftime(FMT)
+    chat.coord.post(
+        f"/org/matches/{chat.match.id}/shifts/new",
+        data={"starts_at": soon, "duration_minutes": "120"},
+    )
+    (s,) = shifts(where="starts_at = ?", where_args=[soon])
+    assert "You're booked" in texts()[-1][1]
+    chat.coord.post(f"/org/shifts/{s.id}/cancel")
+    assert "Cancelled: " in texts()[-1][1] and "don't come" in texts()[-1][1]
+    lines = [m["body"] for m in data.list_messages(chat.vol.uid, chat.match.id)]
+    assert "booked you for" in lines[-2] and "cancelled your shift" in lines[-1]
+    n = len(texts())
+    notify.on_shift_called_off(s.id)
+    assert len(texts()) == n  # once
+
+
+def test_whoever_ends_a_booking_the_other_side_hears_which_shift(clock):
+    """Each way a booking ends without a word from the one who waits at the door."""
+    coord, boss = coordinator(), admin_client()
+    mail = notify.get_emailer().sent
+
+    def booked(name):
+        v = volunteer(name)
+        openings.update(id=opening().id, slots=9)
+        m = like(v)
+        accept(coord, m)
+        mail.clear()
+        texts().clear()
+        return (
+            v,
+            m,
+            notify._when(shifts(where="match_id = ?", where_args=[m.id])[0].starts_at),
+        )
+
+    v, m, when = booked("Ana")
+    v.post(f"/matches/{m.id}/block")
+    assert f"won't come on: {when}" in mail[-1][2] and "Ana" not in mail[-1][2]
+    v, m, when = booked("Bo")
+    v.post("/profile/delete")
+    assert f"won't come on: {when}" in mail[-1][2] and "closed" in mail[-1][2]
+    v, m, when = booked("Cy")
+    data.report_volunteer(coord.uid, m.id, "spam")
+    boss.post(f"/admin/reports/{reports()[-1].id}/suspend")
+    assert f"won't come on: {when}" in mail[-1][2]
+    v, m, when = booked("Di")
+    coord.post(f"/org/matches/{m.id}/block")
+    assert when in texts()[-1][1] and "block" not in texts()[-1][1]
+    v, m, when = booked("Ed")
+    data.report_org(v.uid, m.id, "unsafe")
+    boss.post(f"/admin/reports/{reports()[-1].id}/deactivate")
+    assert when in texts()[-1][1] and "no longer on Causematch" in texts()[-1][1]

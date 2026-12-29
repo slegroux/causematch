@@ -903,13 +903,34 @@ def test_deactivating_an_org_ends_every_live_match_and_silences_it(w):
         data.repeat_shift(w.coord_uid, accepted.id)
     with pytest.raises(PermissionError):
         data.send_message(w.coord_uid, accepted.id, "still here?")
-    # nothing was texted or emailed to anyone
+    # only the booked volunteer was told, once, and nothing goes out after that
+    assert len(sms_log()) == len(sms_before) + 1
+    sms_before = sms_log()
     notify.on_accepted(accepted.id)
     notify.on_new_message(accepted.id, w.coord_uid)
     notify.on_new_like(pending.id)
     assert sms_log() == sms_before and not shifts(
         where="starts_at = ?", where_args=[future]
     )
+
+
+def test_a_deactivated_org_confirms_nothing_and_sees_nothing_new(w):
+    m = like(w)
+    accept(w, m)
+    (s,) = shifts(where="match_id = ?", where_args=[m.id])
+    shifts.update(id=s.id, starts_at="2026-01-03T09:00", duration_minutes=60)
+    data.report_org(w.vol.uid, m.id, "unsafe")
+    assert data.org_shifts(w.coord_uid)["to_mark"]
+    w.admin.post(f"/admin/reports/{reports()[0].id}/deactivate")
+    profiles.update(id=w.vol.uid, bio="written later", display_name="Later")
+    r = w.coord.post(f"/org/shifts/{s.id}/mark", data={"result": "attended"})
+    assert r.status_code == 403 and shifts[s.id].status == "scheduled"
+    assert not data.org_shifts(w.coord_uid)["to_mark"]
+    with pytest.raises(ValueError):  # and nobody is asked to confirm them
+        data.send_hours(w.vol.uid, s.id, "60")
+    for page in ("/org/inbox", f"/org/chat/{m.id}"):
+        html = w.coord.get(page).text
+        assert "written later" not in html and "Later" not in html, page
 
 
 def test_a_deactivated_orgs_reminders_stop(w):

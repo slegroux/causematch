@@ -170,7 +170,9 @@ def test_the_volunteer_sees_the_wait_then_the_shift_and_the_org_confirms(user, c
     notify.get_sms().sent.clear()
     r = coord.post(f"/org/matches/{mid}/screening", follow_redirects=False)
     assert r.headers["location"] == "/org/inbox?notice=screened"
-    assert any(f"New message from {org}" in str(t) for t in notify.get_sms().sent)
+    assert any(
+        "You're booked" in str(t) and org in str(t) for t in notify.get_sms().sent
+    )
     html = unescape(user.get("/matches").text)
     assert "confirm your screening" not in html
     (sh,) = shifts(where="match_id = ?", where_args=[mid])

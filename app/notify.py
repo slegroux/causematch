@@ -306,6 +306,15 @@ class SMTPUnavailable(Exception):
     """A connect failed or a send ran out of time less than SMTP_BREAK ago: not tried."""
 
 
+# Nobody's mail got through, whoever it was for: the notice waits, using up no try
+NOT_TRIED = (
+    EmailCeiling,
+    SMTPUnavailable,
+    smtplib.SMTPAuthenticationError,
+    smtplib.SMTPConnectError,
+)
+
+
 class _Deadline:
     """SMTP_DEADLINE for one send. watch(sock) keeps a duplicate of its descriptor, so
     when time runs out the socket can be shut whatever is blocked on it (a TLS handshake,
@@ -841,10 +850,11 @@ def _deliver(kind, key, recipient_id, send, window=None, opt_out=None, gate=None
     """Run `send` once for `key` (or once per `window` seconds), recording the outcome.
 
     Never raises. Call it from a worker thread and after the DB commit: it makes a network
-    call. A claim that is never finished stays `pending` and is not retried (a lost send is
-    better than a double text). A timeout is recorded `unknown` and not retried either: the
-    provider may have delivered. When `gate` says no (the SMS ceiling), nothing is sent and
-    the send is recorded `deferred`, for the hourly sweep to try again.
+    call. A failed send is tried again by the hourly sweep (_retry), up to MAX_ATTEMPTS, and
+    so is a claim never finished (`pending`: the server stopped), after data.STUCK. A
+    timeout is recorded `unknown` and not retried: the provider may have delivered. When
+    `gate` says no (the SMS ceiling), or the mail server took nobody's mail (NOT_TRIED),
+    the send is recorded `deferred`: the sweep tries again, and no try is used up.
     """
     try:
         at = now()
@@ -882,9 +892,7 @@ def _deliver(kind, key, recipient_id, send, window=None, opt_out=None, gate=None
             status = "unknown"
         except Exception as e:  # noqa: BLE001  a failed notice never fails the request
             log.warning("%s notification failed: %s", kind, type(e).__name__)
-            # a parent's mail over the day's ceiling waits, using up no try
-            put_off = kind == "parent" and isinstance(e, EmailCeiling)
-            status = "deferred" if put_off else "failed"
+            status = "deferred" if isinstance(e, NOT_TRIED) else "failed"
         else:
             status = "sent"
         data.notification_done(nid, status)
@@ -1118,22 +1126,26 @@ def on_new_message(match_id, sender_id):
     if info["volunteer_id"] == sender_id:
         if not coordinator_online(match_id):
             # no name: the chat shows who
-            _email_org(
-                "org-message",
-                f"orgmsg:{match_id}",
-                info,
-                f"A volunteer wrote to you about {info['opening']}",
-                f"A volunteer sent you a message about {info['opening']}.\n\n"
-                f"Read it and reply: {public_base_url()}/org/chat/{match_id}",
-                MESSAGE_WINDOW,
-            )
+            _message_to_org(match_id, info, MESSAGE_WINDOW)
         return
     if volunteer_online(match_id, info["volunteer_id"]):
         return
-    return _message_text(match_id, info)
+    return _message_text(match_id, info, MESSAGE_WINDOW)
 
 
-def _message_text(match_id, info):
+def _message_to_org(match_id, info, window=None):
+    return _email_org(
+        "org-message",
+        f"orgmsg:{match_id}",
+        info,
+        f"A volunteer wrote to you about {info['opening']}",
+        f"A volunteer sent you a message about {info['opening']}.\n\n"
+        f"Read it and reply: {public_base_url()}/org/chat/{match_id}",
+        window,
+    )
+
+
+def _message_text(match_id, info, window=None):
     chat = f"{public_base_url()}/chat/{match_id}"
     return _tell(
         "message",
@@ -1142,7 +1154,7 @@ def _message_text(match_id, info):
         f"New message from {info['org']} on Causematch: {chat}",
         f"New message from {info['org']}",
         f"{info['org']} sent you a message on Causematch.\n\nRead it: {chat}",
-        MESSAGE_WINDOW,
+        window,
     )
 
 
@@ -1152,24 +1164,20 @@ def on_new_like(match_id):
     info = data.match_notice(match_id)
     if not info or info["status"] != "pending" or info["silent"]:
         return
-    org_id = info["org_id"]
-    emails = data.org_coordinator_emails(org_id)
-    if not emails:
-        return
+    _likes_waiting(info["org_id"], info["org"], LIKES_WINDOW)
 
-    def send():
-        n = data.org_pending_count(org_id)
-        waiting = "1 volunteer is" if n == 1 else f"{n} volunteers are"
-        with batch():
-            for to in emails:
-                get_emailer().send(
-                    to,
-                    "New volunteer interest on Causematch",
-                    f"{waiting} waiting to hear from {info['org']}.\n\n"
-                    f"{public_base_url()}/org/inbox",
-                )
 
-    _deliver("likes", f"likes:{org_id}", org_id, send, LIKES_WINDOW)
+def _likes_waiting(org_id, org, window=None):
+    n = data.org_pending_count(org_id)
+    waiting = "1 volunteer is" if n == 1 else f"{n} volunteers are"
+    return n and _email_org(
+        "likes",
+        f"likes:{org_id}",
+        {"org_id": org_id, "silent": False},
+        "New volunteer interest on Causematch",
+        f"{waiting} waiting to hear from {org}.\n\n{public_base_url()}/org/inbox",
+        window,
+    )
 
 
 def on_auto_accepted(match_id):
@@ -1178,57 +1186,61 @@ def on_auto_accepted(match_id):
     info = data.auto_accept_notice(match_id)
     if not info:
         return
-    emails = data.org_coordinator_emails(info["org_id"])
-    if not emails:
-        return
-
-    def send():
-        with batch():
-            for to in emails:
-                get_emailer().send(
-                    to,
-                    f"A volunteer is in for {info['opening']}, {info['when']}",
-                    (
-                        "A volunteer said yes to your last-minute call for "
-                        if info["call"]
-                        else "A volunteer liked "
-                    )
-                    + f"{info['opening']}, {info['when']}, and was accepted automatically "
-                    f"({info['found']} of {info['needed']} found). Their shift is "
-                    "booked.\n\n"
-                    f"Who and chat: {public_base_url()}/org/inbox",
-                )
-
-    _deliver("auto", f"auto:{match_id}", info["org_id"], send)
+    return _email_org(
+        "auto",
+        f"auto:{match_id}",
+        {**info, "silent": False},  # auto_accept_notice left the silent ones out
+        f"A volunteer is in for {info['opening']}, {info['when']}",
+        (
+            "A volunteer said yes to your last-minute call for "
+            if info["call"]
+            else "A volunteer liked "
+        )
+        + f"{info['opening']}, {info['when']}, and was accepted automatically "
+        f"({info['found']} of {info['needed']} found). Their shift is booked.\n\n"
+        f"Who and chat: {public_base_url()}/org/inbox",
+    )
 
 
 _when = start_text  # "Sat Oct 18, 9:00 AM"
 
 
 def _email_org(kind, key, info, subject, body, window=None):
-    """Email the org of `info` (a match_notice) at once, once per `key` (or per `window`
-    seconds of it); nothing for a silent match (blind or a deactivated org)."""
+    """Email each coordinator of the org of `info` (a match_notice) at once, once per `key`
+    (or per `window` seconds of it); nothing for a silent match (blind or a deactivated
+    org). Each has a record of their own, "<key>:<their id>", so one bad address holds up
+    nobody else and only what failed is retried. How many were sent."""
     if not info or info["silent"]:
-        return
-    emails = data.org_coordinator_emails(info["org_id"])
-    if not emails:
-        return
+        return 0
+    with batch():
+        return sum(
+            _deliver(
+                kind,
+                f"{key}:{uid}",
+                info["org_id"],
+                lambda to=to: get_emailer().send(to, subject, body),
+                window,
+            )
+            for uid, to in data.org_coordinator_emails(info["org_id"])
+        )
 
-    def send():
-        with batch():
-            for to in emails:
-                get_emailer().send(to, subject, body)
 
-    _deliver(kind, key, info["org_id"], send, window)
-
-
-def on_shift_cancelled(shift_id, done):
+def on_shift_cancelled(shift_id, done=None):
     """Called after a volunteer cancelled one shift (data.cancel_my_shift's `done`):
     emails the org's coordinators, with the reason given and whether an urgent call went
-    out. No name: the chat link shows who."""
+    out. No name: the chat link shows who. Without `done`, a retry: the reason is stored
+    nowhere, so the email says to ask."""
     info = data.shift_notice(shift_id)
-    if not info:
+    if not info or (done is None and not info["ahead"]):
         return
+    retry = done is None
+    done = done or {
+        "reason": "",
+        "ended": info["status"] != "accepted",
+        "call": None,
+        "can_call": False,
+        "late": False,
+    }
     base = public_base_url()
     when = _when(info["starts_at"])
     lines = [
@@ -1242,6 +1254,11 @@ def on_shift_cancelled(shift_id, done):
     ]
     if done["reason"]:
         lines.append(f"Their reason: {done['reason']}")
+    if retry:
+        lines.append(
+            "This email is late: it couldn't be sent at first. If they gave a reason, it "
+            "isn't here."
+        )
     call = done["call"]
     if call:
         how = (
@@ -1266,7 +1283,7 @@ def on_shift_cancelled(shift_id, done):
     lines.append(
         f"Who: {chat}" if done["ended"] else f"Who, and a way to reply: {chat}"
     )
-    _email_org(
+    return _email_org(
         "cancel",
         f"cancel:{shift_id}",
         info,
@@ -1275,21 +1292,21 @@ def on_shift_cancelled(shift_id, done):
     )
 
 
-def on_place_changed(match_id):
+def on_place_changed(match_id, at=None):
     """Called after a coordinator changed where a booked volunteer goes: tells them, and
     a student's parent, every time. Not a message's notice, which an open chat or one
-    sent in the last half hour holds back."""
+    sent in the last half hour holds back. at: the change's time, on a retry."""
     info = data.match_notice(match_id)
     if not info or info["status"] != "accepted" or info["silent"]:
         return
-    uid, key = info["volunteer_id"], f"place:{match_id}:{now().isoformat()}"
+    uid, key = info["volunteer_id"], f"place:{match_id}:{at or now().isoformat()}"
     what = f"{info['opening']} with {info['org']}"
     place = _where_to_meet(info)
     body = f"{info['org']} updated where to meet for {info['opening']}." + (
         place or "\n\nThere is no address now: ask in the chat."
     )
     chat = f"{public_base_url()}/chat/{match_id}"
-    _tell(
+    told = _tell(
         "place",
         key,
         uid,
@@ -1305,6 +1322,95 @@ def on_place_changed(match_id):
             f"New place to meet: {info['opening']}",
             f"The place to meet for {_child(uid)}'s shift has changed: {what}.{place}",
         )
+    return told
+
+
+def on_shift_added(shift_id):
+    """Called after a coordinator booked a shift on a match, or confirmed the screening it
+    waited for: tells the volunteer, once per shift. It may start too soon for a reminder."""
+    info = data.shift_notice(shift_id)
+    if (
+        not info
+        or info["silent"]
+        or info["status"] != "accepted"
+        or info["shift_status"] != "scheduled"
+        or not info["ahead"]
+    ):
+        return
+    when, what = _when(info["starts_at"]), f"{info['opening']} with {info['org']}"
+    cant = f"{public_base_url()}/shifts/{shift_id}/cancel"
+    return _tell(
+        "added",
+        f"added:{shift_id}",
+        info["volunteer_id"],
+        f"You're booked: {what}, {when}. Can't make it? {cant}",
+        f"You're booked: {info['opening']}, {when}",
+        f"{info['org']} booked you for {info['opening']}, {when}."
+        f"{_where_to_meet(info)}\n\nCan't make it? Tell them: {cant}",
+    )
+
+
+def on_shift_called_off(shift_id):
+    """Called after a coordinator cancelled one shift: tells the volunteer, once, before
+    they set out."""
+    info = data.shift_notice(shift_id)
+    if (
+        not info
+        or info["silent"]
+        or info["status"] != "accepted"
+        or info["shift_status"] != "cancelled"
+        or info["by_volunteer"]
+        or not info["ahead"]
+    ):
+        return
+    when = _when(info["starts_at"])
+    chat = f"{public_base_url()}/chat/{info['match_id']}"
+    return _tell(
+        "off",
+        f"off:{shift_id}",
+        info["volunteer_id"],
+        f"Cancelled: {info['opening']} with {info['org']}, {when}. Please don't come. {chat}",
+        f"Cancelled: {info['opening']}, {when}",
+        f"{info['org']} cancelled your shift for {info['opening']}, {when}. Please don't "
+        f"come.\n\nYou're still matched with them. Questions? Ask them: {chat}",
+    )
+
+
+def on_ended(match_id):
+    """Called after the nonprofit's side ended a volunteer's booking: it closed the opening
+    or blocked them (which the words don't say), or an admin deactivated it. Tells the
+    volunteer which shifts are off, once; nothing when they had none ahead and weren't
+    waiting for a screening."""
+    info = data.match_notice(match_id)
+    if not info:
+        return
+    org, lost = info["org"], [_when(s) for s in info["lost"]]
+    held = info["screening_pending"] and info["status"] == "withdrawn"
+    if not lost and not held:
+        return
+    why = (
+        f"{org} is no longer on Causematch."
+        if info["org_off"]
+        else f"{org} closed {info['opening']}."
+        if info["closed"]
+        else f"Your match with {org} for {info['opening']} has ended."
+    )
+    off = (
+        f"Your {'shift' if len(lost) == 1 else 'shifts'} on {'; '.join(lost)} "
+        f"{'is' if len(lost) == 1 else 'are'} cancelled. Please don't come."
+        if lost
+        else "They hadn't confirmed your screening yet, so no shift was booked."
+    )
+    deck = f"{public_base_url()}/deck"
+    first = info["lost"][0] if lost else "screening"
+    return _tell(
+        "ended",
+        f"ended:{match_id}:{first}",
+        info["volunteer_id"],
+        f"{why} {off}",
+        f"Cancelled: {info['opening']}" + (f", {lost[0]}" if lost else ""),
+        f"{why} {off}\n\nFind another opening: {deck}",
+    )
 
 
 def on_hours_confirmed(shift_id):
@@ -1336,19 +1442,82 @@ def on_withdrawn(match_id, was):
     info = data.match_notice(match_id)
     if was != "accepted" or not info or info["status"] != "withdrawn":
         return
+    lost = "; ".join(_when(at) for at in info["lost"])
     text = (
         f"A volunteer withdrew from {info['opening']} before you confirmed their screening."
         if info["screening_pending"]
         else f"A volunteer withdrew from {info['opening']}. Their upcoming shifts are "
         "cancelled and their spot is open again."
     )
-    _email_org(
+    if lost:
+        text += f"\n\nThey won't come on: {lost}."
+    who = (
+        "Their account is closed, so their name no longer shows."
+        if info["gone"]
+        else f"Who: {public_base_url()}/org/inbox"
+    )
+    return _email_org(
         "withdrawn",
         f"withdrawn:{match_id}",
         info,
         f"A volunteer withdrew from {info['opening']}",
-        f"{text}\n\nWho: {public_base_url()}/org/inbox",
+        f"{text}\n\n{who}",
     )
+
+
+def _retry_message(match_id, tell):
+    info = data.match_notice(match_id)
+    if info and info["status"] == "accepted" and not info["silent"]:
+        return tell(match_id, info)
+
+
+def _retry_likes(org_id):
+    org = data.active_org_name(org_id)
+    return org and _likes_waiting(org_id, org)
+
+
+# How the sweep tries a notice again, by the first part of its key: from what is true now,
+# so one that no longer holds isn't sent, and no text is ever stored. Not here: "urgent"
+# (the call may be over by then) and "parent-shift" (on_student_shifts_all).
+RETRY = {
+    "accepted": lambda i: on_accepted(int(i)),
+    "msg": lambda i: _retry_message(int(i), _message_text),
+    "orgmsg": lambda i, _=None: _retry_message(int(i), _message_to_org),
+    "likes": lambda i, _=None: _retry_likes(int(i)),
+    "auto": lambda i, _=None: on_auto_accepted(int(i)),
+    "cancel": lambda i, _=None: on_shift_cancelled(int(i)),
+    "withdrawn": lambda i, _=None: on_withdrawn(int(i), "accepted"),
+    "place": lambda i, at: on_place_changed(int(i), at),
+    "parent-place": lambda i, at: on_place_changed(int(i), at),
+    "parent-yes": lambda i, _: on_parent_agreed(int(i)),
+    "parent-ok": lambda i, _: on_parent_agreed(int(i)),
+    "thanks": lambda i: on_hours_confirmed(int(i)),
+    "added": lambda i: on_shift_added(int(i)),
+    "off": lambda i: on_shift_called_off(int(i)),
+    "ended": lambda i, _: on_ended(int(i)),
+    "reminder": lambda i: _remind(int(i)),
+}
+
+
+def _retry():
+    """Try again every notice that didn't go out (data.unsent). How many went."""
+    sent, tried = 0, set()
+    for _, key in data.unsent(now().isoformat(timespec="seconds"), MAX_ATTEMPTS):
+        name, _, rest = key.partition(":")
+        i, _, more = rest.partition(":")  # a time of day holds colons too
+        # one call covers every coordinator of an event
+        event = (name, i) if name in _PER_COORDINATOR else key
+        if name not in RETRY or event in tried:
+            continue
+        tried.add(event)
+        try:
+            sent += RETRY[name](*([i, more] if more else [i])) or 0
+        except Exception as e:  # noqa: BLE001  one bad record never stops the sweep
+            log.warning("retrying a %s notice failed: %s", name, type(e).__name__)
+    return sent
+
+
+_PER_COORDINATOR = {"orgmsg", "likes", "auto", "cancel", "withdrawn"}
 
 
 def send_due_reminders():
@@ -1359,8 +1528,7 @@ def send_due_reminders():
 
 def _send_due_reminders():
     """Text the volunteer of every scheduled shift starting 23 to 25 hours from now, once
-    per shift, and retry failed "you're matched" texts and texts the SMS ceiling deferred.
-    How many were sent.
+    per shift, and try again whatever notice didn't go out (_retry). How many were sent.
 
     At most one reminder per volunteer and MAX_REMINDERS_PER_SWEEP in all per sweep: a
     coordinator adding dozens of shifts can't turn into dozens of texts at once. A held-back
@@ -1370,39 +1538,34 @@ def _send_due_reminders():
         (t + timedelta(hours=h)).astimezone(LA).strftime(_LOCAL_FORMAT)
         for h in (23, 25)
     )
-    sent = 0
-    for match_id in data.failed_accepts(
-        MAX_ATTEMPTS
-    ):  # the "you're matched" texts that failed
-        info = data.match_notice(match_id)
-        if info and info["status"] == "accepted":
-            sent += bool(on_accepted(match_id))
-    for match_id in data.deferred_messages():
-        info = data.match_notice(match_id)
-        if info and info["status"] == "accepted" and not info["silent"]:
-            sent += bool(_message_text(match_id, info))
+    sent = _retry()
     reminded = set()  # volunteers texted a reminder in this sweep
     for shift_id, volunteer_id in data.due_reminders(first, last):
         if volunteer_id in reminded or len(reminded) >= MAX_REMINDERS_PER_SWEEP:
             continue
-        info = data.shift_notice(shift_id)
-        if not info:
-            continue
-        when = _when(info["starts_at"])
-        confirm = f"{public_base_url()}/shifts/{shift_id}/confirm"
-        where = _where_to_meet(info)
-        if _tell(
-            "reminder",
-            f"reminder:{shift_id}",
-            volunteer_id,
-            f"Reminder: {info['opening']} with {info['org']} is on {when}. "
-            f"Still coming? {confirm}",
-            f"Reminder: {info['opening']}, {when}",
-            f"{info['opening']} with {info['org']} is on {when}.{where}\n\n"
-            f"Still coming? Let them know: {confirm}",
-        ):
+        if _remind(shift_id):
             reminded.add(volunteer_id)
     return sent + len(reminded) + on_student_shifts_all()
+
+
+def _remind(shift_id):
+    """The day-before reminder, once per shift; a retry goes while the shift is ahead."""
+    info = data.shift_notice(shift_id)
+    if not info or info["status"] != "accepted" or info["shift_status"] != "scheduled":
+        return
+    when = _when(info["starts_at"])
+    confirm = f"{public_base_url()}/shifts/{shift_id}/confirm"
+    where = _where_to_meet(info)
+    return _tell(
+        "reminder",
+        f"reminder:{shift_id}",
+        info["volunteer_id"],
+        f"Reminder: {info['opening']} with {info['org']} is on {when}. "
+        f"Still coming? {confirm}",
+        f"Reminder: {info['opening']}, {when}",
+        f"{info['opening']} with {info['org']} is on {when}.{where}\n\n"
+        f"Still coming? Let them know: {confirm}",
+    )
 
 
 def send_urgent_waves():

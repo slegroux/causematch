@@ -129,8 +129,8 @@ def BlockPage(uid, action, back, title, effects):
 
 
 async def _submit(req, match_id, report, block, done, page):
-    """Read the form, then run every data call off the event loop. `done` is where a saved
-    report goes; `page(uid, match_id, error, values)` redraws the form."""
+    """Read the form, then run every data call off the event loop. block(req, match_id)
+    blocks and tells the other side. `done` is where a saved report goes; `page(uid, match_id, error, values)` redraws the form."""
     form = await str_form(req)
     if form is None:
         return bad_request()
@@ -140,15 +140,16 @@ async def _submit(req, match_id, report, block, done, page):
         "also_block": form.get("also_block"),
     }
     return await run_in_threadpool(
-        _submit_sync, req.scope["uid"], match_id, f, report, block, done, page
+        _submit_sync, req, match_id, f, report, block, done, page
     )
 
 
-def _submit_sync(uid, match_id, f, report, block, done, page):
+def _submit_sync(req, match_id, f, report, block, done, page):
+    uid = req.scope["uid"]
     try:
         report(uid, match_id, f["reason"], f["details"])
         if f["also_block"] == "1":
-            block(uid, match_id)
+            block(req, match_id)
     except PermissionError:
         return Refusal(403)
     except ValueError as e:
@@ -161,6 +162,13 @@ def _submit_sync(uid, match_id, f, report, block, done, page):
 
 
 # --- volunteer side --------------------------------------------------------------------------
+
+
+def _block_org(req, match_id):
+    """Block, and tell the nonprofit's coordinators whom not to expect, as a withdrawal."""
+    for ended in data.block_org(req.scope["uid"], match_id):
+        notify.after(req, notify.on_withdrawn, ended, "accepted")
+    notify.after(req, notify.on_student_shifts_all)
 
 
 def _org_of(uid, match_id):
@@ -182,7 +190,7 @@ async def report_org_save(req, match_id: int):
         req,
         match_id,
         data.report_org,
-        data.block_org,
+        _block_org,
         "/matches?notice=reported",
         lambda uid, mid, error, f: ReportPage(
             uid, f"/matches/{mid}/report", "/matches", _org_of(uid, mid), error, f
@@ -213,14 +221,20 @@ def block_org_page(req, match_id: int):
 @ar("/matches/{match_id}/block", methods=["POST"])
 def block_org_save(req, match_id: int):
     try:
-        data.block_org(req.scope["uid"], match_id)
+        _block_org(req, match_id)
     except PermissionError:
         return Refusal(403)
-    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/matches?notice=blocked")
 
 
 # --- coordinator side ------------------------------------------------------------------------
+
+
+def _block_volunteer(req, match_id):
+    """Block, and tell the volunteer not to come to a booked shift: not that it is a block."""
+    for ended in data.block_volunteer(req.scope["uid"], match_id):
+        notify.after(req, notify.on_ended, ended)
+    notify.after(req, notify.on_student_shifts_all)
 
 
 def _volunteer_of(uid, match_id):
@@ -244,7 +258,7 @@ async def report_volunteer_save(req, match_id: int):
         req,
         match_id,
         data.report_volunteer,
-        data.block_volunteer,
+        _block_volunteer,
         "/org/inbox?notice=reported",
         lambda uid, mid, error, f: ReportPage(
             uid,
@@ -280,10 +294,9 @@ def block_volunteer_page(req, match_id: int):
 @ar("/org/matches/{match_id}/block", methods=["POST"])
 def block_volunteer_save(req, match_id: int):
     try:
-        data.block_volunteer(req.scope["uid"], match_id)
+        _block_volunteer(req, match_id)
     except PermissionError:
         return Refusal(403)
-    notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/inbox?notice=blocked")
 
 
@@ -438,9 +451,11 @@ def delete_save(req, sess):
     contact = data.parent_contact(uid)
     name = contact and notify._child(uid)
     try:
-        data.delete_account(uid)
+        ended = data.delete_account(uid)
     except PermissionError:
         return Refusal(403)
+    for match_id in ended:
+        notify.after(req, notify.on_withdrawn, match_id, "accepted")
     notify.after(req, notify.on_student_deleted, contact, name)
     sess.clear()
     return Redirect("/login")
@@ -449,7 +464,7 @@ def delete_save(req, sess):
 # --- privacy ---------------------------------------------------------------------------------
 
 EFFECTIVE = "November 7, 2026"
-UPDATED = "December 28, 2026"  # the date of the latest change to this page's text
+UPDATED = "December 29, 2026"  # the date of the latest change to this page's text
 
 
 def Section(title, *paras):
@@ -579,10 +594,11 @@ def privacy():
             "The parent gets an email when a shift is "
             "booked (with where to meet) or cancelled, or the place changes. They can withdraw from any of those emails: "
             "upcoming shifts are cancelled and the student can't like openings any more.",
-            "Deleting the student's account erases the parent's email, name and answer. If "
-            "the parent had said no or withdrawn, we keep a one-way keyed hash of the "
-            "student's sign-in (not the address itself), so the same sign-in can't open a "
-            "new account.",
+            "Deleting the student's account erases the parent's email, name and answer. We "
+            "keep a one-way keyed hash of the student's sign-in (not the address itself) "
+            "for up to four years, so the same sign-in can't open an adult's account or, if "
+            "the parent had said no or withdrawn, any account. A student who has turned 18 "
+            f"can write to {contact}, and we lift this and any student limits.",
         )
         if teens_on()
         else None,

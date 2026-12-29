@@ -877,3 +877,21 @@ def test_the_dashboard_says_what_needs_the_coordinator(world, clock):
     assert re.search(r"Shifts\s*<span[^>]*>1<span[^>]*>\s*to mark", nav)
     # the opening with waiting volunteers first, though the others start sooner or later
     assert html.index(PANTRY) < html.index("Early start") < html.index("Later start")
+
+
+def test_a_page_left_open_never_undoes_a_mark(accepted, clock):
+    [s] = shifts_of(accepted.match)
+    clock.at = datetime.fromisoformat(s.starts_at).replace(tzinfo=LA) + timedelta(
+        hours=2
+    )
+    clock.freeze()
+    mark = lambda **f: accepted.org0.post(
+        f"/org/shifts/{s.id}/mark", data=f, follow_redirects=False
+    ).headers["location"]
+    assert mark(result="attended", minutes="60") == "/org/shifts"
+    assert mark(result="no_show").endswith("notice=marked")  # the other tab
+    assert (shifts[s.id].status, shifts[s.id].corrected_at) == ("completed", None)
+    page = accepted.org0.get("/org/shifts?notice=marked").text
+    assert "already marked" in page and 'name="corrected"' in page
+    assert mark(result="no_show", corrected="1") == "/org/shifts"
+    assert shifts[s.id].status == "no_show"

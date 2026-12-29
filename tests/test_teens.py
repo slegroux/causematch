@@ -7,7 +7,9 @@ import pytest
 from conftest import (
     FORM,
     TestClient,
+    admin_client,
     coordinator_for,
+    link_sign_in,
     make_opening,
     sign_in,
     uid_of,
@@ -15,7 +17,15 @@ from conftest import (
 from test_openings import form
 
 from app import data, notify
-from app.db import Profile, matches, openings, profiles, shifts, teens
+from app.db import (
+    Profile,
+    matches,
+    openings,
+    profiles,
+    retained_identities,
+    shifts,
+    teens,
+)
 from main import app
 
 
@@ -252,3 +262,70 @@ def test_staging_really_asks_the_parent_and_a_name_is_only_a_name(monkeypatch):
     ((to, _, body, *_),) = sent
     assert to == "real.parent@gmail.com" and "Your child signed up" in body
     assert "3105550199" not in body
+
+
+def signed_up(email, age):
+    """A browser signed in by an emailed link, and the page its sign-up answered."""
+    c = TestClient(app)
+    c.uid = link_sign_in(c, email)
+    parent = PARENT if age != "adult" else ""
+    r = c.post("/onboarding", data={**FORM, "age": age, "parent_email": parent})
+    return c, r.text
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_a_student_cannot_come_back_as_an_adult(deleted):
+    c, _ = signed_up("ari@example.org", "16-17")
+    if deleted:
+        c.post("/profile/delete")
+    again, page = signed_up("ari+x@example.org", "adult")
+    assert "18 now, write to" in page and not profiles[again.uid].onboarded_at
+    if deleted:  # another try, deleting that one too, changes nothing
+        again.post("/profile/delete")
+        again, page = signed_up("ari@example.org", "adult")
+        assert "18 now, write to" in page
+        # as a student, they may come back: the parent is asked again
+        again.post("/onboarding", data={**FORM, "age": "16-17", "parent_email": PARENT})
+        assert data.teen_of(again.uid).status == "waiting"
+    adult, _ = signed_up("ariel@example.org", "adult")  # nobody else is held up
+    assert profiles[adult.uid].adult_attested
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_only_an_admin_clears_a_student_who_turned_18(deleted):
+    c, _ = signed_up("ari@example.org", "16-17")
+    data.parent_stop(data.parent_key(c.uid))
+    if deleted:
+        c.post("/profile/delete")
+    path, f = "/admin/students/adult", {"email": "ari@example.org"}
+    assert c.post(path, data=f, follow_redirects=False).status_code != 200
+    with pytest.raises(PermissionError):
+        data.student_turned_18(c.uid, f["email"])
+    boss = admin_client()
+    assert "No student account" in boss.post(path, data={"email": "x@example.org"}).text
+    assert "adult&#x27;s now" in boss.post(path, data=f).text.replace("'", "&#x27;")
+    if deleted:
+        c, _ = signed_up("ari@example.org", "adult")
+    assert data.teen_of(c.uid) is None and data.may_like(c.uid)
+    assert profiles[c.uid].adult_attested
+
+
+def test_a_deleted_students_mark_goes_once_they_must_be_18():
+    c, _ = signed_up("ari@example.org", "14-15")
+    c.post("/profile/delete")
+    assert data.forget_grown_students() == 0
+    (row,) = retained_identities()
+    retained_identities.update(hash=row.hash, created_at="2020-01-01T00:00:00+00:00")
+    assert data.forget_grown_students() == 1 and not retained_identities()
+
+
+def test_after_the_parent_withdraws_the_nonprofit_reads_nothing_new(student, coord):
+    key = data.parent_key(student)
+    data.parent_agree(key, "Robin Parent")
+    m = data.swipe(student, open_to(16).id, True)
+    data.decide(coordinator_for()[0], m.id, True)
+    data.parent_stop(key)
+    profiles.update(id=student, bio="written later", neighborhood="Newtown")
+    (row,) = data.org_inbox(coordinator_for()[0])["past"]
+    assert row["name"] == "Ari"  # who isn't coming
+    assert not (row["bio"] or row["neighborhood"] or row["photo_key"] or row["age"])

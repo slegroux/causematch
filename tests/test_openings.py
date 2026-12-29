@@ -865,7 +865,7 @@ def test_closing_a_filled_opening_cancels_the_booked_shift_and_tells_them(
     coord, monkeypatch
 ):
     told = []
-    monkeypatch.setattr(notify, "on_new_message", lambda *a: told.append(a))
+    monkeypatch.setattr(notify, "on_ended", lambda *a: told.append(a))
     o = pantry()
     data.update_opening(coordinator_for(0)[0], o.id, slots=1)
     m = data.swipe(volunteer("Ana").uid, o.id, True)
@@ -895,7 +895,7 @@ def test_closing_a_filled_opening_cancels_the_booked_shift_and_tells_them(
     assert "Jan 1" not in line.body and "1 upcoming" not in line.body
     assert line.sender_id == data.SYSTEM_SENDER
     assert line.body.startswith(f"{orgs[o.org_id].name} closed this opening, so your")
-    assert told == [(m.id, data.SYSTEM_SENDER)]  # the new-message notice
+    assert told == [(m.id,)]  # a notice of its own, whatever the chat is doing
     post(coord)  # nobody booked on it: one line says so
     (empty,) = openings(where="title = ?", where_args=["Saturday fridge restock"])
     page = coord.get(f"/org/openings/{empty.id}/close").text

@@ -62,6 +62,8 @@ NOTICE = {
         "That didn't go through. A shift can be marked once it has started, corrected "
         "once within 7 days, and cancelled only before it starts."
     ),
+    "marked": "Someone already marked that shift, so nothing changed. To change it, use "
+    "Correct.",
     "repeat": "Couldn't add next week's shift (it needs a weekly opening, and a date still ahead).",
     "hours": (
         "Pick how many hours they volunteered: up to the shift's length, or longer once "
@@ -220,6 +222,7 @@ def MarkForm(s, corrected=False, main=True):
     else:
         buttons = [hours, attended, no_show]
     return PlainForm(
+        Hidden(name="corrected", value="1") if corrected else None,
         *buttons,
         action=f"/org/shifts/{s['id']}/mark",
         method="post",
@@ -336,10 +339,14 @@ async def mark(req, shift_id: int):
     minutes = form.get("minutes", "").strip()  # "": the select was left on "Hours?"
     if minutes and minutes not in dict(SHIFT_HOURS):
         return Refusal(400)
-    return await run_in_threadpool(_sync_mark, req, result, shift_id, minutes or None)
+    # only the Correct form says so: a page left open can't undo a mark made since
+    correcting = form.get("corrected") == "1"
+    return await run_in_threadpool(
+        _sync_mark, req, result, shift_id, minutes or None, correcting
+    )
 
 
-def _sync_mark(req, result, shift_id: int, minutes):
+def _sync_mark(req, result, shift_id: int, minutes, correcting):
     try:
         data.complete_shift(
             req.scope["uid"],
@@ -347,11 +354,14 @@ def _sync_mark(req, result, shift_id: int, minutes):
             result == "attended",
             minutes,
             require_hours=True,
+            correcting=correcting,
         )
     except PermissionError:
         return Refusal(403)
     except data.HoursRefused:
         return Redirect("/org/shifts?notice=hours")
+    except data.AlreadyMarked:
+        return Redirect("/org/shifts?notice=marked")
     except ValueError:
         return Redirect("/org/shifts?notice=unavailable")
     notify.after(req, notify.on_hours_confirmed, shift_id)
@@ -366,6 +376,7 @@ def cancel(req, shift_id: int):
         return Refusal(403)
     except ValueError:
         return Redirect("/org/shifts?notice=unavailable")
+    notify.after(req, notify.on_shift_called_off, shift_id)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
@@ -373,11 +384,12 @@ def cancel(req, shift_id: int):
 @ar("/org/matches/{match_id}/shifts/repeat", methods=["POST"])
 def repeat(req, match_id: int):
     try:
-        data.repeat_shift(req.scope["uid"], match_id)
+        shift = data.repeat_shift(req.scope["uid"], match_id)
     except PermissionError:
         return Refusal(403)
     except ValueError:
         return Redirect("/org/shifts?notice=repeat")
+    notify.after(req, notify.on_shift_added, shift.id)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
@@ -459,13 +471,14 @@ def _sync_new_shift_save(req, form, match_id: int):
     minutes = form.get("duration_minutes", "").strip()
     try:
         head = _writable_head(uid, match_id)
-        data.add_shift(uid, match_id, starts_at, minutes or None)
+        shift = data.add_shift(uid, match_id, starts_at, minutes or None)
     except PermissionError:
         return Refusal(403)
     except ValueError as e:
         return ShiftForm(
             uid, match_id, head, f"Couldn't schedule that: {e}.", starts_at, minutes
         )
+    notify.after(req, notify.on_shift_added, shift.id)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/shifts")
 
