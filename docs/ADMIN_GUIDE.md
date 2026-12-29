@@ -223,6 +223,10 @@ When a volunteer blocks a nonprofit, its openings leave that volunteer's deck, t
 
 ---
 
+### A student who turned 18
+
+A student account keeps its limits, and a deleted one can't come back as an adult's. When a student writes that they are 18, from the address they signed up with, and you are satisfied that they are: open **Blocks**, type that address under **A student who turned 18** and tap **They are 18**. It lifts every student limit, a parent's no included, and erases the parent's details. It can't be undone.
+
 ## 5. Pilot metrics
 
 Open **Metrics** for how the pilot is going. The numbers are totals only: no names or emails. **Download CSV** saves them all.
@@ -281,7 +285,7 @@ Remember: **only a volunteer's first shift is scheduled automatically.** The rep
 
 ### Someone wants their account deleted
 
-- **A volunteer** can do it themselves: **Me**, then **Your profile**, then **Delete my account** at the bottom (they confirm once). It erases their name, email and location, withdraws their matches and cancels future shifts, and replaces their chat messages with "[message removed]". The answers behind the pilot's statistics stay, without a name. Reports they filed or that name them stay too. If they were blocked, reported or suspended, Causematch keeps one-way hashes (not the values) of their email address and any Google or Apple account, so a suspension or block can't be dodged by signing up again.
+- **A volunteer** can do it themselves: **Me**, then **Your profile**, then **Delete my account** at the bottom (they confirm once). It erases their name, email and location, withdraws their matches and cancels future shifts, and replaces their chat messages with "[message removed]". The answers behind the pilot's statistics stay, without a name. Reports they filed or that name them stay too. If they were blocked, reported or suspended, Causematch keeps one-way hashes (not the values) of their email address and any Google or Apple account, so a suspension or block can't be dodged by signing up again. The same goes for a student's account, for up to four years, so it can't come back as an adult's.
 - **A coordinator or an admin** can't do it themselves: ask the operator. For a coordinator: `uv run python scripts/remove_coordinator.py --email coordinator@example.org` (this deletes the **whole account**: they are removed from **every** organization they belonged to, signed out at once, and their name and email erased; their chat messages stay as the nonprofit's record). For an admin: `scripts/remove_admin.py`, as in section 1.
 - Anything else they ask to see or fix: the privacy page tells them to write to the contact address.
 

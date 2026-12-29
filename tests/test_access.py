@@ -155,6 +155,7 @@ ROUTES = {
     ("POST", "/admin/reports/{report_id}/suspend"): ("admin", "own-record"),
     ("POST", "/admin/reports/{report_id}/deactivate"): ("admin", "own-record"),
     ("GET", "/admin/blocks"): ("admin", None),
+    ("POST", "/admin/students/adult"): ("admin", None),
     ("POST", "/admin/blocks/{block_id}/unblock"): ("admin", "own-record"),
     ("GET", "/admin/claims"): ("admin", None),
     ("POST", "/admin/claims/{claim_id}/approve"): ("admin", "own-record"),

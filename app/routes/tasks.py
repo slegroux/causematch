@@ -26,6 +26,7 @@ def reminders(req):
     sent = notify.send_due_reminders()
     data.drop_expired_tokens()  # and what was typed for a sign-up that never happened
     data.scrub_decided_claims()  # decided claim requests keep no contact details for long
+    data.forget_grown_students()  # hashes of students who are adults by now
     return Response(f"sent {sent}")
 
 

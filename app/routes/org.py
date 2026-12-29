@@ -1412,7 +1412,7 @@ def close_page(req, opening_id: int):
                 P(
                     f"{who} {'has' if len(names) == 1 else 'have'} an upcoming shift. "
                     "Closing cancels their upcoming shifts, and each of them gets a "
-                    "message in their chat."
+                    "message in their chat and a notice of it."
                     if names
                     else "Nobody has an upcoming shift on it.",
                     cls="text-ink",
@@ -1441,9 +1441,8 @@ def close(req, opening_id: int):
         told = data.close_opening(req.scope["uid"], opening_id)
     except PermissionError:
         return Refusal(403)
-    # the chat lines were written by the app: tell each volunteer as a message would
     for match_id in told:
-        notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+        notify.after(req, notify.on_ended, match_id)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org")
 
@@ -1925,14 +1924,17 @@ async def confirm_screening(req, match_id: int):
 
 def _sync_confirm_screening(req, match_id: int):
     try:
-        data.confirm_screening(req.scope["uid"], match_id)
+        cleared = data.confirm_screening(req.scope["uid"], match_id)
     except PermissionError:
         return Refusal(403)
     except ValueError as e:
         notice = "screening_full" if str(e) == "no slots left" else "decided"
         return Redirect(f"/org/inbox?notice={notice}")
-    # the chat line was written by the app: tell the volunteer as a message would
-    notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+    for mid, shift_id in cleared:
+        if shift_id:
+            notify.after(req, notify.on_shift_added, shift_id)
+        else:  # no shift: only the app's chat line says so
+            notify.after(req, notify.on_new_message, mid, data.SYSTEM_SENDER)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/inbox?notice=screened")
 

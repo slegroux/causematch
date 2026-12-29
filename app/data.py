@@ -34,7 +34,13 @@ from app.choices import (
     SHIFT_HOURS,
     SHIFT_LENGTHS,
 )
-from app.config import demo_address, demo_matches, phone_hash_key, teens_on
+from app.config import (
+    contact_email,
+    demo_address,
+    demo_matches,
+    phone_hash_key,
+    teens_on,
+)
 from app.forms import BIDI, abuse_key, hidden_chars
 from app.match import LA
 from app.metrics_rows import fetch_rows
@@ -1451,7 +1457,8 @@ def _book_first_shift(m, o, coordinator_uid):
 
 def _clear_hold(m, o, coordinator_uid):
     """Book match m on opening o, held for screening: the shift decide would have booked,
-    the match's screening cleared, and the chat says so. False, and nothing written,
+    the match's screening cleared, and the chat says so. The Shift, or True when the
+    opening has started and none is booked. False, and nothing written,
     when m is no longer held, its opening closed, or no spot is left."""
     skip, args = _filling()
     # One statement, so two coordinators can't both take the last spot.
@@ -1475,7 +1482,7 @@ def _clear_hold(m, o, coordinator_uid):
         else "Screening confirmed.",
         created_at=_now(),
     )
-    return True
+    return shift or True
 
 
 def confirm_screening(coordinator_uid, match_id):
@@ -1485,12 +1492,14 @@ def confirm_screening(coordinator_uid, match_id):
     Screening row records the fact (kind, when, by whom: never a document or a result),
     written only if the nonprofit has none for them yet. PermissionError as decide.
     ValueError when the match is not held for screening (closing an opening releases
-    its holds), or no spot is left (the confirmations before took them)."""
+    its holds), or no spot is left (the confirmations before took them). [(match id, the
+    id of the shift booked or None)] of the matches cleared."""
     m, o = _decidable(coordinator_uid, match_id)
     if not _age_ok(m.volunteer_id, o.id):
         raise ValueError("not waiting for screening")
     with _db.db.conn:
-        if not _clear_hold(m, o, coordinator_uid):
+        cleared = [(match_id, _clear_hold(m, o, coordinator_uid))]
+        if not cleared[0][1]:
             cur = _db.matches[match_id]
             if (
                 cur.status != "accepted"
@@ -1518,7 +1527,8 @@ def confirm_screening(coordinator_uid, match_id):
             its = _db.openings[other.opening_id]
             if _age_ok(m.volunteer_id, its.id):
                 # a spot is kept for each hold (_filling), so this books; if not, it waits
-                _clear_hold(other, its, coordinator_uid)
+                cleared.append((other.id, _clear_hold(other, its, coordinator_uid)))
+    return [(mid, None if s is True else s.id) for mid, s in cleared if s]
 
 
 def undo_decline(coordinator_uid, match_id):
@@ -1728,6 +1738,15 @@ def my_matches(uid):
     return out
 
 
+# 1 when the org of opening o was deactivated, or a parent took back (or never gave) the yes
+# of the student p: what the volunteer writes from then on is not for this org
+_ORG_OFF = "EXISTS (SELECT 1 FROM org x WHERE x.id = o.org_id AND x.deactivated_at IS NOT NULL)"
+_PARENT_STOPPED = (
+    "EXISTS (SELECT 1 FROM teen x WHERE x.user_id = p.id "
+    "AND x.status IN ('refused', 'withdrawn'))"
+)
+
+
 def org_inbox(coordinator_uid):
     """{"pending": [...], "decided": [...], "past": [...]} for this coordinator's orgs only.
 
@@ -1756,7 +1775,13 @@ def org_inbox(coordinator_uid):
         "p.display_name, p.causes, p.availability, "
         "p.neighborhood, p.frequency, p.languages, p.last_name, p.pronouns, p.bio, "
         "p.interests, "
-        "p.photo_key, " + _BLOCKED + " AS blocked, "
+        "p.photo_key, ("
+        + _BLOCKED
+        + " OR "
+        + _ORG_OFF
+        + ") AS blocked, "
+        + _PARENT_STOPPED
+        + " AS stopped, "
         "(SELECT count(*) FROM match a WHERE a.opening_id = o.id "
         f"AND a.status = 'accepted'{skip}) AS taken "
         "FROM match m JOIN opening o ON o.id = m.opening_id "
@@ -1779,8 +1804,11 @@ def org_inbox(coordinator_uid):
     now = _now()
     for r in rows:
         # After a block either way the row shows BLOCKED_NAME and nothing else of the
-        # volunteer: every field is read live, and the volunteer may still edit it.
-        blocked = bool(r["blocked"])
+        # volunteer: every field is read live, and the volunteer may still edit it. So too
+        # once the org is deactivated. After a parent's no the name stays, so the org knows
+        # who isn't coming, and nothing else.
+        unnamed = bool(r["blocked"])
+        blocked = unnamed or bool(r["stopped"])
         starts_at = (  # the call's time, else the opening's next start
             r["starts_at"]
             if r["urgent_call_id"]
@@ -1794,7 +1822,7 @@ def org_inbox(coordinator_uid):
                 "status": r["status"],
                 "opening": r["title"],
                 "name": BLOCKED_NAME
-                if blocked
+                if unnamed
                 else volunteer_name(
                     r["display_name"], r["last_name"], r["status"] == "accepted"
                 ),
@@ -1948,6 +1976,8 @@ def add_shift(coordinator_uid, match_id, starts_at, minutes=None):
         raise ValueError("the match is not accepted")
     if m.screening_status == "pending":
         raise ValueError("confirm their screening first")
+    if not _age_ok(m.volunteer_id, o.id):
+        raise ValueError("this opening no longer takes them")
     if minutes is not None and str(minutes) not in dict(SHIFT_LENGTHS):
         raise ValueError("pick how long the shift is")
     start = _parse_local(starts_at)
@@ -1956,16 +1986,28 @@ def add_shift(coordinator_uid, match_id, starts_at, minutes=None):
         raise ValueError("the shift has to be in the future")
     if start > now + MAX_SHIFT_AHEAD:
         raise ValueError("the shift must be within the next 12 months")
-    try:
-        return _new_shift(
-            match_id,
-            start.strftime(_LOCAL_FORMAT),
-            "added",
-            coordinator_uid,
-            None if minutes is None else int(minutes),
+    with _db.db.conn:
+        try:
+            sh = _new_shift(
+                match_id,
+                start.strftime(_LOCAL_FORMAT),
+                "added",
+                coordinator_uid,
+                None if minutes is None else int(minutes),
+            )
+        except apsw.ConstraintError:
+            raise ValueError("that shift is already scheduled") from None
+        when = _match.start_text(sh.starts_at)
+        _chat_line(m, f"{_db.orgs[o.org_id].name} booked you for {when}.")
+    return sh
+
+
+def _chat_line(m, body):
+    """A line the app writes in the chat of match m, unless a block stands."""
+    if not _match_blocked(m):
+        _db.messages.insert(
+            match_id=m.id, sender_id=SYSTEM_SENDER, body=body, created_at=_now()
         )
-    except apsw.ConstraintError:
-        raise ValueError("that shift is already scheduled") from None
 
 
 def repeat_shift(coordinator_uid, match_id):
@@ -2014,7 +2056,17 @@ def cancel_shift(coordinator_uid, shift_id):
             cancelled_at=_now(),
             cancelled_by=coordinator_uid,
         )
+        when = _match.start_text(sh.starts_at)
+        _chat_line(
+            _db.matches[sh.match_id],
+            f"{_db.orgs[org_id].name} cancelled your shift on {when}.",
+        )
         return _db.shifts[shift_id]
+
+
+class AlreadyMarked(ValueError):
+    """A first mark on a shift someone already marked another way: an older page, still
+    open. Only the Correct form changes a mark."""
 
 
 class HoursRefused(ValueError):
@@ -2024,7 +2076,12 @@ class HoursRefused(ValueError):
 
 
 def complete_shift(
-    coordinator_uid, shift_id, attended, minutes=None, require_hours=False
+    coordinator_uid,
+    shift_id,
+    attended,
+    minutes=None,
+    require_hours=False,
+    correcting=True,
 ):
     """Mark a started shift completed (attended) or no_show; the Shift.
 
@@ -2034,8 +2091,10 @@ def complete_shift(
     since it started raise HoursRefused, so nobody confirms 12 hours of a 1-hour shift at
     its start. A no-show confirms none.
 
-    PermissionError unless a member of the shift's org. ValueError before the shift
-    starts, for a cancelled shift, and for a change after the one correction or more than
+    correcting=False is a first mark: AlreadyMarked when the shift already carries another.
+
+    PermissionError unless a member of the shift's org, and once the org is deactivated.
+    ValueError before the shift starts, for a cancelled shift, and for a change after the one correction or more than
     7 days after the first mark. Marking the same result with the same minutes again
     changes nothing; a different result, or different minutes on an attended shift, is
     the one correction.
@@ -2043,6 +2102,8 @@ def complete_shift(
     with _db.db.conn:
         sh, org_id = _shift_org(shift_id)
         _member_of(coordinator_uid, org_id)
+        if _db.orgs[org_id].deactivated_at:
+            raise PermissionError("this org is deactivated")
         status = "completed" if attended else "no_show"
         if attended and minutes is not None and str(minutes) not in dict(SHIFT_HOURS):
             raise ValueError("pick the hours from the list")
@@ -2064,6 +2125,8 @@ def complete_shift(
         if sh.status == status and sh.confirmed_minutes == confirmed:
             return sh
         if sh.status != "scheduled":
+            if not correcting:
+                raise AlreadyMarked("already marked")
             if sh.corrected_at:
                 raise ValueError("already corrected once")
             if (
@@ -2140,6 +2203,7 @@ def send_hours(uid, shift_id, minutes):
             sh.status != "scheduled"
             or not _has_ended(sh.starts_at, sh.duration_minutes)
             or not _db.orgs[org_id].confirms_hours
+            or _db.orgs[org_id].deactivated_at  # nobody there can confirm them
         ):
             raise ValueError("no hours to send for this shift")
         if int(minutes) > _most_minutes(sh):
@@ -2161,11 +2225,16 @@ _BLOCKED = (
 )
 _SHIFT_SELECT = (
     "SELECT s.id, s.match_id, s.starts_at, s.duration_minutes, s.confirmed_minutes, "
-    "s.status, s.marked_at, s.claimed_minutes, g.confirms_hours, "
+    "s.status, s.marked_at, s.claimed_minutes, "
+    "(g.confirms_hours AND g.deactivated_at IS NULL) AS confirms_hours, "
     "s.corrected_at, s.confirmed_at, o.title, o.recurrence, o.org_id, g.name AS org, "
     "o.neighborhood, o.meeting_place, p.display_name, "
     "p.last_name, p.photo_key, "
-    "m.status AS match_status, " + _BLOCKED + " AS blocked, "
+    "m.status AS match_status, "
+    + _BLOCKED
+    + " AS blocked, "
+    + _PARENT_STOPPED
+    + " AS stopped, "
     "g.logo_key AS org_logo, coalesce(o.photo_key, g.photo_key) AS opening_photo, "
     "o.causes "
     "FROM shift s JOIN match m ON m.id = s.match_id "
@@ -2641,6 +2710,7 @@ def org_shifts(coordinator_uid):
     for r in _db.db.query(
         _SHIFT_SELECT + "WHERE o.org_id IN "
         "(SELECT org_id FROM org_member WHERE user_id = ?) "
+        "AND g.deactivated_at IS NULL "  # it can mark nothing any more
         "AND p.deleted_at IS NULL AND p.suspended_at IS NULL AND s.status != 'cancelled' "
         "ORDER BY s.starts_at, s.id",
         [coordinator_uid],
@@ -2666,7 +2736,7 @@ def org_shifts(coordinator_uid):
                 r["display_name"], r["last_name"], r["match_status"] == "accepted"
             )
         )
-        row["photo_key"] = None if r["blocked"] else r["photo_key"]
+        row["photo_key"] = None if r["blocked"] or r["stopped"] else r["photo_key"]
         row["weekly"] = r["recurrence"] == "weekly"
         row["confirmed"] = bool(r["confirmed_at"])
         if r["status"] == "scheduled":
@@ -2793,8 +2863,12 @@ def list_messages(uid, match_id, limit=200):
 
 
 def _match_blocked(m):
-    """True when a block stands either way between a match's volunteer and its org."""
-    return _blocked_either(m.volunteer_id, _db.openings[m.opening_id].org_id)
+    """True when the org may no longer read the volunteer's name on a match: a block stands
+    either way between them, or the org is deactivated."""
+    org_id = _db.openings[m.opening_id].org_id
+    return bool(_db.orgs[org_id].deactivated_at) or _blocked_either(
+        m.volunteer_id, org_id
+    )
 
 
 def chat_header(uid, match_id):
@@ -2820,7 +2894,7 @@ def chat_header(uid, match_id):
         volunteer = get_profile(m.volunteer_id)
         # what photo_for hides hides the last name too, and so does a block with the
         # org of this match (photo_for looks at all of the coordinator's orgs)
-        blocked = bool(volunteer) and _blocked_either(volunteer.id, o.org_id)
+        blocked = bool(volunteer) and _match_blocked(m)
         seen = (
             bool(volunteer)
             and not blocked
@@ -2837,7 +2911,7 @@ def chat_header(uid, match_id):
         )
         if seen:
             photo = volunteer.photo_key
-        if volunteer and not blocked:  # the inbox's summary, never the days
+        if seen:  # the inbox's summary, never the days
             availability = _match.general_buckets(
                 json.loads(volunteer.availability or "[]")
             )
@@ -3179,8 +3253,9 @@ def unlink_identity(uid, provider, working_providers):
     `working_providers` (configured, or the emailed link). The check and the delete are one
     statement, so two disconnects at once can't both pass.
     When a block, an open or actioned report or a suspension stands against this profile,
-    the disconnected identity's hash is kept, as at a deletion (_retain), so signing in
-    with it again, as a new profile or on another, brings them back. Nobody is signed out
+    or it is a student's, the disconnected identity's hash (a student's address's too) is
+    kept, as at a deletion (_retain), so signing in with it again, as a new profile or on
+    another, brings them back. Nobody is signed out
     here: the route does that (routes/oauth.py)."""
     with _db.db.conn:
         mine = "user_id = ? AND provider = ?"
@@ -3199,6 +3274,9 @@ def unlink_identity(uid, provider, working_providers):
         suspended = bool(_db.profiles[uid].suspended_at)
         for i in gone:
             _retain_identity(uid, i.provider, i.subject, suspended)
+            # a student's address too, as at a deletion: no adult account by its link
+            if i.provider != EMAIL_SIGN_IN and i.email and teen_of(uid):
+                _retain_identity(uid, EMAIL_SIGN_IN, i.email, suspended)
         return True
 
 
@@ -3350,10 +3428,110 @@ PARENT_SAID_NO = (
 )
 
 
-def _parent_said_no(uid):
-    """Whether this sign-in belonged to a deleted student account whose parent refused or
-    withdrew: deleting it and signing up again, as a student or as an adult, must not undo
-    that."""
+# ... and when any student does: that sign-in can't then open an adult's account
+WAS_STUDENT = "student"
+STUDENT_MARKS = {NO_FROM_PARENT, WAS_STUDENT}
+# the youngest student (14) is 18 by then, so the mark is dropped (forget_grown_students)
+STUDENT_MARK_KEPT = timedelta(days=4 * 365 + 1)
+
+
+def _student_refusal(uid, as_adult):
+    """Why this sign-in can't open an account, as a student or (as_adult) an adult; None
+    when it can. One mailbox, one student account: a second one, under a +tag say, would
+    leave the parent's answer behind. And deleting a student account must not undo a
+    parent's no, or make an adult."""
+    kept = _student_marks(uid)
+    if NO_FROM_PARENT in kept:
+        return PARENT_SAID_NO
+    if WAS_STUDENT in kept and as_adult:
+        return (
+            "This sign-in had a student account, so it can't open one for an adult yet. "
+            f"If you're 18 now, write to {contact_email()}."
+        )
+    if _student_mailboxes() & _mailboxes_of(uid):
+        return (
+            "This email already has a student account. Sign in with the address you used "
+            f"for it. If you're 18 now, write to {contact_email()}."
+        )
+    return None
+
+
+def _mailboxes_of(uid):
+    """The mailboxes (forms.abuse_key) of the addresses this profile signs in with."""
+    return {
+        abuse_key(i.email)
+        for i in _db.identities(where="user_id = ?", where_args=[uid])
+        if i.email
+    }
+
+
+def _student_mailboxes():
+    """The mailboxes of every live student account."""
+    return {
+        abuse_key(r["email"])
+        for r in _db.db.q(
+            "SELECT i.email FROM identity i JOIN teen t ON t.user_id = i.user_id "
+            "WHERE coalesce(i.email, '') != ''"
+        )
+    }
+
+
+def student_turned_18(admin_uid, email):
+    """An admin lifts a student's limits from this address's account, once the person wrote
+    that they are 18: the live account becomes an adult's and the parent's details are
+    erased; a deleted one's marks go, so the sign-in opens an account again. LookupError
+    when the address has neither. Admin only."""
+    _admin(admin_uid)
+    key = abuse_key(email)
+    with _db.db.conn:
+        live = [t.user_id for t in _db.teens() if key in _mailboxes_of(t.user_id)]
+        for uid in live:
+            _db.db.execute("DELETE FROM teen WHERE user_id = ?", [uid])
+            _db.profiles.update(id=uid, adult_attested=True)
+            _unmark_student(uid)  # a sign-in they disconnected (unlink_identity)
+        kept = _retained_mailbox(email)
+        marked = bool(kept and STUDENT_MARKS & set(kept.reason.split(", ")))
+        if marked:
+            _unmark_student(kept.profile_id)
+        if not (live or marked):
+            raise LookupError("no student account with that address")
+
+
+def forget_grown_students():
+    """Drop the marks of student accounts deleted STUDENT_MARK_KEPT ago; a parent's no
+    lapses with them. How many accounts."""
+    cutoff = (datetime.now(UTC) - STUDENT_MARK_KEPT).isoformat(timespec="seconds")
+    grown = {
+        r["profile_id"]
+        for table in RETAINED
+        for r in _db.db.q(
+            f"SELECT profile_id, reason FROM {table} WHERE created_at < ?", [cutoff]
+        )
+        if STUDENT_MARKS & set(r["reason"].split(", "))
+    }
+    with _db.db.conn:
+        for uid in grown:
+            _unmark_student(uid)
+    return len(grown)
+
+
+def _unmark_student(uid):
+    """Take the student marks off the hashes kept of deleted profile `uid`, and drop the
+    hashes nothing else needs."""
+    for table in RETAINED:
+        for row in _db.db.q(
+            f"SELECT hash, reason FROM {table} WHERE profile_id = ?", [uid]
+        ):
+            left = [x for x in row["reason"].split(", ") if x not in STUDENT_MARKS]
+            _db.db.execute(
+                f"UPDATE {table} SET reason = ? WHERE hash = ?",
+                [", ".join(left), row["hash"]],
+            )
+    _refresh_retained(uid)
+
+
+def _student_marks(uid):
+    """STUDENT_MARKS kept of deleted accounts that had this profile's sign-ins."""
     p = _db.profiles[uid]
     hashes = [_phone_hash(p.phone)] if p.phone else []
     for i in _db.identities(where="user_id = ?", where_args=[uid]):
@@ -3361,11 +3539,12 @@ def _parent_said_no(uid):
         if i.email:
             hashes.append(_identity_hash(EMAIL_SIGN_IN, i.email))
     marks = ",".join("?" * len(hashes))
-    return any(
-        NO_FROM_PARENT in r["reason"].split(", ")
+    return STUDENT_MARKS & {
+        reason
         for table in RETAINED
         for r in _db.db.q(f"SELECT reason FROM {table} WHERE hash IN ({marks})", hashes)
-    )
+        for reason in r["reason"].split(", ")
+    }
 
 
 def _add_teen(uid, age_group, parent_email):
@@ -3549,8 +3728,8 @@ def save_onboarding(
     with _db.db.conn:
         if teen_of(uid):  # sent twice: the first one stands
             return
-        if _parent_said_no(uid):
-            raise ValueError(PARENT_SAID_NO)
+        if refusal := _student_refusal(uid, as_adult=teen is None):
+            raise ValueError(refusal)
         if teen:
             _add_teen(uid, *teen)
         renamed = _renamed(_db.profiles[uid], display_name, last_name)
@@ -3721,9 +3900,22 @@ def save_profile_details(
     other_causes=None,
 ):
     """A volunteer's own name, pronouns, bio, interests and, unless None, the neighborhood
-    nonprofits see, the email and the other causes they asked for (checked by the caller)."""
+    nonprofits see, the email and the other causes they asked for (checked by the caller).
+    ValueError for a new name once a parent said no: the nonprofits they were matched with
+    still read it, and nothing newer of theirs."""
     _volunteer(uid)
-    renamed = _renamed(_db.profiles[uid], first_name, last_name)
+    old, teen = _db.profiles[uid], teen_of(uid)
+    renamed = _renamed(old, first_name, last_name)
+    if (
+        teen
+        and teen.status in ("refused", "withdrawn")
+        and (first_name, last_name or "")
+        != (old.display_name or "", old.last_name or "")
+    ):
+        raise ValueError(
+            "Your parent or guardian didn't agree, so your name can't change now. "
+            f"If it's wrong, write to {contact_email()}."
+        )
     _db.profiles.update(
         id=uid,
         display_name=first_name,
@@ -4391,8 +4583,8 @@ def close_opening(coordinator_uid, opening_id):
     """Close an open or filled opening: its urgent call ends, every upcoming booked shift
     is cancelled (past and completed ones stay), and each volunteer whose shift was
     cancelled gets one line in their chat; volunteers held for screening are released.
-    PermissionError as coordinator_opening. The ids of the matches told of a cancelled
-    shift, for the caller's notices once this has committed."""
+    PermissionError as coordinator_opening. The ids of the matches told, of a cancelled
+    shift or a released hold, for the caller's notices once this has committed."""
     coordinator_opening(coordinator_uid, opening_id)
     told = []
     now = _local_now()
@@ -4436,6 +4628,7 @@ def close_opening(coordinator_uid, opening_id):
                     body=f"The opening closed before {org.name} confirmed your screening.",
                     created_at=_now(),
                 )
+                told.append(m.id)
     return told
 
 
@@ -4980,6 +5173,9 @@ def auto_accept_notice(match_id):
     m = _db.matches[match_id]
     if m.status != "accepted" or m.org_blind:
         return None
+    its = _db.shifts(where="match_id = ?", where_args=[m.id])
+    if its and all(s.status == "cancelled" for s in its):  # called off since: a retry
+        return None
     if not m.urgent_call_id:  # the opening books by itself
         o = _db.openings[m.opening_id]
         if _db.orgs[o.org_id].deactivated_at:
@@ -5045,11 +5241,22 @@ def urgent_email(uid):
     return p.email if p and p.role == "volunteer" else None
 
 
+# notices to a nonprofit: recipient_id is the org's id, which may equal a volunteer's
+_ORG_KINDS = "('likes', 'org-message', 'auto', 'cancel', 'withdrawn')"
+# a claim still pending this long after was cut off (the server stopped): nobody sends it
+STUCK = timedelta(minutes=15)
+
+
+def _stuck(at):
+    return (datetime.fromisoformat(at) - STUCK).isoformat(timespec="seconds")
+
+
 def notification_claim(kind, key, recipient_id, at, cutoff=None, max_attempts=5):
     """Reserve one send for `key` at time `at`: the notification id, or None.
 
-    A key sends once. A `failed` send is reserved again until it has had `max_attempts`.
-    With `cutoff` the key is a stream: a send made before `cutoff` is reserved again too.
+    A key sends once. A `failed` send, or one STUCK as pending, is reserved again until it
+    has had `max_attempts`; a `deferred` one as often as it takes. With `cutoff` the key is
+    a stream: whatever became of a send made before `cutoff`, it is reserved afresh.
     One conditional UPDATE decides, so two callers never both win.
     """
     with _db.db.conn:
@@ -5064,14 +5271,18 @@ def notification_claim(kind, key, recipient_id, at, cutoff=None, max_attempts=5)
                     attempts=1,
                 )
             ).id
-        # A deferred send (the SMS ceiling) is reserved again and keeps its attempts.
+        stuck = _stuck(at)
+        # A deferred send is reserved again and keeps its attempts.
         _db.db.execute(
             "UPDATE notification SET status = 'pending', sent_at = ?, "
-            "attempts = CASE WHEN status = 'failed' THEN coalesce(attempts, 0) + 1 "
-            "WHEN status = 'deferred' THEN coalesce(attempts, 1) ELSE 1 END "
-            "WHERE key = ? AND ((status IN ('failed', 'deferred') AND coalesce(attempts, 0) < ?) "
-            "OR (? IS NOT NULL AND status IN ('sent', 'unknown') AND sent_at < ?))",
-            [at, key, max_attempts, cutoff, cutoff],
+            "attempts = CASE WHEN ? IS NOT NULL AND sent_at < ? THEN 1 "
+            "WHEN status = 'deferred' THEN coalesce(attempts, 1) "
+            "ELSE coalesce(attempts, 0) + 1 END "
+            "WHERE key = ? AND (status = 'deferred' "
+            "OR ((status = 'failed' OR (status = 'pending' AND sent_at < ?)) "
+            "AND coalesce(attempts, 0) < ?) "
+            "OR (? IS NOT NULL AND status != 'cancelled' AND sent_at < ?))",
+            [at, cutoff, cutoff, key, stuck, max_attempts, cutoff, cutoff],
         )
         if _db.db.conn.changes() != 1:
             return None
@@ -5082,26 +5293,35 @@ def notification_done(notification_id, status):
     _db.notifications.update(id=notification_id, status=status)
 
 
-def failed_accepts(max_attempts):
-    """Match ids whose "you're matched" text failed, or was deferred, and has tries left."""
+RETRY_FOR = timedelta(days=3)  # after this a notice is old news
+
+
+def unsent(at, max_attempts):
+    """[(kind, key)] of the notices that didn't go out and may still be tried at `at`
+    (UTC): failed with tries left, deferred, or STUCK as pending. Oldest first."""
+    stuck, oldest = _stuck(at), datetime.fromisoformat(at) - RETRY_FOR
     return [
-        int(r[0].split(":")[1])
-        for r in _db.db.execute(
-            "SELECT key FROM notification WHERE kind = 'accepted' "
-            "AND status IN ('failed', 'deferred') AND coalesce(attempts, 0) < ?",
-            [max_attempts],
+        (r["kind"], r["key"])
+        for r in _db.db.q(
+            "SELECT kind, key FROM notification WHERE sent_at > ? AND (status = 'deferred' "
+            "OR ((status = 'failed' OR (status = 'pending' AND sent_at < ?)) "
+            "AND coalesce(attempts, 0) < ?)) ORDER BY sent_at, id",
+            [oldest.isoformat(timespec="seconds"), stuck, max_attempts],
         )
     ]
 
 
-def deferred_messages():
-    """Match ids whose new-message text the SMS ceiling deferred."""
-    return [
-        int(r[0].split(":")[1])
-        for r in _db.db.execute(
-            "SELECT key FROM notification WHERE kind = 'message' AND status = 'deferred'"
+def superseded(key):
+    """True when a later notice of the same event ("<name>:<id>:<UTC time>") exists: it says
+    what is true now, so the earlier one isn't tried again."""
+    stem = key.split(":", 2)
+    first = f"{stem[0]}:{stem[1]}:"
+    return bool(
+        _db.db.q(
+            "SELECT 1 FROM notification WHERE key > ? AND substr(key, 1, ?) = ? LIMIT 1",
+            [key, len(first), first],
         )
-    ]
+    )
 
 
 def sms_number(uid):
@@ -5119,8 +5339,10 @@ def sms_opted_out(uid):
 
 def match_notice(match_id):
     """{"volunteer_id", "org_id", "org", "opening", "status", "screening_pending",
-    "silent", "meeting_place"} of a match, or None. meeting_place is for a booked
-    volunteer's notices only."""
+    "silent", "meeting_place", "org_off", "closed", "gone", "lost"} of a match, or None.
+    meeting_place is for a booked volunteer's notices only. gone: the volunteer's account
+    was deleted or suspended, so the org's pages no longer show them. lost: when each shift
+    still ahead that the end of this match cancelled was to start."""
     try:
         m = _db.matches[match_id]
         o = _db.openings[m.opening_id]
@@ -5138,7 +5360,32 @@ def match_notice(match_id):
         # a blocked volunteer's like never reaches the org; a deactivated org sends nothing
         "silent": bool(m.org_blind or org.deactivated_at),
         "meeting_place": o.meeting_place,
+        "org_off": bool(org.deactivated_at),
+        "closed": o.status == "closed",
+        "gone": get_profile(m.volunteer_id) is None,
+        "lost": _lost_shifts(m, org),
     }
+
+
+def _lost_shifts(m, org):
+    """The starts of the shifts ahead that match m lost at once: when the org was
+    deactivated, when the match ended (_end_match leaves cancelled_at empty) or, on a match
+    still accepted, when the opening closed. Never one cancelled by itself before that."""
+    rows = _db.db.q(
+        "SELECT starts_at, cancelled_at, cancelled_by FROM shift WHERE match_id = ? "
+        "AND status = 'cancelled' AND starts_at > ? ORDER BY starts_at",
+        [m.id, _local_now()],
+    )
+    if m.status != "accepted":
+        off = org.deactivated_at
+        return [
+            r["starts_at"]
+            for r in rows
+            if r["cancelled_at"] is None or (off and r["cancelled_at"] >= off)
+        ]
+    rows = [r for r in rows if r["cancelled_by"] != m.volunteer_id]
+    last = max((r["cancelled_at"] or "" for r in rows), default="")
+    return [r["starts_at"] for r in rows if (r["cancelled_at"] or "") == last]
 
 
 def org_pending_count(org_id):
@@ -5150,9 +5397,16 @@ def org_pending_count(org_id):
     ).fetchone()[0]
 
 
+def active_org_name(org_id):
+    """The org's name, or None once it is deactivated (or for no such org)."""
+    rows = _db.orgs(where="id = ? AND deactivated_at IS NULL", where_args=[org_id])
+    return rows[0].name if rows else None
+
+
 def org_coordinator_emails(org_id):
+    """[(coordinator's id, address)] of everyone who runs this org."""
     return [
-        p.email
+        (p.id, p.email)
         for m in _db.org_members(where="org_id = ?", where_args=[org_id])
         if (p := get_profile(m.user_id)) and p.email
     ]
@@ -5174,13 +5428,21 @@ def due_reminders(first, last):
 
 
 def shift_notice(shift_id):
-    """match_notice's keys and the shift's "match_id" and "starts_at", or None."""
+    """match_notice's keys and the shift's "match_id", "starts_at", "shift_status",
+    "by_volunteer" (they cancelled it themselves) and "ahead", or None."""
     try:
         sh = _db.shifts[shift_id]
     except NotFoundError:
         return None
     info = match_notice(sh.match_id)
-    return info and {**info, "match_id": sh.match_id, "starts_at": sh.starts_at}
+    return info and {
+        **info,
+        "match_id": sh.match_id,
+        "starts_at": sh.starts_at,
+        "shift_status": sh.status,
+        "by_volunteer": sh.cancelled_by == info["volunteer_id"],
+        "ahead": sh.starts_at > _local_now(),
+    }
 
 
 # --- trust and safety: reports, blocks, suspension, org verification, deletion ---------------
@@ -5341,30 +5603,41 @@ def _add_block(**cols):
 
 
 def _end_matches_at_org(volunteer_id, org_id, by, pending_to):
-    """_end_match on each of the volunteer's pending and accepted matches at this org."""
-    for m in _db.matches(
+    """_end_match on each of the volunteer's pending and accepted matches at this org. The
+    ids of those that were accepted, for the caller's notices."""
+    return _end_matches(
         where="volunteer_id = ? AND status IN ('pending', 'accepted') "
         "AND opening_id IN (SELECT id FROM opening WHERE org_id = ?)",
         where_args=[volunteer_id, org_id],
-    ):
+        by=by,
+        pending_to=pending_to,
+    )
+
+
+def _end_matches(where, where_args, by, pending_to):
+    """_end_match on each match; the ids of those that were accepted."""
+    ended = _db.matches(where=where, where_args=where_args)
+    for m in ended:
         _end_match(m, by, pending_to)
+    return [m.id for m in ended if m.status == "accepted"]
 
 
 def block_org(uid, match_id):
     """A volunteer blocks the org of their own match: its openings leave their deck, their
     pending and accepted matches with it are withdrawn and their future shifts cancelled,
-    and chat is read-only."""
+    and chat is read-only. The ids of the accepted ones, for the org's notices."""
     with _db.db.conn:
         m, o = _match_and_opening(match_id)
         if m.volunteer_id != uid:
             raise PermissionError("not your match")
         _add_block(blocker_id=uid, blocked_org_id=o.org_id)
-        _end_matches_at_org(uid, o.org_id, uid, "withdrawn")
+        return _end_matches_at_org(uid, o.org_id, uid, "withdrawn")
 
 
 def block_volunteer(coordinator_uid, match_id):
     """A coordinator blocks a match's volunteer for their org: their pending likes there are
-    declined, an accepted match is withdrawn, and their future likes are silently dropped."""
+    declined, an accepted match is withdrawn, and their future likes are silently dropped.
+    The ids of the accepted ones, for the volunteer's notices."""
     with _db.db.conn:
         m, o = _match_and_opening(match_id)
         _member_of(coordinator_uid, o.org_id)
@@ -5373,7 +5646,9 @@ def block_volunteer(coordinator_uid, match_id):
             blocked_user_id=m.volunteer_id,
             blocked_org_id=o.org_id,
         )
-        _end_matches_at_org(m.volunteer_id, o.org_id, coordinator_uid, "declined")
+        return _end_matches_at_org(
+            m.volunteer_id, o.org_id, coordinator_uid, "declined"
+        )
 
 
 def _admin(uid):
@@ -5489,7 +5764,8 @@ def dismiss_report(admin_uid, report_id):
 
 def suspend_target(admin_uid, report_id):
     """Suspend the reported user: they cannot sign in, every session ends, a volunteer's
-    pending and accepted matches are withdrawn. Every open report on them is actioned."""
+    pending and accepted matches are withdrawn. Every open report on them is actioned. The
+    ids of the accepted ones, for the orgs' notices."""
     with _db.db.conn:
         r = _open_report(admin_uid, report_id)
         uid = r.target_user_id
@@ -5502,13 +5778,15 @@ def suspend_target(admin_uid, report_id):
             "session_version = coalesce(session_version, 1) + 1 WHERE id = ?",
             [_now(), uid],
         )
-        for m in _db.matches(
-            where="volunteer_id = ? AND status IN ('pending', 'accepted')",
-            where_args=[uid],
-        ):
-            _end_match(m, admin_uid, "withdrawn")
+        ended = _end_matches(
+            "volunteer_id = ? AND status IN ('pending', 'accepted')",
+            [uid],
+            admin_uid,
+            "withdrawn",
+        )
         _resolve(admin_uid, "target_user_id = ?", [uid], "actioned")
         _refresh_retained(uid, suspended=True)  # a deleted account cannot come back
+        return ended
 
 
 def remove_reported_photo(admin_uid, report_id):
@@ -5526,7 +5804,8 @@ def remove_reported_photo(admin_uid, report_id):
 def deactivate_target_org(admin_uid, report_id):
     """Deactivate the reported org: its openings close, every pending match is declined and
     every accepted one withdrawn (chat read-only, future shifts cancelled, no texts), it leaves
-    every deck and cannot post, accept, schedule or message. Every open report on it is actioned."""
+    every deck and cannot post, accept, schedule, mark or message. Every open report on it is
+    actioned. The ids of the accepted matches, for the volunteers' notices."""
     with _db.db.conn:
         r = _open_report(admin_uid, report_id)
         org_id = r.target_org_id
@@ -5542,16 +5821,18 @@ def deactivate_target_org(admin_uid, report_id):
             "WHERE o.org_id = ?)",
             [_now(), admin_uid, _local_now(), org_id],
         )
-        for m in _db.matches(
-            where="status IN ('pending', 'accepted') AND opening_id IN "
+        ended = _end_matches(
+            "status IN ('pending', 'accepted') AND opening_id IN "
             "(SELECT id FROM opening WHERE org_id = ?)",
-            where_args=[org_id],
-        ):
-            _end_match(m, admin_uid, "declined")  # pending declined, accepted withdrawn
+            [org_id],
+            admin_uid,
+            "declined",  # pending declined, accepted withdrawn
+        )
         _db.db.execute(
             "UPDATE opening SET status = 'closed' WHERE org_id = ?", [org_id]
         )
         _resolve(admin_uid, "target_org_id = ?", [org_id], "actioned")
+        return ended
 
 
 def admin_orgs(admin_uid):
@@ -5903,13 +6184,31 @@ def _reports_against(uid):
 
 def _retain(table, key_hash, uid, suspended):
     """Keep a keyed hash of a deleted account's phone or sign-in only when a block, a
-    report that is open or actioned, a suspension or a parent's no must outlive the
-    account. Never the number or the subject."""
+    report that is open or actioned, a suspension, a parent's no or having been a student
+    must outlive the account. Never the number or the subject."""
     blocks, reports = _blocks_against(uid), _reports_against(uid)
     teen = teen_of(uid)
-    no = teen is not None and teen.status in ("refused", "withdrawn")
-    if not (blocks or reports or suspended or no):
+    # a mark from an account deleted before this one stays: replacing it would undo it
+    was = _db.db.q(
+        f"SELECT reason, created_at, profile_id FROM {table} WHERE hash = ?", [key_hash]
+    )
+    before = set(was[0]["reason"].split(", ")) if was else set()
+    student = teen is not None or WAS_STUDENT in before
+    no = NO_FROM_PARENT in before or (
+        teen is not None and teen.status in ("refused", "withdrawn")
+    )
+    if not (blocks or reports or suspended or no or student):
         return
+    if STUDENT_MARKS & before and was[0]["profile_id"] != uid:
+        # the same person's earlier account: its other student-only hashes follow this
+        # one, so clearing the student (student_turned_18) reaches them all
+        only = [NO_FROM_PARENT, WAS_STUDENT, f"{NO_FROM_PARENT}, {WAS_STUDENT}"]
+        for t in RETAINED:
+            _db.db.execute(
+                f"UPDATE {t} SET profile_id = ? "
+                "WHERE profile_id = ? AND reason IN (?, ?, ?)",
+                [uid, was[0]["profile_id"], *only],
+            )
     reason = ", ".join(
         x
         for x, on in (
@@ -5917,6 +6216,7 @@ def _retain(table, key_hash, uid, suspended):
             ("report", reports),
             ("suspended", suspended),
             (NO_FROM_PARENT, no),
+            (WAS_STUDENT, student),
         )
         if on
     )
@@ -5924,7 +6224,15 @@ def _retain(table, key_hash, uid, suspended):
         f"INSERT OR REPLACE INTO {table} "
         "(hash, profile_id, reason, blocks_json, suspended, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        [key_hash, uid, reason, json.dumps(blocks), int(suspended), _now()],
+        [
+            key_hash,
+            uid,
+            reason,
+            json.dumps(blocks),
+            int(suspended),
+            # the four years count from the first account that said "student"
+            was[0]["created_at"] if (no or student) and teen is None else _now(),
+        ],
     )
 
 
@@ -5951,7 +6259,7 @@ def _refresh_retained(uid, suspended=False):
     blocks, reports = _blocks_against(uid), _reports_against(uid)
     for table, row in rows:
         sus = bool(row["suspended"]) or suspended
-        if blocks or sus or reports or NO_FROM_PARENT in row["reason"].split(", "):
+        if blocks or sus or reports or STUDENT_MARKS & set(row["reason"].split(", ")):
             _db.db.execute(
                 f"UPDATE {table} SET blocks_json = ?, suspended = ? WHERE hash = ?",
                 [json.dumps(blocks), int(sus), row["hash"]],
@@ -5969,7 +6277,8 @@ def delete_account(uid):
     message bodies are replaced, texts still queued for them are cancelled, their
     screenings are deleted (the rows, each match's screening status, and the chat's
     system lines about it), and every session ends. They can sign up again later as a
-    new profile.
+    new profile (a student's sign-in, not as an adult: _student_refusal). The ids of the
+    accepted matches this ended, for the orgs' notices.
     """
     with _db.db.conn:
         try:
@@ -5979,7 +6288,7 @@ def delete_account(uid):
         if p is None or p.role != "volunteer":
             raise PermissionError("not a volunteer")
         if p.deleted_at:
-            return
+            return []
         if p.phone:
             _retain_phone(uid, p.phone, bool(p.suspended_at))
         for i in _db.identities(where="user_id = ?", where_args=[uid]):
@@ -5987,17 +6296,19 @@ def delete_account(uid):
             if i.provider != EMAIL_SIGN_IN and i.email:  # Google's or Apple's, verified
                 # so an emailed-link sign-up to that address brings them back too
                 _retain_identity(uid, EMAIL_SIGN_IN, i.email, bool(p.suspended_at))
-        for m in _db.matches(
-            where="volunteer_id = ? AND status IN ('pending', 'accepted')",
-            where_args=[uid],
-        ):
-            _end_match(m, uid, "withdrawn")
+        ended = _end_matches(
+            "volunteer_id = ? AND status IN ('pending', 'accepted')",
+            [uid],
+            uid,
+            "withdrawn",
+        )
         _db.db.execute(
             "UPDATE message SET body = ? WHERE sender_id = ?", [PLACEHOLDER, uid]
         )
         _db.db.execute(
             "UPDATE notification SET status = 'cancelled' WHERE recipient_id = ? "
-            "AND kind != 'likes' AND status IN ('pending', 'failed')",
+            f"AND kind NOT IN {_ORG_KINDS} "
+            "AND status IN ('pending', 'failed', 'deferred')",
             [uid],
         )
         _db.db.execute("DELETE FROM login_token WHERE user_id = ?", [uid])
@@ -6043,6 +6354,7 @@ def delete_account(uid):
             "session_version = coalesce(session_version, 1) + 1 WHERE id = ?",
             [_now(), uid],
         )
+        return ended
 
 
 def remove_coordinator(email):
@@ -6228,7 +6540,8 @@ def dismiss_photo_nudge(uid):
 def _sees_volunteer(viewer, volunteer_id):
     """A volunteer's photo is theirs, an admin's, and a coordinator's whose org can see one
     of their matches in its inbox (pending, accepted, declined, or withdrawn after the org
-    decided), not org_blind, and with no block between them either way."""
+    decided), not org_blind, and with no block between them either way. Not once the org is
+    deactivated, or the student's parent said no or withdrew."""
     if viewer.id == volunteer_id or viewer.role == "admin":
         return True
     if viewer.role != "coordinator":
@@ -6240,6 +6553,9 @@ def _sees_volunteer(viewer, volunteer_id):
             "WHERE m.volunteer_id = ? AND coalesce(m.org_blind, 0) = 0 "
             "AND (m.status IN ('pending', 'accepted', 'declined') "
             "OR (m.status = 'withdrawn' AND m.decided_at IS NOT NULL)) "
+            f"AND NOT {_ORG_OFF} "
+            "AND NOT EXISTS (SELECT 1 FROM teen t WHERE t.user_id = m.volunteer_id "
+            "AND t.status IN ('refused', 'withdrawn')) "
             "AND NOT EXISTS (SELECT 1 FROM block b WHERE b.blocked_user_id = ? "
             "AND b.blocked_org_id = o.org_id) "
             "AND NOT EXISTS (SELECT 1 FROM block b WHERE b.blocker_id = ? "
@@ -6375,7 +6691,10 @@ def _drop_demo_volunteer(uid):
         ("DELETE FROM screening WHERE volunteer_id = ?", 1),
         ("DELETE FROM photo WHERE owner_kind = 'volunteer' AND owner_id = ?", 1),
         ("DELETE FROM deck_empty WHERE volunteer_id = ?", 1),
-        ("DELETE FROM notification WHERE recipient_id = ? AND kind != 'likes'", 1),
+        (
+            f"DELETE FROM notification WHERE recipient_id = ? AND kind NOT IN {_ORG_KINDS}",
+            1,
+        ),
         ("DELETE FROM report WHERE reporter_id = ? OR target_user_id = ?", 2),
         ("DELETE FROM block WHERE blocker_id = ? OR blocked_user_id = ?", 2),
         ("DELETE FROM profile WHERE id = ?", 1),

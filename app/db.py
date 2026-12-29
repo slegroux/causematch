@@ -348,13 +348,11 @@ class Certificate:
 
 class Notification:
     id: int
-    kind: (
-        str  # accepted|message|org-message|likes|reminder|urgent|auto|cancel|withdrawn
-    )
+    kind: str  # accepted|message|org-message|likes|reminder|urgent|auto|cancel|withdrawn|thanks|place|added|off|ended|parent
     key: str  # unique per logical event, so a repeat or a throttled send is a no-op
-    recipient_id: int  # the volunteer's profile id; for "likes", "auto", "cancel" and "withdrawn", the org id
+    recipient_id: int  # the volunteer's profile id; for data._ORG_KINDS, the org id
     sent_at: str  # UTC; when this stream's last send was claimed
-    status: str  # pending|sent|failed|skipped|cancelled|deferred (the SMS ceiling)|unknown (a timeout: may have been delivered)
+    status: str  # pending|sent|failed|skipped|cancelled|deferred (held back; tried again)|unknown (a timeout: may have been delivered)
     attempts: (
         int  # tries of the current send, capped so a dead number is not retried forever
     )
@@ -416,8 +414,9 @@ notifications.create_index(["key"], unique=True, if_not_exists=True)
 
 
 class RetainedPhoneHash:
-    """A keyed hash of a deleted account's phone, kept only when a block, a report or a
-    suspension must survive deleting the account. Never the number itself."""
+    """A keyed hash of a deleted account's phone, kept only when a block, a report, a
+    suspension, a parent's no or having been a student must survive deleting the account.
+    Never the number itself."""
 
     hash: str  # HMAC-SHA256(PHONE_HASH_KEY, E.164), hex
     profile_id: int  # the deleted profile this was taken from
