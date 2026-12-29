@@ -26,6 +26,7 @@ from app.db import (
     shifts,
     teens,
 )
+from app.oauth import Claims
 from main import app
 
 
@@ -329,3 +330,48 @@ def test_after_the_parent_withdraws_the_nonprofit_reads_nothing_new(student, coo
     (row,) = data.org_inbox(coordinator_for()[0])["past"]
     assert row["name"] == "Ari"  # who isn't coming
     assert not (row["bio"] or row["neighborhood"] or row["photo_key"] or row["age"])
+
+
+def boss_uid():
+    data.add_admin("boss@example.org", "Boss Person")
+    return profiles(where="email = ?", where_args=["boss@example.org"])[0].id
+
+
+def by(provider, subject, email):
+    return Claims(provider, subject, email, True, "Ari", "", "")
+
+
+def test_a_disconnected_sign_in_keeps_its_student_mark():
+    ways = ["google", "apple", "email"]
+    uid = data.volunteer_for_identity(by("google", "g1", "ari@gmail.com"))
+    data._add_teen(uid, "16-17", PARENT)
+    data.parent_stop(data.parent_key(uid))
+    data.link_identity(uid, by("apple", "a1", "other@example.org"))
+    assert data.unlink_identity(uid, "google", ways)
+    c, page = signed_up("ari@gmail.com", "adult")
+    assert "said no" in page and not profiles[c.uid].onboarded_at
+    # an admin clears them by the address left; the one disconnected is free too
+    data.student_turned_18(boss_uid(), "other@example.org")
+    c, _ = signed_up("ari@gmail.com", "adult")
+    assert profiles[c.uid].onboarded_at
+
+
+def test_clearing_a_student_reaches_the_sign_ins_of_every_deleted_account():
+    first = data.volunteer_for_identity(by("google", "g1", "ari@gmail.com"))
+    data._add_teen(first, "16-17", PARENT)
+    data.delete_account(first)
+    c, _ = signed_up("ari@gmail.com", "16-17")
+    c.post("/profile/delete")
+    data.student_turned_18(boss_uid(), "ari@gmail.com")
+    assert not retained_identities()
+
+
+def test_a_name_cannot_change_after_the_parent_says_no(student):
+    data.parent_stop(data.parent_key(student))
+    p = profiles[student]
+    f = {"pronouns": "", "bio": "", "interests": []}
+    data.save_profile_details(
+        student, first_name=p.display_name, last_name=p.last_name, **f
+    )
+    with pytest.raises(ValueError, match="can't change"):
+        data.save_profile_details(student, first_name="New", last_name="Name", **f)

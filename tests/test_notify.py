@@ -1538,3 +1538,49 @@ def test_whoever_ends_a_booking_the_other_side_hears_which_shift(clock):
     data.report_org(v.uid, m.id, "unsafe")
     boss.post(f"/admin/reports/{reports()[-1].id}/deactivate")
     assert when in texts()[-1][1] and "no longer on Causematch" in texts()[-1][1]
+
+
+def test_a_late_retry_says_only_what_still_holds_and_once(clock, monkeypatch):
+    coord, v = coordinator(), volunteer("Fay")
+    openings.update(id=opening().id, slots=9, recurrence="weekly")
+    m = like(v)
+    accept(coord, m)
+    profiles.update(id=v.uid, phone=None, email="fay@example.org")
+
+    def at(**k):
+        return (clock.at.astimezone(notify.LA) + timedelta(**k)).strftime(FMT)
+
+    one = data.add_shift(coord.uid, m.id, at(hours=24))
+    data.add_shift(coord.uid, m.id, at(hours=30))
+    post = BadAddress("fay@example.org")
+    monkeypatch.setattr(notify, "_emailer", post)
+    notify._remind(one.id)
+    data.cancel_shift(coord.uid, one.id)
+    notify.on_shift_called_off(one.id)
+    for i in data.block_volunteer(coord.uid, m.id):
+        notify.on_ended(i)
+    post.bad.clear()
+    for _ in range(4):
+        clock.advance(hours=1)
+        notify.send_due_reminders()
+    subjects = sorted(s.split(":")[0] for _, s, _ in post.sent)
+    assert subjects == ["Cancelled", "Cancelled"]  # the one shift, then the rest
+    assert not any("still matched" in b for _, _, b in post.sent)
+
+
+def test_a_reminder_never_goes_out_after_the_start(chat, monkeypatch):
+    (s,) = shifts(where="match_id = ?", where_args=[chat.match.id])
+    after = datetime.fromisoformat(s.starts_at) + timedelta(minutes=5)
+    monkeypatch.setattr(data, "_local_now", lambda: after.strftime(FMT))
+    assert not notify._remind(s.id) and not texts()
+
+
+@pytest.mark.parametrize("down", [ConnectionRefusedError(), socket.gaierror(8, "no")])
+def test_no_connection_uses_up_no_try(down, monkeypatch):
+    def refuse(*a, **k):
+        raise down
+
+    monkeypatch.setattr(notify.socket, "create_connection", refuse)
+    e = notify.SMTPEmailer("mail.example.org", 465, "u", "p", "s@example.org", 100)
+    with pytest.raises(notify.SMTPUnavailable):
+        e.send("a@example.org", "s", "b")

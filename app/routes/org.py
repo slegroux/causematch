@@ -1924,16 +1924,17 @@ async def confirm_screening(req, match_id: int):
 
 def _sync_confirm_screening(req, match_id: int):
     try:
-        booked = data.confirm_screening(req.scope["uid"], match_id)
+        cleared = data.confirm_screening(req.scope["uid"], match_id)
     except PermissionError:
         return Refusal(403)
     except ValueError as e:
         notice = "screening_full" if str(e) == "no slots left" else "decided"
         return Redirect(f"/org/inbox?notice={notice}")
-    for shift_id in booked:
-        notify.after(req, notify.on_shift_added, shift_id)
-    if not booked:  # no shift: only the app's chat line says so
-        notify.after(req, notify.on_new_message, match_id, data.SYSTEM_SENDER)
+    for mid, shift_id in cleared:
+        if shift_id:
+            notify.after(req, notify.on_shift_added, shift_id)
+        else:  # no shift: only the app's chat line says so
+            notify.after(req, notify.on_new_message, mid, data.SYSTEM_SENDER)
     notify.after(req, notify.on_student_shifts_all)
     return Redirect("/org/inbox?notice=screened")
 

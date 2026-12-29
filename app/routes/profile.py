@@ -556,7 +556,10 @@ async def save_details(req):
 def _sync_save_details(uid, f):
     if error := details_error(f, data.get_profile(uid).verified_hours == "only"):
         return FtResponse(ProfilePage(uid, error, f=f), status_code=400)
-    data.save_profile_details(uid, **f)
+    try:
+        data.save_profile_details(uid, **f)
+    except ValueError as e:
+        return FtResponse(ProfilePage(uid, str(e), f=f), status_code=400)
     return Redirect("/me/profile?notice=details")
 
 

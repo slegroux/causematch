@@ -1492,14 +1492,14 @@ def confirm_screening(coordinator_uid, match_id):
     Screening row records the fact (kind, when, by whom: never a document or a result),
     written only if the nonprofit has none for them yet. PermissionError as decide.
     ValueError when the match is not held for screening (closing an opening releases
-    its holds), or no spot is left (the confirmations before took them). The ids of the
-    shifts booked."""
+    its holds), or no spot is left (the confirmations before took them). [(match id, the
+    id of the shift booked or None)] of the matches cleared."""
     m, o = _decidable(coordinator_uid, match_id)
     if not _age_ok(m.volunteer_id, o.id):
         raise ValueError("not waiting for screening")
     with _db.db.conn:
-        cleared = [_clear_hold(m, o, coordinator_uid)]
-        if not cleared[0]:
+        cleared = [(match_id, _clear_hold(m, o, coordinator_uid))]
+        if not cleared[0][1]:
             cur = _db.matches[match_id]
             if (
                 cur.status != "accepted"
@@ -1527,8 +1527,8 @@ def confirm_screening(coordinator_uid, match_id):
             its = _db.openings[other.opening_id]
             if _age_ok(m.volunteer_id, its.id):
                 # a spot is kept for each hold (_filling), so this books; if not, it waits
-                cleared.append(_clear_hold(other, its, coordinator_uid))
-    return [c.id for c in cleared if c and c is not True]
+                cleared.append((other.id, _clear_hold(other, its, coordinator_uid)))
+    return [(mid, None if s is True else s.id) for mid, s in cleared if s]
 
 
 def undo_decline(coordinator_uid, match_id):
@@ -3253,8 +3253,9 @@ def unlink_identity(uid, provider, working_providers):
     `working_providers` (configured, or the emailed link). The check and the delete are one
     statement, so two disconnects at once can't both pass.
     When a block, an open or actioned report or a suspension stands against this profile,
-    the disconnected identity's hash is kept, as at a deletion (_retain), so signing in
-    with it again, as a new profile or on another, brings them back. Nobody is signed out
+    or it is a student's, the disconnected identity's hash (a student's address's too) is
+    kept, as at a deletion (_retain), so signing in with it again, as a new profile or on
+    another, brings them back. Nobody is signed out
     here: the route does that (routes/oauth.py)."""
     with _db.db.conn:
         mine = "user_id = ? AND provider = ?"
@@ -3273,6 +3274,9 @@ def unlink_identity(uid, provider, working_providers):
         suspended = bool(_db.profiles[uid].suspended_at)
         for i in gone:
             _retain_identity(uid, i.provider, i.subject, suspended)
+            # a student's address too, as at a deletion: no adult account by its link
+            if i.provider != EMAIL_SIGN_IN and i.email and teen_of(uid):
+                _retain_identity(uid, EMAIL_SIGN_IN, i.email, suspended)
         return True
 
 
@@ -3484,6 +3488,7 @@ def student_turned_18(admin_uid, email):
         for uid in live:
             _db.db.execute("DELETE FROM teen WHERE user_id = ?", [uid])
             _db.profiles.update(id=uid, adult_attested=True)
+            _unmark_student(uid)  # a sign-in they disconnected (unlink_identity)
         kept = _retained_mailbox(email)
         marked = bool(kept and STUDENT_MARKS & set(kept.reason.split(", ")))
         if marked:
@@ -3895,9 +3900,22 @@ def save_profile_details(
     other_causes=None,
 ):
     """A volunteer's own name, pronouns, bio, interests and, unless None, the neighborhood
-    nonprofits see, the email and the other causes they asked for (checked by the caller)."""
+    nonprofits see, the email and the other causes they asked for (checked by the caller).
+    ValueError for a new name once a parent said no: the nonprofits they were matched with
+    still read it, and nothing newer of theirs."""
     _volunteer(uid)
-    renamed = _renamed(_db.profiles[uid], first_name, last_name)
+    old, teen = _db.profiles[uid], teen_of(uid)
+    renamed = _renamed(old, first_name, last_name)
+    if (
+        teen
+        and teen.status in ("refused", "withdrawn")
+        and (first_name, last_name or "")
+        != (old.display_name or "", old.last_name or "")
+    ):
+        raise ValueError(
+            "Your parent or guardian didn't agree, so your name can't change now. "
+            f"If it's wrong, write to {contact_email()}."
+        )
     _db.profiles.update(
         id=uid,
         display_name=first_name,
@@ -5155,6 +5173,9 @@ def auto_accept_notice(match_id):
     m = _db.matches[match_id]
     if m.status != "accepted" or m.org_blind:
         return None
+    its = _db.shifts(where="match_id = ?", where_args=[m.id])
+    if its and all(s.status == "cancelled" for s in its):  # called off since: a retry
+        return None
     if not m.urgent_call_id:  # the opening books by itself
         o = _db.openings[m.opening_id]
         if _db.orgs[o.org_id].deactivated_at:
@@ -5288,6 +5309,19 @@ def unsent(at, max_attempts):
             [oldest.isoformat(timespec="seconds"), stuck, max_attempts],
         )
     ]
+
+
+def superseded(key):
+    """True when a later notice of the same event ("<name>:<id>:<UTC time>") exists: it says
+    what is true now, so the earlier one isn't tried again."""
+    stem = key.split(":", 2)
+    first = f"{stem[0]}:{stem[1]}:"
+    return bool(
+        _db.db.q(
+            "SELECT 1 FROM notification WHERE key > ? AND substr(key, 1, ?) = ? LIMIT 1",
+            [key, len(first), first],
+        )
+    )
 
 
 def sms_number(uid):
@@ -6155,7 +6189,9 @@ def _retain(table, key_hash, uid, suspended):
     blocks, reports = _blocks_against(uid), _reports_against(uid)
     teen = teen_of(uid)
     # a mark from an account deleted before this one stays: replacing it would undo it
-    was = _db.db.q(f"SELECT reason, created_at FROM {table} WHERE hash = ?", [key_hash])
+    was = _db.db.q(
+        f"SELECT reason, created_at, profile_id FROM {table} WHERE hash = ?", [key_hash]
+    )
     before = set(was[0]["reason"].split(", ")) if was else set()
     student = teen is not None or WAS_STUDENT in before
     no = NO_FROM_PARENT in before or (
@@ -6163,6 +6199,16 @@ def _retain(table, key_hash, uid, suspended):
     )
     if not (blocks or reports or suspended or no or student):
         return
+    if STUDENT_MARKS & before and was[0]["profile_id"] != uid:
+        # the same person's earlier account: its other student-only hashes follow this
+        # one, so clearing the student (student_turned_18) reaches them all
+        only = [NO_FROM_PARENT, WAS_STUDENT, f"{NO_FROM_PARENT}, {WAS_STUDENT}"]
+        for t in RETAINED:
+            _db.db.execute(
+                f"UPDATE {t} SET profile_id = ? "
+                "WHERE profile_id = ? AND reason IN (?, ?, ?)",
+                [uid, was[0]["profile_id"], *only],
+            )
     reason = ", ".join(
         x
         for x, on in (

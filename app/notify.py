@@ -312,6 +312,7 @@ NOT_TRIED = (
     SMTPUnavailable,
     smtplib.SMTPAuthenticationError,
     smtplib.SMTPConnectError,
+    smtplib.SMTPSenderRefused,  # our address, or its daily limit
 )
 
 
@@ -368,8 +369,8 @@ class SMTPEmailer:
     never crosses in the clear. Each send has SMTP_DEADLINE in all (_Deadline), the
     connect, TLS handshake and greeting included. One that runs out (or times out) once
     the message may have reached the server raises TimeoutError, recorded "unknown"
-    (never retried: it may have gone); before that, SMTPUnavailable, recorded "failed"
-    (retried by the sweep). After either or a failed connect, no connect is tried for
+    (never retried: it may have gone); before that, as when no connection could be made,
+    SMTPUnavailable, recorded "deferred" (retried by the sweep). After either or a failed connect, no connect is tried for
     SMTP_BREAK: those sends raise SMTPUnavailable too, spending no ceiling. Inside batch()
     the sends of one thread share a connection.
 
@@ -502,7 +503,13 @@ class SMTPEmailer:
                 self._no_connect_until = time.monotonic() + SMTP_BREAK
                 if sending:  # it may have gone: "unknown", never retried
                     raise TimeoutError("SMTP deadline") from e
-                raise SMTPUnavailable from e  # nothing went: "failed", retried
+                raise SMTPUnavailable from e  # nothing went: "deferred", retried
+            if (
+                not sending
+                and isinstance(e, OSError)
+                and not isinstance(e, smtplib.SMTPException)  # is an OSError itself
+            ):  # refused, no such host, no network
+                raise SMTPUnavailable from e
             raise
         deadline.done()
         if batched and not deadline.hit:
@@ -1354,33 +1361,39 @@ def on_shift_called_off(shift_id):
     """Called after a coordinator cancelled one shift: tells the volunteer, once, before
     they set out."""
     info = data.shift_notice(shift_id)
+    # the match may have ended since (a retry): they must still hear that this one is off
     if (
         not info
-        or info["silent"]
-        or info["status"] != "accepted"
         or info["shift_status"] != "cancelled"
         or info["by_volunteer"]
         or not info["ahead"]
     ):
         return
     when = _when(info["starts_at"])
+    matched = info["status"] == "accepted" and not info["silent"]
     chat = f"{public_base_url()}/chat/{info['match_id']}"
     return _tell(
         "off",
         f"off:{shift_id}",
         info["volunteer_id"],
-        f"Cancelled: {info['opening']} with {info['org']}, {when}. Please don't come. {chat}",
+        f"Cancelled: {info['opening']} with {info['org']}, {when}. Please don't come."
+        + (f" {chat}" if matched else ""),
         f"Cancelled: {info['opening']}, {when}",
         f"{info['org']} cancelled your shift for {info['opening']}, {when}. Please don't "
-        f"come.\n\nYou're still matched with them. Questions? Ask them: {chat}",
+        "come."
+        + (
+            f"\n\nYou're still matched with them. Questions? Ask them: {chat}"
+            if matched
+            else ""
+        ),
     )
 
 
-def on_ended(match_id):
+def on_ended(match_id, at=None):
     """Called after the nonprofit's side ended a volunteer's booking: it closed the opening
     or blocked them (which the words don't say), or an admin deactivated it. Tells the
     volunteer which shifts are off, once; nothing when they had none ahead and weren't
-    waiting for a screening."""
+    waiting for a screening. at: the end's time, on a retry."""
     info = data.match_notice(match_id)
     if not info:
         return
@@ -1402,10 +1415,9 @@ def on_ended(match_id):
         else "They hadn't confirmed your screening yet, so no shift was booked."
     )
     deck = f"{public_base_url()}/deck"
-    first = info["lost"][0] if lost else "screening"
     return _tell(
         "ended",
-        f"ended:{match_id}:{first}",
+        f"ended:{match_id}:{at or now().isoformat()}",
         info["volunteer_id"],
         f"{why} {off}",
         f"Cancelled: {info['opening']}" + (f", {lost[0]}" if lost else ""),
@@ -1446,8 +1458,12 @@ def on_withdrawn(match_id, was):
     text = (
         f"A volunteer withdrew from {info['opening']} before you confirmed their screening."
         if info["screening_pending"]
-        else f"A volunteer withdrew from {info['opening']}. Their upcoming shifts are "
-        "cancelled and their spot is open again."
+        else f"A volunteer withdrew from {info['opening']}. "
+        + (
+            "Their upcoming shifts are cancelled and their spot is open again."
+            if lost
+            else "Their spot is open again."
+        )
     )
     if lost:
         text += f"\n\nThey won't come on: {lost}."
@@ -1494,7 +1510,7 @@ RETRY = {
     "thanks": lambda i: on_hours_confirmed(int(i)),
     "added": lambda i: on_shift_added(int(i)),
     "off": lambda i: on_shift_called_off(int(i)),
-    "ended": lambda i, _: on_ended(int(i)),
+    "ended": lambda i, at: on_ended(int(i), at),
     "reminder": lambda i: _remind(int(i)),
 }
 
@@ -1509,6 +1525,8 @@ def _retry():
         event = (name, i) if name in _PER_COORDINATOR else key
         if name not in RETRY or event in tried:
             continue
+        if name in _EACH_TIME and data.superseded(key):
+            continue
         tried.add(event)
         try:
             sent += RETRY[name](*([i, more] if more else [i])) or 0
@@ -1518,6 +1536,7 @@ def _retry():
 
 
 _PER_COORDINATOR = {"orgmsg", "likes", "auto", "cancel", "withdrawn"}
+_EACH_TIME = {"place", "parent-place", "ended"}  # keys that end in the event's time
 
 
 def send_due_reminders():
@@ -1551,7 +1570,12 @@ def _send_due_reminders():
 def _remind(shift_id):
     """The day-before reminder, once per shift; a retry goes while the shift is ahead."""
     info = data.shift_notice(shift_id)
-    if not info or info["status"] != "accepted" or info["shift_status"] != "scheduled":
+    if (
+        not info
+        or info["status"] != "accepted"
+        or info["shift_status"] != "scheduled"
+        or not info["ahead"]
+    ):
         return
     when = _when(info["starts_at"])
     confirm = f"{public_base_url()}/shifts/{shift_id}/confirm"
