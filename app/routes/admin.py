@@ -488,7 +488,7 @@ def admin_remove_photo(req, report_id: int):
 
 
 STUDENT_NOTICE = {
-    "lifted": ("Done. That account is an adult's now.", AlertT.success),
+    "lifted": ("Done. The student limits are lifted for that address.", AlertT.success),
     "none": ("No student account has that email address.", AlertT.warning),
 }
 
@@ -514,7 +514,7 @@ def StudentForm(notice):
                     aria_label="The student's email address",
                     placeholder="The student's email address",
                 ),
-                PlainButton("They are 18", cls=ButtonT.default, type="submit"),
+                PlainButton("They are 18", cls="uk-btn uk-btn-default", type="submit"),
                 action="/admin/students/adult",
                 method="post",
                 cls="mt-3 flex flex-col gap-3 sm:flex-row",

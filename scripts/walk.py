@@ -927,7 +927,7 @@ def student(w):
         boss.wait_for_url("**/admin")
         for address, said in (
             ("nobody.walk@demo.causematch.test", "No student account has that email"),
-            (STUDENT, "That account is an adult's now"),
+            (STUDENT, "The student limits are lifted"),
         ):
             w.go(boss, "/admin/blocks")
             boss.locator("input[name=email]").fill(address)

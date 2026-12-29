@@ -303,7 +303,7 @@ def test_only_an_admin_clears_a_student_who_turned_18(deleted):
         data.student_turned_18(c.uid, f["email"])
     boss = admin_client()
     assert "No student account" in boss.post(path, data={"email": "x@example.org"}).text
-    assert "adult&#x27;s now" in boss.post(path, data=f).text.replace("'", "&#x27;")
+    assert "limits are lifted" in boss.post(path, data=f).text
     if deleted:
         c, _ = signed_up("ari@example.org", "adult")
     assert data.teen_of(c.uid) is None and data.may_like(c.uid)
