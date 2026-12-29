@@ -1411,8 +1411,8 @@ def close_page(req, opening_id: int):
             Div(
                 P(
                     f"{who} {'has' if len(names) == 1 else 'have'} an upcoming shift. "
-                    "Closing cancels their upcoming shifts, and each of them gets an "
-                    "message in their chat."
+                    "Closing cancels their upcoming shifts, and each of them gets a "
+                    "message in their chat and a notice of it."
                     if names
                     else "Nobody has an upcoming shift on it.",
                     cls="text-ink",

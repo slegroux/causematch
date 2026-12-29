@@ -790,6 +790,24 @@ def together(w):
         w.press(v, "Send")
         w.sees(o, "Will do")
 
+    def another_shift_booked_then_cancelled():
+        """The volunteer reads of both in the chat (a demo copy has no address to email)."""
+        chat = v.url.split("?")[0]
+        w.go(o, f"/org/matches/{chat.split('/chat/')[1]}/shifts/new")
+        o.locator("[name=starts_at]").fill(local(12, 14))
+        o.locator("[name=duration_minutes]").select_option("120")
+        w.press(o, "Schedule")
+        v.goto(chat)
+        w.sees(v, "booked you for")
+        w.go(o, "/org/shifts")
+        card = o.locator("div", has_text=title).filter(
+            has=o.get_by_role("button", name="Cancel this shift")
+        )
+        card.last.get_by_role("button", name="Cancel this shift").click()
+        o.wait_for_load_state()
+        v.goto(chat)
+        w.sees(v, "cancelled your shift on")
+
     def send_hours():
         # time can't pass in a walk: the shift moves to two days ago, in the walk's own
         # throwaway database
@@ -807,8 +825,14 @@ def together(w):
     def confirm_hours():
         w.go(o, "/org/shifts")
         w.sees(o, "Sam Lee sent 3 hours")
+        old = o.context.new_page()  # a second tab, left open
+        w.go(old, "/org/shifts")
         w.press(o, "Confirm 3 hours")
         w.sees(o, "3 hours confirmed")
+        form = old.locator(f"form[action='/org/shifts/{st['shift']}/mark']").last
+        form.get_by_role("button", name="No-show").click()
+        w.sees(old, "Someone already marked that shift", "3 hours confirmed")
+        old.close()
 
     def certificate():
         w.go(v, "/me/hours")
@@ -829,6 +853,7 @@ def together(w):
         (v, booked),
         (o, still_coming),
         (v, talk),
+        (o, another_shift_booked_then_cancelled),
         (v, send_hours),
         (o, confirm_hours),
         (v, certificate),
@@ -842,6 +867,7 @@ def student(w):
     """A high school student: signs up, waits for a parent, and is booked when the
     nonprofit accepts. The parent's part needs the local log."""
     p, a, v, o = w.person(), w.person(), w.person(), w.person()
+    again, boss = w.person(), w.person()
     title, st = "Sort books with students", {}
 
     def signs_up():
@@ -881,6 +907,35 @@ def student(w):
         w.sees(a, "You said no")
         w.go(p, "/deck")
         w.sees(p, "Your parent or guardian didn't agree")
+
+    def no_way_back_as_an_adult():
+        w.emailed_link(again, "/login", STUDENT.replace("@", "+x@"))
+        again.wait_for_url("**/onboarding")
+        again.locator("input[name=first_name]").fill("Noa")
+        again.locator("select[name=age]").select_option("adult")
+        again.get_by_label("Neighborhood or ZIP").fill("90026")
+        again.locator(
+            "label:has(input[name='cause_food-insecurity'][value=love])"
+        ).click()
+        again.locator("input[name=consent]").check()
+        w.press(again, "Start swiping")
+        w.sees(again, "This email already has a student account")
+
+    def admin_clears_an_18_year_old():
+        w.go(boss, "/org/login")
+        w.press(boss, "Try it as an admin")
+        boss.wait_for_url("**/admin")
+        for address, said in (
+            ("nobody.walk@demo.causematch.test", "No student account has that email"),
+            (STUDENT, "That account is an adult's now"),
+        ):
+            w.go(boss, "/admin/blocks")
+            boss.locator("input[name=email]").fill(address)
+            w.press(boss, "They are 18")
+            w.sees(boss, said)
+        w.go(p, "/deck")
+        need("didn't agree" not in p.content(), "still a student")
+        w.press(p, "Like")
 
     def nonprofit_posts():
         w.go(o, "/org/login")
@@ -941,6 +996,8 @@ def student(w):
         (a, parent_agrees),
         (p, likes),
         (a, parent_withdraws),
+        (again, no_way_back_as_an_adult),
+        (boss, admin_clears_an_18_year_old),
     )
     for page, fn in mine if w.log else mine[:2]:
         w.step(fn.__name__.replace("_", " "), page, fn)
