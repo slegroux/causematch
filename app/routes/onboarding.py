@@ -1,11 +1,11 @@
 import logging
-import re
 
 import httpx
 from fasthtml.common import (
     H1,
     A,
     Datalist,
+    Details,
     Div,
     Form,
     Option,
@@ -13,8 +13,9 @@ from fasthtml.common import (
     Redirect,
     Script,
     Span,
+    Summary,
 )
-from monsterui.all import AT, Alert, AlertT, Button, ButtonT, Container, LabelCheckboxX
+from monsterui.all import AT, Alert, AlertT, Container, LabelCheckboxX
 from starlette.concurrency import run_in_threadpool
 
 from app import data, match, oauth, photos, prefs
@@ -25,7 +26,6 @@ from app.forms import (
     HIDDEN_CHARS_MESSAGE,
     bad_request,
     hidden_chars,
-    query,
     str_form,
 )
 from app.geo import neighborhoods, shown_point, zip_latlon, zip_neighborhood
@@ -38,14 +38,13 @@ from app.routes.prefs import (
 )
 from app.routes.teens import ask_parent
 from app.ui import (
+    CARD,
     TITLE,
     BigButton,
     Choice,
     Field,
     Router,
     TextInput,
-    VolunteerShell,
-    like_sent,
 )
 
 ar = Router()
@@ -64,14 +63,9 @@ NO_PLACE = (
     "Tell us where you'll help from: a neighborhood, a ZIP code or your location."
 )
 
-VOLUNTEERED = [("yes", "Yes"), ("no", "No")]
 # Longest accepted value per free-text field.
 LIMITS = {"first_name": 80}
-INTRO = (
-    "Tell us what you care about, where and when, then swipe through openings near "
-    "you. When you like one and the nonprofit says yes too, you're matched. Your free "
-    "times, email and the rest you can set later in Me."
-)
+INTRO = "Three quick answers, then openings near you. You can change everything later in Me."
 # The Home place as onboarding starts it: by car, within 30 minutes
 HOME = {
     "label": "Home",
@@ -141,19 +135,33 @@ def OnboardingForm(f=None, error=None, google_photo=False):
                 PlaceFields(0, f.get("place", HOME), named=False),
                 Datalist(*[Option(value=n) for n in neighborhoods()], id="la-areas"),
             ),
-            Section(
-                "What",
-                "Love ranks first. Not for me hides every opening for that cause.",
-                *[
-                    CauseRow(c, f.get("causes", {}).get(c.slug, prefs.OPEN))
-                    for c in data.active_causes()
-                ],
-                *ProofOfHours(
-                    {
-                        "verified_hours": f.get("verified_hours", ""),
-                        "last_name": f.get("last_name", ""),
-                    }
+            # closed, it posts what it shows: every cause open, no proof asked for
+            Details(
+                Summary(
+                    "Need proof of hours, or have a favorite cause? (optional)",
+                    cls="cursor-pointer px-5 py-4 font-bold text-ink",
                 ),
+                Section(
+                    "What",
+                    "Love ranks first. Not for me hides every opening for that cause.",
+                    *ProofOfHours(
+                        {
+                            "verified_hours": f.get("verified_hours", ""),
+                            "last_name": f.get("last_name", ""),
+                        }
+                    ),
+                    *[
+                        CauseRow(c, f.get("causes", {}).get(c.slug, prefs.OPEN))
+                        for c in data.active_causes()
+                    ],
+                ),
+                # back with an error, what was changed in it is in sight
+                open=bool(
+                    f.get("verified_hours")
+                    or f.get("last_name")
+                    or set(f.get("causes", {}).values()) - {prefs.OPEN}
+                ),
+                cls=CARD,
             ),
             # the consent and the button share the sticky bar: both are always in reach
             Div(
@@ -334,70 +342,3 @@ def quick_sign_up(req, uid, wish):
     except ValueError:  # students are off now, or this parent already said no
         return None
     return "" if not teen or ask_parent(req, uid) else "wait"
-
-
-# --- the one optional card after the first Like ---------------------------------------------
-
-# Written to volunteered_last_year once the card has been shown, so it isn't asked twice.
-# Nothing reads that column, and heard_from is left untouched.
-SKIPPED = "skipped"
-
-
-def MoreCard(uid, org=None, error=None, booking=False):
-    """org: the nonprofit the first like went to, confirmed at the top. booking: as
-    like_sent takes it."""
-    return VolunteerShell(
-        "openings",
-        Alert(like_sent(org, uid, booking), cls=AlertT.success + " mb-4")
-        if org
-        else None,
-        H1("One quick question", cls=TITLE),
-        P(
-            "Optional. It helps us see who Causematch reaches.",
-            cls="-mt-2 text-sm text-ink-muted",
-        ),
-        Alert(error, cls=AlertT.error + " mb-4") if error else None,
-        Form(
-            Field(
-                "Have you volunteered in the last 12 months?",
-                Choice("volunteered_last_year", VOLUNTEERED),
-            ),
-            BigButton("Save"),
-            Button("Skip", name="skip", value="1", cls=ButtonT.ghost + " w-full"),
-            action="/onboarding/more",
-            method="post",
-            cls="space-y-4",
-        ),
-        uid=uid,
-    )
-
-
-@ar("/onboarding/more", methods=["GET"])
-def more_page(req):
-    uid = req.scope["uid"]
-    if data.about_asked(uid):
-        return Redirect("/deck")
-    liked = query(req, "liked")
-    org = (
-        data.liked_org(uid, int(liked)) if re.fullmatch(r"[0-9]{1,18}", liked) else None
-    )
-    # asked once: shown is enough, so leaving it unanswered never holds up a later like
-    # (Save still records the answers)
-    data.save_about(uid, SKIPPED)
-    return MoreCard(uid, org, booking=query(req, "waits") == "1")
-
-
-@ar("/onboarding/more", methods=["POST"])
-async def more_save(req):
-    form = await str_form(req)
-    if form is None:
-        return bad_request()
-    return await run_in_threadpool(_sync_more_save, req.scope["uid"], form)
-
-
-def _sync_more_save(uid, form):
-    volunteered = "" if form.get("skip") else form.get("volunteered_last_year", "")
-    if volunteered not in {v for v, _ in VOLUNTEERED} | {""}:
-        return MoreCard(uid, error=prefs.UNRECOGNIZED)
-    data.save_about(uid, volunteered or SKIPPED)
-    return Redirect("/deck")

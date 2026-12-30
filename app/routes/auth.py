@@ -286,6 +286,7 @@ def SentPage(email, link=None, form="/login", intro=None, aside=None, again=None
             cls="text-center",
         ),
         P(
+            "Not there in a minute? Look in spam. "
             f"The link works once and expires in {data.TOKEN_MINUTES} minutes.",
             cls=TextPresets.muted_sm + " text-center",
         ),
@@ -400,7 +401,7 @@ def welcome():
                     cls="mt-4 max-w-md text-lg text-ink-muted sm:text-xl",
                 ),
                 Div(
-                    ZipForm(),
+                    ZipForm(ask_students=teens_on()),
                     P(
                         "No account needed to look. Signed up already? ",
                         A("Sign in", href="/login", cls="font-bold text-brand-ink"),
@@ -437,6 +438,11 @@ def welcome():
                     for title, text in FOR_NONPROFITS
                 ],
                 cls="mt-5 grid gap-6 sm:grid-cols-3",
+            ),
+            A(
+                "Add your nonprofit",
+                href="/org/claim",
+                cls="uk-btn uk-btn-primary mt-6 h-12 px-7 text-lg",
             ),
             cls="border-t border-line pt-10",
         ),

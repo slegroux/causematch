@@ -254,6 +254,7 @@ def test_onboarding_fills_and_submits_on_a_small_phone(phone):
     assert width[0] <= width[1], width
     phone.locator("input[name=first_name]").fill("Sam")
     phone.get_by_label("Neighborhood or ZIP").fill("90012")
+    phone.locator("summary", has_text="Need proof of hours").click()
     phone.locator("label:has(input[name='cause_food-insecurity'][value=love])").click()
     phone.locator("input[name=consent]").check()
     start = phone.get_by_role("button", name="Start swiping")
@@ -263,7 +264,7 @@ def test_onboarding_fills_and_submits_on_a_small_phone(phone):
     phone.wait_for_url("**/deck")
 
 
-def test_a_new_volunteer_reaches_the_first_card_in_nine_taps_or_fewer(phone):
+def test_a_new_volunteer_reaches_the_first_card_in_eight_taps_or_fewer(phone):
     """Taps count every click or field focus, from the sign-in screen (the UX audit's count)."""
     taps = 0
 
@@ -286,12 +287,11 @@ def test_a_new_volunteer_reaches_the_first_card_in_nine_taps_or_fewer(phone):
     )
     phone.keyboard.type("Sam")  # autofocus: no tap needed
     tap(phone.get_by_label("Neighborhood or ZIP"), "90012")
-    tap(phone.locator("label:has(input[name='cause_food-insecurity'][value=love])"))
     tap(phone.locator("input[name=consent]"))
     tap(phone.get_by_role("button", name="Start swiping"))
     phone.wait_for_url("**/deck")
     assert phone.locator("[data-swipe-card]").count() == 1
-    assert taps <= 9, taps
+    assert taps <= 8, taps
 
 
 def test_pass_and_like_stay_above_the_tab_bar_on_a_short_screen(browser, live_url):

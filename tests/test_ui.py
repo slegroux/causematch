@@ -109,8 +109,6 @@ def pages(anon, user, coord):
     data.decide(data.coordinator_by_email(coordinator_for(0)[1]), m.id, True)
     newcomer = TestClient(app)
     sign_in(newcomer)
-    liker = volunteer("Lee")  # liked once, not yet asked the after-first-like card
-    profiles.update(id=liker.uid, heard_from="", volunteered_last_year="")
     admin = admin_client()
     data.add_admin("new@example.org", "New Admin")
     half_admin = TestClient(app)  # past the emailed link, not the second step
@@ -164,7 +162,6 @@ def pages(anon, user, coord):
         (user, f"/hours/certificate/{certificate}/withdraw"),
         (anon, f"/parent/{parent_key}"),
         (newcomer, "/onboarding"),
-        (liker, "/onboarding/more"),
         (user, "/deck"),
         (user, "/matches"),
         (user, "/history"),

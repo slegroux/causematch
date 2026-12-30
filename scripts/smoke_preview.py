@@ -139,13 +139,10 @@ def run(base, shots, insecure):
 
         def like_match():
             V.get_by_role("button", name=re.compile("Like|Book this")).first.click()
-            try:  # an urgent card books at once (chat); a first like asks two questions
-                V.wait_for_url(re.compile(r"/(chat/|onboarding/more)"), timeout=5000)
+            try:  # an urgent card books at once (chat); a like stays on the deck
+                V.wait_for_url("**/chat/**", timeout=5000)
             except PlaywrightTimeout:
                 pass
-            if "/onboarding/more" in V.url:
-                V.get_by_role("button", name="Skip").click()
-                V.wait_for_url("**/deck")
             for _ in range(8):  # a stand-in team says yes about 4 seconds after a like
                 V.goto(base + "/matches")
                 link = V.locator("a[href^='/chat/']")

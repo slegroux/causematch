@@ -252,9 +252,10 @@ def body_wrap(content):
     return (DemoBanner(), content) if demo_banner() else content
 
 
-def ZipForm(value="", students=False):
+def ZipForm(value="", students=False, ask_students=False):
     """The way in for a volunteer: a ZIP code, then the openings near it, before any
-    account (app/routes/browse.py)."""
+    account (app/routes/browse.py). students: only what welcomes under-18s.
+    ask_students: a second button for them."""
     return Form(
         FormLabel("Your ZIP code", fr="near-zip", cls="font-bold text-ink"),
         Div(
@@ -277,6 +278,15 @@ def ZipForm(value="", students=False):
             ),
             cls="mt-1.5 flex gap-2",
         ),
+        Button(
+            "See high school openings",
+            type="submit",
+            name="students",
+            value="1",
+            cls="uk-btn uk-btn-default mt-3 h-12 w-full text-lg",
+        )
+        if ask_students
+        else None,
         action="/openings",
         method="post",
         cls="max-w-md",

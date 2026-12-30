@@ -172,12 +172,13 @@ def _sync_swipe(req, form):
         if m:
             booking = data.meant_to_book(m, form.get("books") == "1")
             notice = like_sent(data.org_name_of(m.opening_id), uid, booking)
-            if not data.about_asked(uid):  # the one optional card, once
-                # it shows the notice too
-                more = f"/onboarding/more?liked={m.opening_id}" + "&waits=1" * booking
-                if req.headers.get("HX-Request"):
-                    return Response(headers={"HX-Redirect": more})
-                return Redirect(more)
+            if not req.headers.get(
+                "HX-Request"
+            ):  # without the script: the deck says it
+                waits = "&waits=1" if booking else ""
+                return Redirect(
+                    f"/deck?like={m.opening_id}{waits}" + "&today=1" * today
+                )
     if req.headers.get("HX-Request"):
         return DeckArea(uid, today, view, notice, sheet=MatchSheet(uid)), MatchesDot(
             data.match_news_count(uid), oob=True

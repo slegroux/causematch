@@ -196,8 +196,8 @@ def ParentNote(uid):
     return Div(
         P("Waiting for your parent or guardian", cls="font-bold text-ink"),
         P(
-            f"We emailed {teen.parent_email}. Look around meanwhile: you can like "
-            "openings once they say yes.",
+            f"We emailed {teen.parent_email}. Ask them to open it: it takes a minute, and it "
+            "may be in spam. You can like openings once they say yes.",
             role="status",
             cls="mt-1 text-sm text-ink",
         ),

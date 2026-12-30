@@ -262,6 +262,22 @@ def test_benefit_filter_shows_only_nonprofits_that_name_it(teens_on):
     assert c.post("/openings", data={"program": "x"}).status_code == 400
 
 
+def test_a_student_is_sent_from_an_adults_only_opening_to_their_own_list(teens_on):
+    o = pantry_opening()  # 18 and over
+    c = TestClient(app)
+    assert "See high school openings" in c.get("/welcome").text
+    c.post("/openings", data={"zip": "90026", "students": "1"})
+    page = c.get(f"/openings/{o.id}").text
+    assert "This one is for 18 and over." in page  # shown once they pick their age
+    assert 'name="parent_email"' not in page  # nothing to ask a parent for
+    r = c.post(f"/openings/{o.id}", data={**FORM, "age": "16-17"})
+    assert "Please give your parent" not in r.text
+    assert "This one is for 18 and over." in r.text
+    assert 'href="/openings?students=1"' in r.text
+
+    assert not teens()
+
+
 def test_the_button_says_book_only_where_one_tap_books(teens_on):
     o = pantry_opening()
     c = TestClient(app)
@@ -277,25 +293,19 @@ def test_the_button_says_book_only_where_one_tap_books(teens_on):
     assert "Book this shift" not in c.get(f"/openings/{o.id}").text
 
 
-@pytest.mark.parametrize("first_like", [True, False])
 @pytest.mark.parametrize("why", ["busy", "blocked"])
-def test_a_booking_that_waits_says_so_the_same_way_for_everyone(
-    why, first_like, user, monkeypatch
-):
+def test_a_booking_that_waits_says_so_the_same_way_for_everyone(why, user, monkeypatch):
     o = pantry_opening()
     openings.update(id=o.id, auto_book=True)
     if why == "busy":  # their last free shift went since the card was drawn
         monkeypatch.setattr(data, "MAX_AUTO_BOOKED", 0)
     else:
         monkeypatch.setattr(data, "_org_blocked_volunteer", lambda *a: True)
-    monkeypatch.setattr(data, "about_asked", lambda uid: not first_like)
     r = user.post(
         "/swipe",
         data={"opening_id": o.id, "liked": "1", "books": "1"},
         headers={"HX-Request": "true"},
     )
-    if first_like:  # the one optional question says it instead
-        r = user.get(r.headers["HX-Redirect"])
     assert "Not booked yet: " in r.text and "answers this one" in r.text
     assert "Liked!" not in r.text
 

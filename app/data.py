@@ -1016,7 +1016,7 @@ def org_name_of(opening_id):
 
 def liked_org(uid, opening_id):
     """The org's name when this volunteer liked the opening (a match of theirs is on it,
-    blind or not: a block never shows), else None: /onboarding/more names it without
+    blind or not: a block never shows), else None: /deck?like= names it without
     trusting the id it was given."""
     m = _match_for(uid, opening_id) if _is_id(opening_id) else None
     return org_name_of(opening_id) if m else None
@@ -3775,24 +3775,6 @@ def save_onboarding(
             heard_from=heard_from or _db.profiles[uid].heard_from or "",
             onboarded_at=_now(),
         )
-
-
-def about_asked(uid):
-    """Whether the optional card after the first Like was shown already. It was if
-    volunteered_last_year holds an answer or the "skipped" marker, or, for a profile
-    from before that, if heard_from does (a channel there came from the sign-up link)."""
-    p = _db.profiles[uid]
-    return bool(
-        p.volunteered_last_year or (p.heard_from and p.heard_from not in CHANNELS)
-    )
-
-
-def save_about(uid, volunteered_last_year):
-    """The answer of the one optional card after the first Like. It is never blank
-    here (a skip is the "skipped" marker), so the card is asked once. heard_from is
-    left alone."""
-    _volunteer(uid)
-    _db.profiles.update(id=uid, volunteered_last_year=volunteered_last_year)
 
 
 def preferences(uid):

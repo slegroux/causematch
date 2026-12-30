@@ -81,6 +81,7 @@ def onboard_page(page, number, where="90012"):
     p = sign_up(page, number)
     page.locator("input[name=first_name]").fill("Sam")
     page.get_by_label("Neighborhood or ZIP").fill(where)
+    page.locator("summary", has_text="Need proof of hours").click()
     for slug in ("food-insecurity", "environment-parks", "animal-shelters"):
         page.locator(f"label:has(input[name='cause_{slug}'][value=love])").click()
     page.locator("input[name=consent]").check()  # 18+ and the privacy policy, one box

@@ -178,11 +178,15 @@ def test_the_answer_does_not_reveal_which_eins_exist_or_are_claimed(admin):
     owned = imported("530196605", "Some Claimed Org")
     data.add_coordinator("owner@example.org", owned.id, "owner", name="Olive Owner")
     answers = {
-        "known": claim(),
+        "known": claim(email="x0@example.org"),
         "unknown": claim(ein="12-3456789", email="x1@example.org"),
         "claimed": claim(ein="53-0196605", email="x2@example.org"),
     }
-    texts = {k: (r.status_code, r.text) for k, r in answers.items()}
+    # but for the address each one typed, which the page repeats to them
+    texts = {
+        k: (r.status_code, re.sub(r"x\d@example\.org", "", r.text))
+        for k, r in answers.items()
+    }
     assert len({v for v in texts.values()}) == 1, "the three answers differ"
     assert RECEIVED in answers["known"].text
     assert "Olive" not in answers["claimed"].text
@@ -898,7 +902,7 @@ def test_the_claimant_never_learns_that_a_volunteer_holds_the_address():
     anon = TestClient(app)
     form = anon.get("/org/claim").text
     received = [
-        claim(anon, ein=ein, email=email).text
+        claim(anon, ein=ein, email=email).text.replace(f" {email} ", "")
         for ein, email in (
             ("86-1620575", "vol@example.org"),
             ("95-1234567", "x@example.org"),
