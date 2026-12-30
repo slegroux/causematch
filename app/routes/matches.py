@@ -98,7 +98,9 @@ def in_the_chat(uid, m):
 def save_for_parent(uid, opening_id):
     """Keep a student's like until their parent answers: which notice says so (LIKE_SAVED)."""
     try:
-        return "yes" if data.save_like(uid, opening_id) else "no"
+        if data.save_like(uid, opening_id):
+            return "yes"
+        return "again" if data.may_like(uid) else "no"  # the yes came in between
     except ValueError:
         return "full"
     except LookupError:
@@ -357,7 +359,8 @@ def SavedLikes(saved):
                 )
                 if s["open"]
                 else P(
-                    "This one closed or changed, so we won't send it.",
+                    "This one is full, closed or on a new date. We send your like only if "
+                    "it opens again as you saw it.",
                     cls="text-sm font-semibold text-ink",
                 ),
                 PlainForm(

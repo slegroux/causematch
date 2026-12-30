@@ -274,6 +274,27 @@ def test_a_saved_like_is_only_the_students_and_goes_with_a_no(student):
     assert not matches(where="volunteer_id = ?", where_args=[student])
 
 
+def test_a_saved_like_for_another_date_or_another_answer_is_not_sent(student):
+    o, full = open_to(16), open_to(16, "Full")
+    data.save_like(student, o.id)
+    data.save_like(student, full.id)
+    openings.update(id=full.id, status="filled")
+    later = (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%dT10:00")
+    openings.update(id=o.id, starts_at=later)
+    assert not any(s["open"] for s in data.saved_likes(student))
+    key = data.parent_key(student)
+    assert data.parent_view(key)["likes"] == [] and o.id in deck_ids(student)
+    data.save_like(student, o.id)  # again, for the new date
+    assert [t for t, _ in data.parent_view(key)["likes"]] == ["Students welcome"]
+    assert o.id not in deck_ids(student)
+    # an older release, which left the saved likes alone, took the parent's no
+    teens.update(user_id=student, status="refused")
+    assert data.saved_likes(student) == []
+    assert data.parent_agree(key, "Robin Parent") == {"sent": [], "missed": []}
+    assert o.id in deck_ids(student)
+    assert not saved_likes(where="volunteer_id = ?", where_args=[student])
+
+
 def test_opening_form_asks_for_the_rules_for_minors(coord):
     path, f = "/org/openings/new", form(coord.org_id, min_age="16")
     assert "how students are looked after" in coord.post(path, data=f).text

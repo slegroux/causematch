@@ -185,9 +185,9 @@ class CallPosted(Exception):
         self.call = call
 
 
-def _deck_openings(uid, today=False, p=None, calls=None):
+def _deck_openings(uid, today=False, p=None, calls=None, saved_too=False):
     """[(opening, active cause labels, km, (place, km, minutes) or None)] this volunteer
-    could still swipe on.
+    could still swipe on. saved_too: a student's saved likes as well (_waits).
 
     swipe() checks visibility with this same function, so whatever hides an opening
     from the deck (closed, past, inactive cause, a cause that is "not for me", past the
@@ -203,7 +203,9 @@ def _deck_openings(uid, today=False, p=None, calls=None):
     labels = {c.slug: c.label for c in _db.causes() if c.active}
     seen = {
         s.opening_id for s in _db.swipes(where="volunteer_id = ?", where_args=[uid])
-    } | {s.opening_id for s in _saved(uid)}
+    }
+    if not saved_too:
+        seen |= _waits(uid)
     p = p or _deck_prefs(_db.profiles[uid])
     only = p["dealbreakers"]
     places = p["places"]
@@ -1111,7 +1113,7 @@ def _swipe(
             where="volunteer_id = ? AND opening_id = ?", where_args=[uid, opening_id]
         ):
             return _match_for(uid, opening_id), False
-        if liked and any(s.opening_id == opening_id for s in _saved(uid)):
+        if liked and opening_id in _waits(uid):
             raise NeedsParent("saved until a parent or guardian agrees")
         p = _open_prefs() if chosen else _deck_prefs(_db.profiles[uid])
         drawn = _deck_openings(uid, today, _viewed(p, view))  # the deck it was shown in
@@ -3641,6 +3643,12 @@ SAVED_LIKE_DAYS = 60  # then a like nobody's parent answered is forgotten
 
 
 def _saved(uid):
+    """The saved likes of a student whose parent hasn't answered. Any other row is a
+    leftover (a release that didn't know the table answered meanwhile) and counts for
+    nothing."""
+    teen = teen_of(uid)
+    if teen is None or teen.status != "waiting":
+        return []
     return _db.saved_likes(
         where="volunteer_id = ?", where_args=[uid], order_by="created_at, opening_id"
     )
@@ -3650,17 +3658,26 @@ def _drop_saved(uid):
     _db.db.execute("DELETE FROM saved_like WHERE volunteer_id = ?", [uid])
 
 
-def _still_open(s):
-    """The saved like's opening, or None once it is closed, full, over, changed its date or
-    left the student's age. A first look: _swipe has the last word when it is sent."""
-    try:
-        o = _db.openings[s.opening_id]
-    except NotFoundError:
-        return None
-    same = o.status == "open" and o.starts_at == s.starts_at
-    ahead = o.recurrence == "weekly" or o.starts_at > _local_now()
-    ok = same and ahead and min_age(o.id) <= _youngest(teen_of(s.volunteer_id))
-    return o if ok else None
+def _waits(uid):
+    """The openings saved for the date they still have: off the student's deck. One that
+    moved comes back to it, to be liked again on its new date."""
+    return {
+        s.opening_id
+        for s in _saved(uid)
+        if _db.openings.count_where(
+            "id = ? AND starts_at = ?", [s.opening_id, s.starts_at]
+        )
+    }
+
+
+def _sendable(uid):
+    """Which saved openings a parent's yes would send now: on the date the student saw, and
+    by the deck's own rules."""
+    waits = _waits(uid)
+    if not waits:
+        return waits
+    drawn = _deck_openings(uid, p=_open_prefs(), saved_too=True)
+    return waits & {o.id for o, *_ in drawn}
 
 
 def save_like(uid, opening_id):
@@ -3671,16 +3688,16 @@ def save_like(uid, opening_id):
         teen = teen_of(uid)
         if not teens_on() or teen is None or teen.status != "waiting":
             return False
-        saved = _saved(uid)
-        if any(s.opening_id == opening_id for s in saved):
+        if opening_id in _waits(uid):
             return True
+        remove_saved_like(uid, opening_id)  # saved for a date it no longer has
         # asked for by name: an earlier pass gives way, as in _swipe
         _db.swipes.delete_where(
             "volunteer_id = ? AND opening_id = ? AND NOT liked", [uid, opening_id]
         )
         if opening_id not in {o.id for o, *_ in _deck_openings(uid, p=_open_prefs())}:
             raise LookupError("no such opening")
-        if len(saved) >= MAX_SAVED_LIKES:
+        if len(_saved(uid)) >= MAX_SAVED_LIKES:
             raise ValueError("too many saved likes")
         _db.saved_likes.insert(
             _db.SavedLike(
@@ -3695,9 +3712,9 @@ def save_like(uid, opening_id):
 
 def saved_likes(uid):
     """The student's own saved likes, oldest first: [{"id" (the opening's), "title", "org",
-    "starts_at", "duration_minutes", "neighborhood", "open"}]. open: False once it can't be
-    sent any more (_still_open)."""
-    out = []
+    "starts_at", "duration_minutes", "neighborhood", "open"}]. open: whether a yes would
+    send it now (_sendable)."""
+    out, ready = [], _sendable(uid)
     for s in _saved(uid):
         rows = _db.openings(where="id = ?", where_args=[s.opening_id])
         if not rows:
@@ -3711,7 +3728,7 @@ def saved_likes(uid):
                 "starts_at": next_start(o.starts_at, o.recurrence),
                 "duration_minutes": o.duration_minutes,
                 "neighborhood": o.neighborhood,
-                "open": _still_open(s) is not None,
+                "open": o.id in ready,
             }
         )
     return out
@@ -3734,14 +3751,13 @@ def drop_old_saved_likes():
     )
 
 
-def _send_saved(uid):
-    """Turn the saved likes into likes, now that the parent agreed, by the deck's own
+def _send_saved(uid, saved, ready):
+    """Turn these saved likes into likes, now that the parent agreed, by the deck's own
     rules. {"sent": [Match], "missed": [title]}: missed ones closed or changed since."""
-    saved, sent, missed = _saved(uid), [], []
-    _drop_saved(uid)
+    sent, missed = [], []
     for s in saved:
         try:
-            if _still_open(s) is None:
+            if s.opening_id not in ready:
                 raise LookupError("closed or changed")
             m, created = _swipe(uid, s.opening_id, True, chosen=True)
         except (LookupError, CallPosted):
@@ -3763,13 +3779,16 @@ def parent_agree(key, name):
         if teen is None or not teens_on():
             return None
         if teen.status != "agreed":
+            # read while they still wait: after a no there is nothing to send
+            saved, ready = _saved(teen.user_id), _sendable(teen.user_id)
+            _drop_saved(teen.user_id)
             _db.teens.update(
                 user_id=teen.user_id,
                 status="agreed",
                 parent_name=name,
                 decided_at=_now(),
             )
-            news = _send_saved(teen.user_id)
+            news = _send_saved(teen.user_id, saved, ready)
     return news
 
 

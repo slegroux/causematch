@@ -34,16 +34,14 @@ def door(t):
 @beat(
     "Signing up",
     "phone",
-    "“In high school?” shows only openings for students.",
-    "Jamie types a ZIP code, and taps, in high school? Now the list holds only openings "
-    "that welcome students. And you can look without an account.",
+    "One button shows only openings for students.",
+    "Jamie types a ZIP code, and taps, see high school openings. Now the list holds only "
+    "openings that welcome students. And you can look without an account.",
 )
 def look(t):
     p = t.phone
     t.type_in(p, p.locator("[name=zip]"), "90034", 80)
-    t.tap(p, p.get_by_role("button", name="See openings"))
-    p.wait_for_url("**/openings")
-    t.tap(p, p.get_by_role("link", name="In high school? See yours"))
+    t.tap(p, p.get_by_role("button", name="See high school openings"))
     p.wait_for_url("**students=1")
     t.line(3)
     t.show(
@@ -82,9 +80,9 @@ def join(t):
 @beat(
     "Signing up",
     "phone",
-    "Look around now. Liking waits for a yes.",
-    "One emailed link, one last tap, and Jamie is in. But the heart still waits. Tap it, "
-    "and the app says: ask your parent first.",
+    "The like is saved. A parent's yes sends it.",
+    "One emailed link, one last tap, and Jamie is in. The like is saved. It goes out by "
+    "itself, the moment a parent says yes.",
 )
 def waiting(t):
     p = t.phone
@@ -95,8 +93,7 @@ def waiting(t):
     t.line(2)
     t.point(p, p.get_by_text("Waiting for your parent or guardian").first)
     t.line(3)
-    t.tap(p, p.get_by_role("button", name="Like").first)
-    p.get_by_text("once your parent or guardian says yes").first.wait_for()
+    t.point(p, p.get_by_text("Saved! We send your like").first)
 
 
 @off
@@ -110,7 +107,7 @@ def parent_opens(t):
     "guest",
     "One emailed link. No account, no app.",
     "Meanwhile, Morgan, Jamie's parent, opens one email. No account and no app to "
-    "install. Just a plain page that says what a yes means.",
+    "install. Just a plain page that says what a yes means, and where Jamie wants to go.",
     **AS_PARENT,
 )
 def parent_reads(t):
@@ -118,7 +115,7 @@ def parent_reads(t):
     t.line(2)
     t.point(p, p.get_by_text("What you're agreeing to"))
     t.line(3)
-    t.point(p, p.get_by_text("We email you when a shift").first)
+    t.point(p, p.get_by_text("When you agree, we ask").first)
 
 
 @beat(
@@ -143,23 +140,21 @@ def parent_agrees(t):
 @off
 def find_it(t):
     t.sign_in(t.org, PAT)
-    t.kept["id"] = t.opening("Sample: " + SATURDAY)
-    t.go(t.phone, f"/deck?card={t.kept['id']}")
+    t.go(t.phone, "/matches")
 
 
 @beat(
     "The first like",
     "phone",
-    "Now the heart works.",
-    "Now the heart works. And there it is again: that Saturday at the pantry. Jamie taps.",
+    "Sent by itself. Now it's the pantry's turn.",
+    "And the like is on its way. Jamie didn't have to come back and tap again. Now it's "
+    "the pantry's turn.",
 )
 def like(t):
     p = t.phone
-    t.line(2)
-    t.point(p, p.locator("[data-swipe-card]").first.get_by_text(SATURDAY).first)
+    t.point(p, p.get_by_text(SATURDAY).first)
     t.line(3)
-    t.tap(p, p.get_by_role("button", name="Like").first)
-    p.get_by_text("We'll email you").first.wait_for()
+    t.point(p, p.get_by_text("Waiting for the nonprofit").first)
 
 
 @off
@@ -171,7 +166,7 @@ def pat_looks(t):
     "The nonprofit's side",
     "org",
     "The nonprofit decides who can come: 18, 16 or 14 and over.",
-    "How did it get there? Pat, at the pantry, chose who can come: eighteen and over, "
+    "How did Jamie find it? Pat, at the pantry, chose who can come: eighteen and over, "
     "sixteen, or fourteen. Under eighteen, Pat also confirms how students are looked "
     "after. An adult leads, and nobody is left alone with one adult.",
 )

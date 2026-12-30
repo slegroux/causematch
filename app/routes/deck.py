@@ -62,6 +62,7 @@ LIKE_SAVED = {
     "yes": "Saved! We send your like when your parent or guardian says yes.",
     "full": "You've saved 5 likes. Remove one under Matches to save another.",
     "gone": "That opening isn't available any more.",
+    "again": "Your parent or guardian just said yes. Tap Like again to send it.",
     "no": "You can't like openings right now.",
 }
 
