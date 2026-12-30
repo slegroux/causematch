@@ -22,6 +22,10 @@ def test_every_file_the_page_loads_is_in_the_built_site(tmp_path):
         r'<(?:img|script|source|video)[^>]*(?:src|srcset)="(https?://[^"]+)"', html
     )
     assert loads == []
+    # nor from a script, except Google Analytics, which a visitor can turn off
+    assert set(re.findall(r'\.src = "(https?://[^/"]+)', html)) == {
+        "https://www.googletagmanager.com"
+    }
 
 
 def test_the_page_never_points_at_the_private_preview(tmp_path):
