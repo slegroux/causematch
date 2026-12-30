@@ -50,7 +50,7 @@ from app.choices import (
     SHIFT_LENGTHS,
     SKILLS,
 )
-from app.config import teens_on
+from app.config import public_base_url, teens_on
 from app.forms import (
     HIDDEN_CHARS_MESSAGE,
     MAX_URL,
@@ -235,12 +235,29 @@ def messages_to_answer(n):
     return "1 message to answer" if n == 1 else f"{n} messages to answer"
 
 
+def ahead(o):
+    """Whether the opening's start is still to come (a weekly one's next)."""
+    return datetime.now(LA).strftime("%Y-%m-%dT%H:%M") < data.next_start(
+        o.starts_at, o.recurrence
+    )
+
+
 def reopenable(o):
-    """A closed opening whose start is still ahead (a weekly one's next, as it would be
-    once open) can take volunteers again."""
-    return o.status == "closed" and datetime.now(LA).strftime(
-        "%Y-%m-%dT%H:%M"
-    ) < data.next_start(o.starts_at, o.recurrence)
+    """A closed opening whose start is still ahead can take volunteers again."""
+    return o.status == "closed" and ahead(o)
+
+
+def CopyLink(opening_id):
+    """Copies the opening's public page (app/routes/browse.py) to send to anyone.
+    static/share.js shows it, and copies."""
+    return Button(
+        "Copy link",
+        type="button",
+        hidden=True,
+        data_copy=f"{public_base_url()}/openings/{opening_id}",
+        aria_live="polite",
+        cls=ButtonT.default,
+    )
 
 
 def OpeningRow(o, counts, urgent=None, screening=0):
@@ -298,6 +315,7 @@ def OpeningRow(o, counts, urgent=None, screening=0):
             )
             if o.status in ("open", "filled")
             else None,
+            CopyLink(o.id) if o.status == "open" and (urgent or ahead(o)) else None,
             PlainForm(
                 Button("Reopen", cls=ButtonT.default),
                 action=f"/org/openings/{o.id}/reopen",
@@ -419,12 +437,20 @@ def JustPosted(uid, opening_id):
         P("This is the card volunteers see:", cls="font-bold text-ink"),
         # inert: a picture of the card, whose buttons do nothing here
         Div(OpeningCard(card), inert=True, cls="max-w-sm"),
-        None
-        if card["photo"]
-        else A(
-            "Add a photo",
-            href=f"/org/openings/{card['id']}/media",
-            cls="uk-btn " + ButtonT.default,
+        P(
+            "Send its link to people you know: they can sign up from it.",
+            cls=TextPresets.muted_sm,
+        ),
+        Div(
+            CopyLink(card["id"]),
+            None
+            if card["photo"]
+            else A(
+                "Add a photo",
+                href=f"/org/openings/{card['id']}/media",
+                cls="uk-btn " + ButtonT.default,
+            ),
+            cls="flex flex-wrap items-center gap-2",
         ),
         cls="space-y-3 pb-8",
     )
@@ -507,6 +533,7 @@ def org_home(req, error=""):
         if named
         else Div(DetailsForm(profile, error or None), cls="max-w-md pb-8"),
         Div(*sections, cls="flex flex-col gap-8"),
+        Script(src="/static/share.js", defer=True),
     )
 
 

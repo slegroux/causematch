@@ -1028,10 +1028,12 @@ def test_wave_unsubscribe_link_turns_calls_off_signed_out(shelter, sweep):
 def test_deck_auto_accept_card_says_a_like_books_you(shelter, user):
     call = call_on(shelter, starts_at=tomorrow())
     page = user.get("/deck").text
-    assert "Like and you're booked" not in page  # the org decides each one
+    assert "Booked at once" not in page  # the org decides each one
+    assert "Book this shift" not in page
     urgent_calls.update(id=call.id, auto_accept=True)
-    line = "Like and you're booked for tomorrow 9 am; they then see your full name."
-    assert line in user.get("/deck").text
+    line = "Booked at once for tomorrow 9 am; they then see your full name."
+    page = user.get("/deck").text
+    assert line in page and "Book this shift" in page
     assert data.deck(uid_of(user), 1)[0]["booked"] == line
 
 

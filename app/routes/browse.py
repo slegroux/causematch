@@ -49,6 +49,7 @@ from app.routes.onboarding import (
     TOO_YOUNG,
 )
 from app.ui import (
+    BOOK,
     CALENDAR,
     CARD,
     HEART,
@@ -149,11 +150,17 @@ def Urgent(c):
     )
 
 
+def books(c):
+    """Whether the button says it books: not where a student may be the one pressing it,
+    since a student's like always waits for the nonprofit."""
+    return bool(c["booked"]) and c["min_age"] >= ADULT
+
+
 def LikeLink(c):
     """The Like of someone we don't know yet: a link to the short form."""
     return A(
-        Icon(HEART, size=20, filled=True),
-        Span("Like"),
+        Icon(CALENDAR, size=20) if books(c) else Icon(HEART, size=20, filled=True),
+        Span(BOOK if books(c) else "Like"),
         Span(f": {c['title']}", cls="sr-only"),
         href=f"/openings/{c['id']}",
         cls="uk-btn uk-btn-primary h-12 w-full gap-2 text-lg",
@@ -356,7 +363,10 @@ def JoinPage(c, f, zip_known, error=None):
         ),
         Form(
             H2(
-                "Like it? Tell them who's coming", cls="text-xl font-extrabold text-ink"
+                "Tell them who's coming"
+                if books(c)
+                else "Like it? Tell them who's coming",
+                cls="text-xl font-extrabold text-ink",
             ),
             Alert(error, cls=AlertT.error) if error else None,
             Field(
@@ -433,10 +443,11 @@ def JoinPage(c, f, zip_known, error=None):
             P(c["booked"], cls="text-sm font-bold text-brand-ink")
             if c["booked"]
             else None,
-            BigButton("Like"),
+            BigButton(BOOK if books(c) else "Like"),
             P(
-                "We email you a link to confirm it's you. No password. Already signed "
-                "up? Use the same email.",
+                "We email you a link to confirm it's you"
+                + (": nothing is booked until you open it" if books(c) else "")
+                + ". No password. Already signed up? Use the same email.",
                 cls="text-sm text-ink-muted",
             ),
             action=f"/openings/{c['id']}",
@@ -460,9 +471,13 @@ def _card(opening_id, point):
 
 @ar("/openings/{opening_id}", methods=["GET"])
 def join_page(req, sess, opening_id: int):
-    """One opening, for anyone: a nonprofit can send this address around."""
-    if sess.get("uid"):
-        return Redirect(f"/deck?card={opening_id}" if opening_id > 0 else "/deck")
+    """One opening, for anyone: a nonprofit can send this address around (its Copy link).
+    A signed-in volunteer gets its card in their deck; staff the page everyone sees."""
+    me = data.get_profile(sess["uid"]) if sess.get("uid") else None
+    if me and me.role == "volunteer":
+        return Redirect(
+            f"/deck?card={opening_id}&shared=1" if opening_id > 0 else "/deck"
+        )
     if not _allowed(req):
         return security.too_many()
     zip_code, point = _near(sess)

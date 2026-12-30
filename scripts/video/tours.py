@@ -171,7 +171,7 @@ class Player:
 
     def like(self, page, opening):
         self.go(page, f"/deck?card={opening}")
-        page.get_by_role("button", name="Like").first.click()
+        page.get_by_role("button", name=re.compile("Like|Book this")).first.click()
         page.wait_for_timeout(1200)
 
     def accept(self, page, title, name):

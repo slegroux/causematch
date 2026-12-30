@@ -222,16 +222,16 @@ def to_lunches(t):
 @beat(
     "Finding an opening",
     "phone",
-    "Some openings book at once: one Like, and you're in.",
-    "And some don't make you wait. This card says: like to book it at once. Heart! "
+    "Some openings book at once: one tap, and you're in.",
+    "And some don't make you wait. The button says it: book this shift. Tap! "
     "Booked, with where to meet, right away.",
 )
 def instant(t):
     p = t.phone
     card = p.locator("[data-swipe-card]").first
-    t.point(p, card.get_by_text("Like to book it at once").first)
+    t.point(p, card.get_by_text("Booked at once").first)
     t.line(3)
-    t.tap(p, p.get_by_role("button", name="Like").first)
+    t.tap(p, p.get_by_role("button", name="Book this shift").first)
     p.wait_for_url("**/chat/**")
     t.line(4)
     t.point(p, p.get_by_text("Where to meet").first)

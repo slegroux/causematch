@@ -120,7 +120,8 @@ def like_chosen(req, uid, wish, parent=""):
     tell_nonprofit(req, uid, m)
     if m.status == "accepted":
         return Redirect(in_the_chat(uid, m))
-    return Redirect(f"/deck?like={opening_id}")
+    waits = "&waits=1" if data.meant_to_book(m, wish["books"]) else ""
+    return Redirect(f"/deck?like={opening_id}{waits}")
 
 
 def _sync_swipe(req, form):
@@ -141,6 +142,7 @@ def _sync_swipe(req, form):
             view,
             int(call) if re.fullmatch(r"[0-9]{1,18}", call) else None,
             books=form.get("books") == "1",
+            chosen=form.get("chosen") == "1",
         )
     except data.CallPosted as e:
         # an urgent call went up since the card was drawn: show its card, record nothing
@@ -168,11 +170,11 @@ def _sync_swipe(req, form):
                 return Response(headers={"HX-Redirect": chat})
             return Redirect(chat)
         if m:
-            notice = like_sent(data.org_name_of(m.opening_id), uid)
+            booking = data.meant_to_book(m, form.get("books") == "1")
+            notice = like_sent(data.org_name_of(m.opening_id), uid, booking)
             if not data.about_asked(uid):  # the one optional card, once
-                more = (
-                    f"/onboarding/more?liked={m.opening_id}"  # it shows the notice too
-                )
+                # it shows the notice too
+                more = f"/onboarding/more?liked={m.opening_id}" + "&waits=1" * booking
                 if req.headers.get("HX-Request"):
                     return Response(headers={"HX-Redirect": more})
                 return Redirect(more)

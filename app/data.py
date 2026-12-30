@@ -606,7 +606,7 @@ def deck(uid, limit=20, today=False, view=None, first=None):
     return deck_and_count(uid, limit, today, view, first)[0]
 
 
-def deck_and_count(uid, limit=20, today=False, view=None, first=None):
+def deck_and_count(uid, limit=20, today=False, view=None, first=None, shared=False):
     """Cards for open openings with an active cause, best fit first. today ("Free in the next
     48h"): only shifts starting in the next TODAY_HOURS, soonest first, then nearest.
 
@@ -615,6 +615,8 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
     distance rounded to whole miles and the travel estimate, never coordinates. Returns
     (cards, how many the deck holds in all). view: the filter sheet's (see _viewed).
     first: an opening id to put on top when the deck holds it (an urgent call's link).
+    shared: they opened first's public link, so their preferences don't hide it; its card
+    then says so ("chosen", for swipe_created).
     """
     me = _db.profiles[uid]
     p = _viewed(_deck_prefs(me), view)
@@ -634,6 +636,13 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
     full = _full_weeks(me)
     books = not teen_of(uid) and _shifts_ahead(uid) < MAX_AUTO_BOOKED
     drawn = _deck_openings(uid, today, p, calls)
+    chosen = None
+    if shared and first not in {o.id for o, *_ in drawn}:
+        wide = {**_open_prefs(p["places"]), "dealbreakers": []}
+        found = [
+            r for r in _deck_openings(uid, p=wide, calls=calls) if r[0].id == first
+        ]
+        drawn, chosen = drawn + found, first
     for o, cause_labels, km, near in drawn:
         slugs = [s for s in json.loads(o.causes or "[]") if s in active]
         fit = _fit(p, rated, skills, spoken, o, slugs, near, rates)
@@ -712,10 +721,11 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
                 "urgent": call
                 and urgent_label(call.starts_at, call.needed - _urgent_found(call.id)),
                 "call_id": call and call.id,
+                "chosen": o.id == chosen,
                 # what a like means on an auto-accepting call
                 "booked": call
                 and call.auto_accept
-                and f"Like and you're booked for {urgent_when(call.starts_at)}; "
+                and f"Booked at once for {urgent_when(call.starts_at)}; "
                 "they then see your full name."
                 or not call
                 and books
@@ -729,9 +739,15 @@ def deck_and_count(uid, limit=20, today=False, view=None, first=None):
 # what a like means on an opening that books by itself
 # (not a certainty: a spot may go first, and a volunteer the org blocked must not be able
 # to tell from a like that waits)
-BOOKS_ITSELF = (
-    "Like to book it at once, while spots last. They then see your full name."
-)
+BOOKS_ITSELF = "Booked at once, while spots last. They then see your full name."
+
+
+def meant_to_book(m, books):
+    """Whether the card a like was sent from said it books at once. books: as
+    swipe_created takes it."""
+    return books or bool(
+        m.urgent_call_id and _db.urgent_calls[m.urgent_call_id].auto_accept
+    )
 
 
 def _open_prefs(places=()):

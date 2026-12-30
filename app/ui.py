@@ -525,11 +525,18 @@ TABS = (
 
 
 # a like's confirmation, on the deck and on the card after the first like
-def like_sent(org, uid):
-    """The notice after a like: how the match news will reach this volunteer."""
+BOOK = "Book this shift"  # a like's words where one tap books it (a card's "booked")
+
+
+def like_sent(org, uid, booking=False):
+    """The notice after a like: how the match news will reach this volunteer. booking: the
+    button said it books, and it didn't (the last spot went first, a full calendar, a
+    block): the same words for each, so nobody learns of a block."""
     from app import notify  # here: notify imports what imports this module
 
     how = "text" if notify.channel(uid) == "sms" else "email"
+    if booking:
+        return f"Not booked yet: {org} answers this one. We'll {how} you."
     return f"Liked! When {org} says yes, it's a match. We'll {how} you."
 
 
