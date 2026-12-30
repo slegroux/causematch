@@ -10,12 +10,16 @@ from app.ui import BigButton, Field, Refusal, Router, SignInPage, TextInput
 
 ar = Router()
 
+
 # The same words for every EIN: known, unknown or already claimed.
-RECEIVED = (
-    "We check that every request comes from the nonprofit itself.",
-    "When yours is approved, we email you a link to the sign-in page.",
-    "Then you can post your first volunteer opening.",
-)
+def received(email):
+    return (
+        "We check that every request comes from the nonprofit itself.",
+        f"When yours is approved, we email {email} and say where to sign in. Look in spam too.",
+        "Then you can post your first volunteer opening.",
+    )
+
+
 AUTHORIZED = "I'm authorized to represent this organization"
 
 
@@ -87,7 +91,13 @@ def ClaimForm(values=None, error=None):
                     required=True,
                 ),
             ),
-            LabelCheckboxX(AUTHORIZED, name="authorized", value="1"),
+            LabelCheckboxX(
+                AUTHORIZED,
+                name="authorized",
+                value="1",
+                checked=v.get("authorized") == "1",
+                required=True,
+            ),
             BigButton("Request access"),
             P(
                 "We check every request before anyone is added.",
@@ -176,7 +186,7 @@ async def claim_submit(req):
 def _sync_claim_submit(req, form):
     text = lambda k: form.get(k, "").strip()
     # no phone for now (docs/OPERATIONS.md): claim_request.phone stays, written empty
-    v = {k: text(k) for k in ("ein", "org_name", "name", "email")}
+    v = {k: text(k) for k in ("ein", "org_name", "name", "email", "authorized")}
     # Only these keys are read: a posted status or org_id goes nowhere.
     ein = propublica.normalize_ein(v["ein"])
     email = v["email"].lower()
@@ -191,7 +201,7 @@ def _sync_claim_submit(req, form):
         error = HIDDEN_CHARS_MESSAGE
     elif len(email) > limits["email"] or not EMAIL.fullmatch(email):
         error = "Enter your email address."
-    elif form.get("authorized") != "1":
+    elif v["authorized"] != "1":
         error = "Please confirm that you're authorized to represent this organization."
     elif not security.allow(
         (security.CLAIM_PER_IP, security.ip_subject(req)),
@@ -204,7 +214,7 @@ def _sync_claim_submit(req, form):
             "Request received",
             P("What happens next:", cls="text-ink"),
             Ol(
-                *[Li(x) for x in RECEIVED],
+                *[Li(x) for x in received(email)],
                 cls="cm-steps space-y-2 text-ink",
             ),
         )

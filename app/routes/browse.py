@@ -156,18 +156,18 @@ def books(c):
     return bool(c["booked"]) and c["min_age"] >= ADULT
 
 
-def LikeLink(c):
+def LikeLink(c, students=False):
     """The Like of someone we don't know yet: a link to the short form."""
     return A(
         Icon(CALENDAR, size=20) if books(c) else Icon(HEART, size=20, filled=True),
         Span(BOOK if books(c) else "Like"),
         Span(f": {c['title']}", cls="sr-only"),
-        href=f"/openings/{c['id']}",
+        href=f"/openings/{c['id']}" + "?students=1" * students,
         cls="uk-btn uk-btn-primary h-12 w-full gap-2 text-lg",
     )
 
 
-def BrowseCard(c):
+def BrowseCard(c, students=False):
     return Div(
         CauseArt(c["slugs"][0]) if c["slugs"] else None,
         Div(
@@ -186,7 +186,7 @@ def BrowseCard(c):
                 P(c["booked"], cls="mb-2 text-sm font-bold text-brand-ink")
                 if c["booked"]
                 else None,
-                LikeLink(c),
+                LikeLink(c, students),
                 cls="mt-auto pt-2",
             ),
             cls="flex flex-1 flex-col gap-2 px-5 py-4",
@@ -279,7 +279,7 @@ def ListPage(zip_code, point, students=False, error=None, typed=None, program=No
         else None,
         ProgramFilter(program, students),
         Div(
-            *[BrowseCard(c) for c in cards],
+            *[BrowseCard(c, students) for c in cards],
             cls="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
         ),
         P(
@@ -334,12 +334,27 @@ def zip_error(typed):
     return None if zip_latlon(typed) else f"{LA_ONLY}. Try another ZIP code."
 
 
-def JoinPage(c, f, zip_known, error=None):
-    """The opening whole, then the few things a like needs from someone new."""
+def YourAge(said):
+    """What a student reads on an opening their age can't join, and the way to theirs."""
+    return Div(
+        P(said, cls="font-bold text-ink"),
+        A(
+            "See openings for students",
+            href="/openings?students=1",
+            cls="uk-btn uk-btn-primary h-12 w-full text-lg",
+        ),
+        cls="space-y-3 rounded-2xl bg-sand p-4",
+    )
+
+
+def JoinPage(c, f, zip_known, error=None, students=False, age_error=None):
+    """The opening whole, then the few things a like needs from someone new. students:
+    they came from the students' list. age_error: why this age can't join it."""
+    adults_only = c["min_age"] >= ADULT
     return Page(
         A(
-            "← All openings",
-            href="/openings",
+            "← Openings for high school students" if students else "← All openings",
+            href="/openings" + "?students=1" * students,
             cls="inline-flex min-h-11 items-center font-bold text-brand-ink",
         ),
         Div(
@@ -369,6 +384,8 @@ def JoinPage(c, f, zip_known, error=None):
                 cls="text-xl font-extrabold text-ink",
             ),
             Alert(error, cls=AlertT.error) if error else None,
+            Div(YourAge(age_error), role="alert") if age_error else None,
+            Hidden(name="students", value="1") if students else None,
             Field(
                 "First name",
                 TextInput(
@@ -381,6 +398,12 @@ def JoinPage(c, f, zip_known, error=None):
             ),
             Field("How old are you?", Choice("age", AGES, f.get("age", "")))
             if teens_on()
+            else None,
+            # shown once an age under 18 is picked (static/theme.css)
+            Div(
+                YourAge("In high school? This one is for 18 and over."), cls="cm-parent"
+            )
+            if teens_on() and adults_only and not age_error
             else None,
             Div(
                 Field(
@@ -398,7 +421,7 @@ def JoinPage(c, f, zip_known, error=None):
                 ),
                 cls="cm-parent space-y-2",
             )
-            if teens_on()
+            if teens_on() and not adults_only
             else None,
             Field(
                 "Your email",
@@ -484,7 +507,8 @@ def join_page(req, sess, opening_id: int):
     c = _card(opening_id, point)
     if not c:
         return Redirect("/openings?gone=1")
-    return JoinPage(c, {"zip": zip_code or ""}, bool(zip_code))
+    students = query(req, "students") == "1" and teens_on()
+    return JoinPage(c, {"zip": zip_code or ""}, bool(zip_code), students=students)
 
 
 @ar("/openings/{opening_id}", methods=["POST"])
@@ -513,12 +537,13 @@ def _sync_join(req, sess, opening_id, form):
     f = {k: form.get(k, "").strip()[:254] for k in keys}
     raw_email = form.get("email", "").strip()
     zip_known = _near(sess)[0] == f["zip"] and bool(f["zip"])
+    students = form.get("students") == "1" and teens_on()
     c = _card(opening_id, zip_latlon(f["zip"]))
     if not c:
         return Redirect("/openings?gone=1")
 
     def fail(msg):
-        return JoinPage(c, f, zip_known, msg)
+        return JoinPage(c, f, zip_known, msg, students)
 
     if not f["first_name"]:
         return fail("Please enter your first name.")
@@ -538,6 +563,10 @@ def _sync_join(req, sess, opening_id, form):
         return fail(TOO_YOUNG)
     if age not in dict(AGES):
         return fail("Please tell us how old you are.")
+    # before the parent's email: there is none to give for an opening they can't join
+    if not data.open_to_age(opening_id, age):
+        said = f"This one is for {c['min_age']} and over."
+        return JoinPage(c, f, zip_known, students=students, age_error=said)
     parent = ""
     if age != "adult":
         parent = f["parent_email"].lower()
@@ -545,11 +574,6 @@ def _sync_join(req, sess, opening_id, form):
             return fail("Please give your parent's or guardian's email address.")
         if abuse_key(parent) == abuse_key(email):
             return fail("Your parent's or guardian's email has to be their own.")
-    if not data.open_to_age(opening_id, age):
-        return fail(
-            f"This one is for {c['min_age']} and over. Go back and tap “In high school?” "
-            "to see openings for your age."
-        )
     if error := zip_error(f["zip"]):
         zip_known = False
         return fail(error)

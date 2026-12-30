@@ -122,7 +122,7 @@ class Profile:
     causes: str  # JSON list of cause slugs
     skills: str  # JSON list
     language_other: str
-    volunteered_last_year: str  # yes|no|skipped (asked and passed on)
+    volunteered_last_year: str  # yes|no|skipped, asked until 2026-12-30
     # JSON list of day slots, "mon_morning" ... "sun_evening"
     availability: str
     frequency: str

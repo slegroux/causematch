@@ -159,7 +159,7 @@ def like(t):
     t.point(p, p.locator("[data-swipe-card]").first.get_by_text(SATURDAY).first)
     t.line(3)
     t.tap(p, p.get_by_role("button", name="Like").first)
-    p.wait_for_url("**/onboarding/more**")
+    p.get_by_text("We'll email you").first.wait_for()
 
 
 @off

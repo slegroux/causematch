@@ -175,7 +175,6 @@ def test_the_sign_up_link_carries_its_channel_to_the_new_profile(anon):
     assert verify(elsewhere, link_token("campus@example.org")).status_code == 303
     assert _heard("campus@example.org") == "campus"
     (ident,) = email_volunteers("campus@example.org")
-    assert not data.about_asked(ident.user_id)  # the after-first-like card still shows
     data.save_onboarding(
         ident.user_id, display_name="Sam", lat=34.0, lon=-118.4, radius_km=10, causes=[]
     )

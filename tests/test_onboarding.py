@@ -409,77 +409,31 @@ def test_the_short_form_saves_and_the_deck_has_a_card_without_availability(new_u
     assert new_user.get("/deck").text.count("data-swipe-card") >= 1
 
 
-def test_the_after_first_like_card_shows_once_and_can_be_skipped(new_user):
-    new_user.post("/onboarding", data=FORM)
-    like = {"opening_id": two_cards(new_user)[0], "liked": "1"}
-    r = new_user.post("/swipe", data=like, follow_redirects=False)
-    assert r.headers["location"] == f"/onboarding/more?liked={like['opening_id']}"
-    card = new_user.get(r.headers["location"]).text
-    assert "volunteered in the last 12 months" in card
-    assert 'name="heard_from"' not in card and "How did you hear" not in card
-    r = new_user.post("/onboarding/more", data={"skip": "1"}, follow_redirects=False)
-    assert r.headers["location"] == "/deck"
-    p = profile_of(new_user)
-    assert (p.volunteered_last_year, p.heard_from) == ("skipped", "")
-    r = new_user.post(
-        "/swipe",
-        data={**like, "opening_id": two_cards(new_user)[1]},
-        follow_redirects=False,
-    )
-    assert r.headers["location"] == "/deck"  # not asked again
-    assert new_user.get("/onboarding/more", follow_redirects=False).status_code == 303
-    assert profile_of(new_user).heard_from == ""  # the card never writes it
-
-
-def test_a_profile_that_answered_the_old_card_is_not_asked(new_user):
-    new_user.post("/onboarding", data=FORM)
-    profiles.update(id=profile_of(new_user).id, heard_from="public")
-    r = new_user.post(
-        "/swipe",
-        data={"opening_id": two_cards(new_user)[0], "liked": "1"},
-        follow_redirects=False,
-    )
-    assert r.headers["location"] == "/deck"
-    assert new_user.get("/onboarding/more", follow_redirects=False).status_code == 303
-
-
-def test_the_after_first_like_card_confirms_the_like_by_the_orgs_name(new_user):
+def test_a_first_like_asks_nothing_more_and_names_the_nonprofit(new_user):
     new_user.post("/onboarding", data=FORM)
     liked, other = two_cards(new_user)
-    new_user.post(
+    r = new_user.post(
         "/swipe", data={"opening_id": liked, "liked": "1"}, follow_redirects=False
     )
-    page = new_user.get(f"/onboarding/more?liked={liked}").text
-    assert f"When {data.org_name_of(liked)} says yes" in page, page
-    # junk, an id they didn't like, or markup: no notice, nothing echoed
+    assert r.headers["location"] == f"/deck?like={liked}"
     assert (
-        profile_of(new_user).volunteered_last_year == "skipped"
-    )  # asked once it showed
-    for junk in ("x1", str(other), "<b>1</b>", "9" * 30):
-        profiles.update(id=profile_of(new_user).id, volunteered_last_year="")
-        page = new_user.get("/onboarding/more", params={"liked": junk}).text
-        assert (
-            "says yes" not in page
-            and "<b>1" not in page
-            and "volunteered in the last 12 months" in page
-        )
+        f"When {data.org_name_of(liked)} says yes"
+        in new_user.get(r.headers["location"]).text
+    )
+    # an id they didn't like, or junk: no notice
+    for junk in ("x1", str(other), "9" * 30):
+        assert "says yes" not in new_user.get("/deck", params={"like": junk}).text
 
 
-def test_the_after_first_like_card_saves_its_answers(new_user):
-    new_user.post("/onboarding", data=FORM)
-    new_user.post("/swipe", data={"opening_id": two_cards(new_user)[1], "liked": "1"})
-    new_user.post(
-        "/onboarding/more",
-        data={"volunteered_last_year": "yes"},
+def test_the_optional_part_opens_again_with_what_was_picked_in_it(new_user):
+    def optional(page):
+        return re.search(r"<details[^>]*>(?=\s*<summary[^>]*>Need proof)", page).group()
+
+    assert " open" not in optional(new_user.get("/onboarding").text)
+    r = new_user.post(
+        "/onboarding", data={**FORM, "place1_where": "", "verified_hours": "only"}
     )
-    p = profile_of(new_user)
-    assert (p.heard_from, p.volunteered_last_year) == ("", "yes")
-    assert (
-        new_user.post(
-            "/onboarding/more", data={"volunteered_last_year": "x"}
-        ).status_code
-        == 200
-    )
+    assert " open" in optional(r.text)
 
 
 def test_onboarding_asks_for_proof_of_hours_and_needs_a_last_name_with_it(new_user):

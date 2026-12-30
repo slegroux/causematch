@@ -29,7 +29,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 
 ### Sign up
 
-1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age. **CalFresh** or **Medi-Cal** shows only nonprofits that say their hours can be used for it; tap it again to see everything. The county decides each case.
+1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **See high school openings** (or **In high school? See yours** on the list) shows only the ones open to students. **CalFresh** or **Medi-Cal** shows only nonprofits that say their hours can be used for it; tap it again to see everything. The county decides each case.
 2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
 3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
 4. If the button said **Book this shift** instead of **Like**, your shift is booked, while spots last, and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
@@ -44,7 +44,7 @@ Only for someone who signed up from **Sign in**. The page asks, in this order:
 
 1. **About you:** your **First name**, and **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. Until they say yes you can look at openings but not like them.
 2. **Where:** **Neighborhood or ZIP** (in Los Angeles County), or **Use my location** if your browser offers it. Then **Getting there** (**Car**, **Transit**, **Bike** or **Walk**) and **Up to (minutes)** (15, 30, 45, 60 or **Any**). Only you see where you are. Nonprofits you like see only the neighborhood, which onboarding fills in from this place: a listed neighborhood as you picked it, a ZIP's neighborhood, and nothing for **Use my location**. You can change or clear it later in **Your profile**.
-3. **What:** for each cause (Food insecurity, Environment & parks, Animal shelters, Homelessness services) pick **Love**, **Open to it** or **Not for me**. Pick at least one Love or Open to it. **Not for me** hides that cause's openings. Below the causes, tick **I need proof of my volunteer hours** if you need them for school, court or a work program: only nonprofits that confirm hours are shown, and you can get a certificate. Ticking it needs your **Last name**, because a certificate carries your full name.
+3. **Need proof of hours, or have a favorite cause? (optional):** closed until you tap it; skip it and every cause is open. For each cause (Food insecurity, Environment & parks, Animal shelters, Homelessness services) pick **Love**, **Open to it** or **Not for me**. Keep at least one Love or Open to it. **Not for me** hides that cause's openings. At the top, tick **I need proof of my volunteer hours** if you need them for school, court or a work program: only nonprofits that confirm hours are shown, and you can get a certificate. Ticking it needs your **Last name**, because a certificate carries your full name.
 4. Tick **I agree to the privacy policy**, then tap **Start swiping**.
 
 Your free times, the kind of work and the rest can be set later under **Me**, **Preferences**, one page with one **Save**.
@@ -64,10 +64,9 @@ The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 ### After a Like
 
 1. The deck says "Liked! When (the nonprofit) says yes, it's a match. We'll email you."
-2. After your first Like only, **Liked! One quick question** asks whether you volunteered in the last 12 months. It is optional: **Save** or **Skip**.
-3. On **Matches**, under **Your likes**, the like shows **Waiting for the nonprofit**.
-4. When the nonprofit says yes, you get an email ("You're matched with ...") and **It's a match!** appears in the app. Tap **Say hi** to open the chat. If it says no, the like moves to **Past** as **Not this time**.
-5. **Screening required openings:** you're matched and can chat, but no shift is booked yet. Matches shows "Waiting for (the nonprofit) to confirm your screening", with the nonprofit's link and instructions if it gave any. The nonprofit confirms its own screening off the app, then confirms it in Causematch, which books your first shift. A nonprofit that has confirmed you once doesn't hold you again.
+2. On **Matches**, under **Your likes**, the like shows **Waiting for the nonprofit**.
+3. When the nonprofit says yes, you get an email ("You're matched with ...") and **It's a match!** appears in the app. Tap **Say hi** to open the chat. If it says no, the like moves to **Past** as **Not this time**.
+4. **Screening required openings:** you're matched and can chat, but no shift is booked yet. Matches shows "Waiting for (the nonprofit) to confirm your screening", with the nonprofit's link and instructions if it gave any. The nonprofit confirms its own screening off the app, then confirms it in Causematch, which books your first shift. A nonprofit that has confirmed you once doesn't hold you again.
 
 ### Matches and chat
 
@@ -101,7 +100,7 @@ Nobody gets a nonprofit account by signing up: you ask, and an admin approves.
 2. Under **Find your nonprofit**, start typing its name and pick it from the IRS records. That fills in the **EIN** and **Nonprofit's name**. You can also type the EIN.
 3. Fill in **Your name** and **Your email**, the address you'll sign in with.
 4. Tick **I'm authorized to represent this organization** and tap **Request access**.
-5. You see **Request received** and what happens next: we check the request, then email you where to sign in. No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
+5. You see **Request received** and what happens next: we check the request, then email the address shown there about where to sign in. No email comes now. Causematch takes only nonprofits in Los Angeles County whose work fits one of its causes.
 
 ### Sign in after approval
 

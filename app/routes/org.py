@@ -438,6 +438,19 @@ def JustPosted(uid, opening_id):
         # inert: a picture of the card, whose buttons do nothing here
         Div(OpeningCard(card), inert=True, cls="max-w-sm"),
         P(
+            "It's for 18 and over, so high school students don't see it. "
+            if data.min_age(card["id"]) >= ADULT
+            else f"High school students see it too, from {data.min_age(card['id'])}. ",
+            A(
+                "Change that",
+                href=f"/org/openings/{card['id']}/edit",
+                cls="font-bold text-brand-ink underline",
+            ),
+            cls="text-sm text-ink",
+        )
+        if teens_on()
+        else None,
+        P(
             "Send its link to people you know: they can sign up from it.",
             cls=TextPresets.muted_sm,
         ),

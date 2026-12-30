@@ -82,8 +82,6 @@ ROUTES = {
     ("GET", "/org/claim/search"): ("public", None),  # IRS records only, rate-limited
     ("GET", "/onboarding"): ("volunteer", "own-record"),
     ("POST", "/onboarding"): ("volunteer", "own-record"),
-    ("GET", "/onboarding/more"): ("volunteer", "own-record"),
-    ("POST", "/onboarding/more"): ("volunteer", "own-record"),
     ("GET", "/"): ("volunteer", None),
     ("POST", "/"): ("volunteer", None),
     ("GET", "/deck"): ("volunteer", "own-record"),

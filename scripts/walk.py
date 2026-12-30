@@ -177,9 +177,6 @@ def volunteer(w):
         p.wait_for_timeout(600)
         w.press(p, LIKE)
         p.wait_for_timeout(1200)
-        if "/onboarding/more" in p.url:
-            w.press(p, "Skip")
-            p.wait_for_url("**/deck**")
 
     def filters():
         w.go(p, "/deck")
@@ -332,6 +329,7 @@ def signup(w):
         p.locator("input[name=first_name]").fill("Riley")
         p.locator("select[name=age]").select_option("adult")
         p.get_by_label("Neighborhood or ZIP").fill("90026")
+        p.locator("summary", has_text="Need proof of hours").click()
         for c in ("environment-parks", "food-insecurity"):
             p.locator(f"label:has(input[name='cause_{c}'][value=love])").click()
         p.locator("input[name=consent]").check()
@@ -340,8 +338,7 @@ def signup(w):
 
     def first_like():
         w.press(p, LIKE)
-        p.wait_for_url("**/onboarding/more**")
-        w.press(p, "Save")
+        w.sees(p, "We'll email you")
 
     def back_in():
         w.go(p, "/profile")
@@ -404,6 +401,22 @@ def browse(w):
         w.press(p, "CalFresh")
         w.sees(p, "soonest first")
 
+    def high_school():
+        """From the front page to the students' list; an adults-only opening leads there."""
+        w.go(p, "/")
+        p.locator("[name=zip]").fill(w.zip)
+        w.press(p, "See high school openings")
+        w.sees(p, "for high school students within")
+        w.press(p, "Show openings for every age", "link")
+        like_card(p, "Sunday food pickups")
+        p.locator("select[name=age]").select_option("16-17")
+        w.sees(p, "This one is for 18 and over")
+        w.press(p, "See openings for students", "link")
+        w.sees(p, "for high school students within")
+        p.locator(".cm-browse-card a").first.click()
+        w.press(p, "← Openings for high school students", "link")
+        w.press(p, "Show openings for every age", "link")
+
     def like_and_sign_up():
         like_card(p, "Sunday food pickups")
         p.locator("[name=first_name]").fill("Casey")
@@ -450,7 +463,7 @@ def browse(w):
         w.go(p, "/profile/delete")
         w.press(p, "Delete my account")
 
-    for fn in (bad_zip, look_around, like_and_sign_up, delete_account):
+    for fn in (bad_zip, look_around, high_school, like_and_sign_up, delete_account):
         w.step(fn.__name__.replace("_", " "), p, fn)
     w.step("book at once", d, book_at_once)
     w.step("shared link", s, shared_link)
@@ -904,7 +917,6 @@ def student(w):
         p.locator("select[name=age]").select_option("16-17")
         p.locator("input[name=parent_email]").fill(PARENT)
         p.get_by_label("Neighborhood or ZIP").fill("90026")
-        p.locator("label:has(input[name='cause_food-insecurity'][value=love])").click()
         p.locator("input[name=consent]").check()
         w.press(p, "Start swiping")
         p.wait_for_url("**/deck")
@@ -926,7 +938,7 @@ def student(w):
     def likes():
         w.go(p, "/deck")
         w.press(p, "Like")
-        p.wait_for_url("**/onboarding/more**")
+        w.sees(p, "We'll email you")
 
     def parent_withdraws():
         w.go(a, st["link"])
@@ -941,9 +953,6 @@ def student(w):
         again.locator("input[name=first_name]").fill("Noa")
         again.locator("select[name=age]").select_option("adult")
         again.get_by_label("Neighborhood or ZIP").fill("90026")
-        again.locator(
-            "label:has(input[name='cause_food-insecurity'][value=love])"
-        ).click()
         again.locator("input[name=consent]").check()
         w.press(again, "Start swiping")
         w.sees(again, "This email already has a student account")
