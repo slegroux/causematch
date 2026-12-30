@@ -29,6 +29,7 @@ from app.forms import bad_request, query, str_form
 from app.routes.prefs import Chip
 from app.routes.teens import PARENT_NOTICES, ParentNote
 from app.ui import (
+    BOOK,
     CALENDAR,
     CARD,
     CAUSE_CHIP,
@@ -260,7 +261,9 @@ def DetailsSheet(c):
         else None,
         Div(
             vote("Pass", "0", Icon(CROSS, size=20), "uk-btn-default"),
-            vote("Like", "1", Icon(HEART, size=20, filled=True), "uk-btn-primary"),
+            vote(BOOK, "1", Icon(CALENDAR, size=20), "uk-btn-primary")
+            if c.get("booked")
+            else vote("Like", "1", Icon(HEART, size=20, filled=True), "uk-btn-primary"),
             cls="flex gap-2 pt-2",
         ),
         # cm-sheet (static/theme.css): fixed above the tab bar, scrolls on a short screen
@@ -269,10 +272,11 @@ def DetailsSheet(c):
     )
 
 
-def RoundButton(label, liked, icon, cls):
+def RoundButton(label, liked, icon, cls, shown=False):
+    """shown: the label is on screen too, not only for a screen reader."""
     return Button(
         icon,
-        Span(label, cls="sr-only"),
+        Span(label, cls="w-20 text-left" if shown else "sr-only"),
         type="submit",
         name="liked",
         value=liked,
@@ -284,14 +288,16 @@ def RoundButton(label, liked, icon, cls):
     )
 
 
-def SwipeButtons(opening_id, today=False, call_id=None, books=False):
+def SwipeButtons(c, today=False):
     """call_id: the urgent call the card shows, so a like just after it fills still
-    counts toward it. books: the card says a like books it."""
+    counts toward it. books: the card says a like books it, and the button says so in
+    words, not a heart. chosen: opened from its public link (data.deck_and_count)."""
     return PlainForm(
-        Hidden(name="opening_id", value=str(opening_id)),
+        Hidden(name="opening_id", value=str(c["id"])),
         Hidden(name="today", value="1") if today else None,
-        Hidden(name="call_id", value=str(call_id)) if call_id else None,
-        Hidden(name="books", value="1") if books else None,
+        Hidden(name="call_id", value=str(c["call_id"])) if c["call_id"] else None,
+        Hidden(name="books", value="1") if c["booked"] and not c["call_id"] else None,
+        Hidden(name="chosen", value="1") if c["chosen"] else None,
         RoundButton(
             "Pass",
             "0",
@@ -299,6 +305,16 @@ def SwipeButtons(opening_id, today=False, call_id=None, books=False):
             "h-16 w-16 border border-line bg-white text-ink-muted hover:text-ink",
         ),
         RoundButton(
+            BOOK,
+            "1",
+            # no room for it beside Filters and Pass on the smallest phones
+            Icon(CALENDAR, size=24, cls="[@media(max-width:359px)]:hidden"),
+            "h-16 grid-flow-col gap-2 bg-brand px-4 text-base font-extrabold leading-tight "
+            "text-white hover:bg-brand-strong",
+            shown=True,
+        )
+        if c["booked"]
+        else RoundButton(
             "Like",
             "1",
             Icon(HEART, size=32, filled=True),
@@ -310,7 +326,8 @@ def SwipeButtons(opening_id, today=False, call_id=None, books=False):
         hx_target="#deck-area",
         hx_swap="outerHTML",
         hx_disabled_elt="find button",
-        cls="flex items-center justify-center gap-12",
+        cls="flex items-center justify-center "
+        + ("gap-3" if c["booked"] else "gap-12"),
     )
 
 
@@ -671,17 +688,25 @@ def deck_news(req):
     return sheet, dot
 
 
-def DeckArea(uid, today=False, view=None, notice=None, first=None, sheet=None):
+def DeckArea(
+    uid, today=False, view=None, notice=None, first=None, sheet=None, shared=False
+):
     """The top card with its buttons, or the empty state; the unit /swipe swaps. The
     filter sheet's round button sits left of Pass and Like, clear of the picture and
     adding no height (swipe.js finds the swipe form by its action). notice: a line above
     the card (a swipe that didn't count). sheet: MatchSheet(uid), the new-match dialog, or None. first: the opening an
-    urgent call's text links to, on top while the deck holds it."""
+    urgent call's text links to, on top while the deck holds it. shared: first came from
+    an opening's public link."""
     cards, count = data.deck_and_count(
-        uid, limit=1, today=today, view=view, first=first
+        uid, limit=1, today=today, view=view, first=first, shared=shared
     )
     if first and (not cards or cards[0]["id"] != first):
-        notice = notice or "That last-minute call has filled or ended."
+        notice = notice or (
+            "That opening isn't open to you now: it may be full or over, or you've "
+            "already answered it."
+            if shared
+            else "That last-minute call has filled or ended."
+        )
     note = (
         P(notice, role="status", cls="mb-2 text-center text-sm font-semibold text-ink")
         if notice
@@ -720,11 +745,11 @@ def DeckArea(uid, today=False, view=None, notice=None, first=None, sheet=None):
                     FilterSheet(uid, today, count, view),
                     cls="pointer-events-auto",
                 ),
-                SwipeButtons(
-                    c["id"], today, c["call_id"], bool(c["booked"] and not c["call_id"])
-                ),
-                Span(cls="w-12", aria_hidden="true"),  # keeps Pass and Like centred
-                cls="flex items-center justify-center gap-6",
+                SwipeButtons(c, today),
+                # keeps Pass and Like centred; the wider "Book this shift" needs the room
+                None if c["booked"] else Span(cls="w-12", aria_hidden="true"),
+                cls="flex items-center justify-center "
+                + ("gap-3" if c["booked"] else "gap-6"),
             ),
             # with the 48-hour switch on, the line above the card says it
             None
@@ -798,7 +823,7 @@ def deck(req):
         said = "That opening isn't available any more."
     elif like and re.fullmatch(r"[0-9]{1,18}", like):
         org = data.liked_org(uid, int(like))
-        said = org and like_sent(org, uid)
+        said = org and like_sent(org, uid, query(req, "waits") == "1")
     return Container(
         VolunteerNav("openings", uid),
         H1("Openings near you", cls="sr-only"),  # the Openings tab says it on screen
@@ -814,7 +839,15 @@ def deck(req):
         # one nudge at a time: the photo prompt first, the Home Screen tip after it. On the
         # deck only: elsewhere it would push the page's content
         None if nudge else AddToHomeScreen(),
-        DeckArea(uid, today, deck_view(req), said, first=first, sheet=MatchSheet(uid)),
+        DeckArea(
+            uid,
+            today,
+            deck_view(req),
+            said,
+            first=first,
+            sheet=MatchSheet(uid),
+            shared=query(req, "shared") == "1",
+        ),
         MomentSlot(),
         PhotoNudge() if nudge else None,
         Script(src="/static/swipe.js", defer=True),

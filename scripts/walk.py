@@ -48,6 +48,7 @@ CASEY = "casey.walk@demo.causematch.test"
 STUDENT = "noa.walk@demo.causematch.test"
 PARENT = "dana.walk@demo.causematch.test"
 SECRET = ""
+LIKE = re.compile("^(Like|Book this shift)$")  # a card that books at once says so
 
 
 def scrub(text):
@@ -174,7 +175,7 @@ def volunteer(w):
             arg=first,
         )
         p.wait_for_timeout(600)
-        w.press(p, "Like")
+        w.press(p, LIKE)
         p.wait_for_timeout(1200)
         if "/onboarding/more" in p.url:
             w.press(p, "Skip")
@@ -196,7 +197,7 @@ def volunteer(w):
                 return
             if n % 4 == 3:  # that team needs a screening first, say: like another
                 w.go(p, "/deck")
-                w.press(p, "Like")
+                w.press(p, LIKE)
             p.wait_for_timeout(1500)
         raise AssertionError("no match with a shift")
 
@@ -338,7 +339,7 @@ def signup(w):
         p.wait_for_url("**/deck")
 
     def first_like():
-        w.press(p, "Like")
+        w.press(p, LIKE)
         p.wait_for_url("**/onboarding/more**")
         w.press(p, "Save")
 
@@ -373,7 +374,8 @@ def browse(w):
     """Signed out: what is near a ZIP code, one Like, and signed up; then an opening that
     books by itself, liked as the sample volunteer (a demo hides an emailed tester's like
     from its nonprofit, so theirs can't book)."""
-    p, d = w.person(), w.person()
+    p, d, s = w.person(), w.person(), w.person()
+    st = {}
 
     def search(who):
         w.go(who, "/")
@@ -381,9 +383,9 @@ def browse(w):
         w.press(who, "See openings")
         w.sees(who, "soonest first")
 
-    def like_card(who, title):
+    def like_card(who, title, button="Like"):
         card = who.locator(".cm-browse-card", has_text=title).first
-        card.get_by_role("link", name="Like").click()
+        card.get_by_role("link", name=button).click()
         who.wait_for_load_state()
         w.sees(who, "Tell them who's coming")
 
@@ -424,12 +426,25 @@ def browse(w):
 
     def book_at_once():
         search(d)
-        like_card(d, "Pack weekend lunches")
-        w.sees(d, "Like to book it at once")
+        like_card(d, "Pack weekend lunches", "Book this shift")
+        w.sees(d, "Booked at once", "nothing is booked until you open it")
+        st["path"] = urlsplit(d.url).path
         w.press(d, "Try it as a volunteer")
         d.wait_for_url("**/chat/**")
         w.go(d, "/history")
         w.sees(d, "Pack weekend lunches", "Where to meet")
+
+    def shared_link():
+        """Signed in, a shared link shows the card in the deck, and one tap books it."""
+        w.go(s, "/login")
+        w.press(s, "Try it as a volunteer")
+        s.wait_for_url("**/deck")
+        w.go(s, st["path"])
+        card = s.locator("[data-swipe-card]").first
+        need("Pack weekend lunches" in card.inner_text(), "another card")
+        w.press(s, "Book this shift")
+        s.wait_for_url("**/chat/**")
+        w.sees(s, "Your shift is booked")
 
     def delete_account():
         w.go(p, "/profile/delete")
@@ -438,10 +453,11 @@ def browse(w):
     for fn in (bad_zip, look_around, like_and_sign_up, delete_account):
         w.step(fn.__name__.replace("_", " "), p, fn)
     w.step("book at once", d, book_at_once)
+    w.step("shared link", s, shared_link)
 
 
 def nonprofit(w):
-    p = w.person()
+    p, visitor = w.person(), w.person()
     title = "Paint the library fence"
 
     def front_door():
@@ -475,6 +491,16 @@ def nonprofit(w):
     def post():
         form("90026")
         w.sees(p, "Posted", title, "Add a photo")
+
+    def copy_link():
+        """What it copies opens the opening for someone signed out."""
+        p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        w.go(p, "/org?posted=" + re.search(r"openings/(\d+)", opening("edit"))[1])
+        w.press(p, "Copy link")
+        w.sees(p, "Copied")
+        copied = p.evaluate("navigator.clipboard.readText()")
+        w.go(visitor, urlsplit(copied).path)
+        w.sees(visitor, title, "Tell them who's coming")
 
     def opening(action):
         w.go(p, "/org")
@@ -598,6 +624,7 @@ def nonprofit(w):
         front_door,
         wrong_zip,
         post,
+        copy_link,
         edit,
         opening_photo,
         last_minute,

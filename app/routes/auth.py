@@ -126,9 +126,7 @@ def WishLines(wish, new):
     )
     lines = [
         P(what, cls="font-bold text-ink"),
-        P(c["booked"].replace("Like to book", "Tap to book"), cls="text-ink")
-        if books
-        else None,
+        P(c["booked"], cls="text-ink") if books else None,
         P(
             f"You're signing up as {wish['first_name']}, {dict(AGES)[wish['age']]}, "
             f"near {wish['zip']}. "

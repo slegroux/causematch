@@ -16,7 +16,7 @@ from conftest import (
     volunteer,
 )
 
-from app import data, notify
+from app import data, notify, prefs
 from app.db import (
     login_tokens,
     matches,
@@ -260,3 +260,72 @@ def test_benefit_filter_shows_only_nonprofits_that_name_it(teens_on):
     orgs.update(id=o.org_id, confirms_hours=False)
     assert link not in show("calfresh")
     assert c.post("/openings", data={"program": "x"}).status_code == 400
+
+
+def test_the_button_says_book_only_where_one_tap_books(teens_on):
+    o = pantry_opening()
+    c = TestClient(app)
+    near(c)
+    page = c.get(f"/openings/{o.id}").text
+    assert "Book this shift" not in page and ">Like<" in page
+    openings.update(id=o.id, auto_book=True)
+    page = c.get(f"/openings/{o.id}").text
+    assert "Book this shift" in page and ">Like<" not in page
+    assert "Book this shift" in c.get("/openings").text
+    # open to students, whose likes wait: never, even on a call that books adults at once
+    data._db.opening_ages.insert(opening_id=o.id, min_age=16)
+    assert "Book this shift" not in c.get(f"/openings/{o.id}").text
+
+
+@pytest.mark.parametrize("first_like", [True, False])
+@pytest.mark.parametrize("why", ["busy", "blocked"])
+def test_a_booking_that_waits_says_so_the_same_way_for_everyone(
+    why, first_like, user, monkeypatch
+):
+    o = pantry_opening()
+    openings.update(id=o.id, auto_book=True)
+    if why == "busy":  # their last free shift went since the card was drawn
+        monkeypatch.setattr(data, "MAX_AUTO_BOOKED", 0)
+    else:
+        monkeypatch.setattr(data, "_org_blocked_volunteer", lambda *a: True)
+    monkeypatch.setattr(data, "about_asked", lambda uid: not first_like)
+    r = user.post(
+        "/swipe",
+        data={"opening_id": o.id, "liked": "1", "books": "1"},
+        headers={"HX-Request": "true"},
+    )
+    if first_like:  # the one optional question says it instead
+        r = user.get(r.headers["HX-Redirect"])
+    assert "Not booked yet: " in r.text and "answers this one" in r.text
+    assert "Liked!" not in r.text
+
+
+def test_a_shared_link_shows_the_card_whatever_the_preferences(user, monkeypatch):
+    uid = uid_of(user)
+    real = data._deck_prefs
+    none = {c.slug: prefs.NO for c in data.active_causes()}
+    monkeypatch.setattr(data, "_deck_prefs", lambda p: {**real(p), "causes": none})
+    o = pantry_opening()
+    r = user.get(f"/openings/{o.id}", follow_redirects=False)
+    assert r.headers["location"] == f"/deck?card={o.id}&shared=1"
+    assert PANTRY not in user.get(f"/deck?card={o.id}").text
+    assert PANTRY in user.get(r.headers["location"]).text
+    vote = {"opening_id": o.id, "liked": "1"}
+    user.post("/swipe", data=vote)
+    assert not matches(where="volunteer_id = ?", where_args=[uid])
+    user.post("/swipe", data={**vote, "chosen": "1"})
+    (m,) = matches(where="volunteer_id = ?", where_args=[uid])
+    assert m.opening_id == o.id
+    page = user.get(r.headers["location"]).text  # answered already
+    assert "already answered it" in page
+
+
+def test_the_nonprofit_copies_the_link_of_an_open_opening():
+    o = pantry_opening()
+    c = coordinator()
+    copied = f'/openings/{o.id}"'
+    assert "Copy link" in c.get("/org").text and copied in c.get("/org").text
+    # their own link opens the page everyone sees, not their dashboard
+    assert PANTRY in c.get(f"/openings/{o.id}", follow_redirects=False).text
+    openings.update(id=o.id, status="closed")
+    assert copied not in c.get("/org").text

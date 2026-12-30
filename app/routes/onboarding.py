@@ -343,11 +343,14 @@ def quick_sign_up(req, uid, wish):
 SKIPPED = "skipped"
 
 
-def MoreCard(uid, org=None, error=None):
-    """org: the nonprofit the first like went to, confirmed at the top."""
+def MoreCard(uid, org=None, error=None, booking=False):
+    """org: the nonprofit the first like went to, confirmed at the top. booking: as
+    like_sent takes it."""
     return VolunteerShell(
         "openings",
-        Alert(like_sent(org, uid), cls=AlertT.success + " mb-4") if org else None,
+        Alert(like_sent(org, uid, booking), cls=AlertT.success + " mb-4")
+        if org
+        else None,
         H1("One quick question", cls=TITLE),
         P(
             "Optional. It helps us see who Causematch reaches.",
@@ -381,7 +384,7 @@ def more_page(req):
     # asked once: shown is enough, so leaving it unanswered never holds up a later like
     # (Save still records the answers)
     data.save_about(uid, SKIPPED)
-    return MoreCard(uid, org)
+    return MoreCard(uid, org, booking=query(req, "waits") == "1")
 
 
 @ar("/onboarding/more", methods=["POST"])

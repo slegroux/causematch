@@ -138,7 +138,7 @@ def run(base, shots, insecure):
             raise AssertionError("no card confirms hours")
 
         def like_match():
-            V.get_by_role("button", name="Like").first.click()
+            V.get_by_role("button", name=re.compile("Like|Book this")).first.click()
             try:  # an urgent card books at once (chat); a first like asks two questions
                 V.wait_for_url(re.compile(r"/(chat/|onboarding/more)"), timeout=5000)
             except PlaywrightTimeout:

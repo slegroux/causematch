@@ -171,9 +171,13 @@ def test_the_filters_button_says_filters_and_the_row_still_fits(
     assert seen == "Filters"
     fb = filters.bounding_box()
     pass_ = page.get_by_role("button", name="Pass", exact=True).bounding_box()
-    like = page.get_by_role("button", name="Like", exact=True).bounding_box()
+    book = page.get_by_role("button", name="Book this shift", exact=True)
+    like = book.bounding_box()  # the widest the row gets: this call books at once
     assert fb["x"] >= 0 and fb["x"] + fb["width"] <= pass_["x"]  # left of Pass
     assert like["x"] + like["width"] <= 375  # on screen
     for box in (fb, pass_, like):
         assert box["y"] + box["height"] <= 667 - 64  # above the tab bar
+    page.set_viewport_size({"width": 320, "height": 568})
+    fb, like = filters.bounding_box(), book.bounding_box()
+    assert fb["x"] >= 0 and like["x"] + like["width"] <= 320
     ctx.close()

@@ -32,7 +32,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **In high school? See yours** shows only the ones open to your age. **CalFresh** or **Medi-Cal** shows only nonprofits that say their hours can be used for it; tap it again to see everything. The county decides each case.
 2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
 3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
-4. If the card said **Like to book it at once**, your shift is booked and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
+4. If the button said **Book this shift** instead of **Like**, your shift is booked, while spots last, and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
 
 You start with every cause open and 30 minutes by car: change that any time under **Me**, **Preferences**.
 
@@ -53,7 +53,7 @@ Your free times, the kind of work and the rest can be set later under **Me**, **
 
 The bottom bar has three tabs: **Openings**, **Matches** and **Me**.
 
-- **Like** (the heart) or **Pass** (the cross) on each card. You can also drag the card.
+- **Like** (the heart) or **Pass** (the cross) on each card. You can also drag the card. Where one tap books the shift at once, the heart is a button that says **Book this shift**; if the last spot has just gone, you read "Not booked yet" and the nonprofit answers you.
 - Tap the card, or **More**, to open **What you'll do**: the full description, "Good to know", any orientation, and any screening the nonprofit asks for. **Pass** and **Like** are there too.
 - **Next 48h** (top right) shows only openings starting within 48 hours, soonest first.
 - The **Filters** button (sliders and the word), left of Pass, opens **Filters**: travel time, which causes to show, **Only this week**, and **Hours for a benefit** (**CalFresh** or **Medi-Cal**: only nonprofits that say their hours can be used for it; never saved to your account). Tap **Show openings**. Filters hold until you tap **Clear** and change none of your saved preferences.
@@ -120,7 +120,7 @@ The tabs along the top are **Openings**, **Inbox**, **Shifts** and **Organizatio
 4. **Volunteers:** how many you need (1 to 200), whether an orientation is required, and anything volunteers should know.
 5. **Screening (optional):** tick **Volunteers must clear our screening before their first shift** and pick **Which screening?** (**Background check**, **Live Scan fingerprinting**, **Training** or **Other**). Add the link where volunteers do it and what they should do, if you like: volunteers see both once you accept them. You run the screening yourself; Causematch only records that you confirmed it.
 6. **Who can volunteer?** **18 and over**, unless you pick **16 and over** or **14 and over**. For students you also confirm that an adult leads and that no student is ever alone with one adult. A parent has agreed before a student can like your opening. If you use your own permission form, collect it before the first shift.
-   **Book volunteers automatically** (off unless you tick it): a Like then books the shift at once, until your spots are full. The volunteer sees where to meet, and you get an email each time. It is not offered with screening or for students, who need your yes, and someone with 5 shifts ahead already waits for your answer too.
+   **Book volunteers automatically** (off unless you tick it): the button then says **Book this shift** and one tap books it, until your spots are full. The volunteer sees where to meet, and you get an email each time. It is not offered with screening or for students, who need your yes, and someone with 5 shifts ahead already waits for your answer too.
    **The rule for adults (required):** tick the box that confirms the opening is for adults (18+). Without screening it also confirms there is no one-to-one contact with vulnerable people; with screening it says you screen each volunteer before their first shift. Homelessness services openings are for group shifts only, unless they require your screening.
 7. **More details (optional)** holds the kind of work, languages and skills. Tap **Post opening**.
 
@@ -129,6 +129,8 @@ A one-time opening leaves volunteers' decks when its date and time arrive, and a
 **Close an opening.** Under **More**, **Close opening** works on an open or a filled opening. A page first names the volunteers with an upcoming shift (or says "Nobody has an upcoming shift on it."). Closing cancels their upcoming shifts, and each of them gets a message in their chat ("(Nonprofit) closed this opening, so your shift on (date) is cancelled.") and an email of its own naming the shift. The opening leaves volunteers' decks; past shifts and their hours stay. **Reopen** brings a closed opening back while its date is still ahead, but the cancelled shifts stay cancelled.
 
 **Weekly openings, the limits.** Spots don't reset each week: a filled weekly opening stays filled from week to week, like a standing team, until someone leaves. Only the first shift is booked automatically (see Shifts). A closed weekly opening whose first date has passed can't be reopened: post a new one.
+
+**Copy link.** On an open opening's card, and right after you post it, **Copy link** copies the opening's own page. Paste it in an email, a newsletter or a group chat: anyone can read it and sign up from it, and a volunteer who is signed in sees the card in their deck, whatever their preferences.
 
 **Last-minute calls.** When an opening starts within 48 hours and still has spots, its **More** menu offers **Short of people? Post a last-minute call** (not on screening-required openings, and up to 3 a day). Nearby volunteers who turned on last-minute calls see it first. They also get an email, a few people at a time, within about 10 minutes.
 
