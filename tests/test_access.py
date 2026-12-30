@@ -44,6 +44,7 @@ from app.db import (
     orgs,
     profiles,
     reports,
+    saved_likes,
     shifts,
     swipes,
     teens,
@@ -91,6 +92,7 @@ ROUTES = {
     ("POST", "/deck/relax"): ("volunteer", "own-record"),
     ("POST", "/swipe"): ("volunteer", "own-record"),
     ("GET", "/matches"): ("volunteer", "own-record"),
+    ("POST", "/matches/saved/{opening_id}/remove"): ("volunteer", "own-record"),
     ("GET", "/matches/{match_id}/withdraw"): ("volunteer", "own-record"),
     ("POST", "/matches/{match_id}/withdraw"): ("volunteer", "own-record"),
     ("GET", "/matches/{match_id}/report"): ("volunteer", "own-record"),
@@ -475,6 +477,17 @@ def withdraw_page_other(w, mid):
 
 def withdraw_other(w, mid):
     return w.b.post(f"/matches/{mid}/withdraw", follow_redirects=False)
+
+
+def check_remove_saved(w):
+    """The id is an opening's: it only ever reaches the caller's own saved like."""
+    mine = {"volunteer_id": w.a.uid, "opening_id": w.opening.id}
+    saved_likes.insert(**mine, starts_at=w.opening.starts_at, created_at="2026-01-01")
+    for i in (w.opening.id, *GONE):
+        no_secrets(w.b.post(f"/matches/saved/{i}/remove"))
+    assert saved_likes.count_where("volunteer_id = ?", [w.a.uid]) == 1
+    w.a.post(f"/matches/saved/{w.opening.id}/remove")
+    assert saved_likes.count_where("volunteer_id = ?", [w.a.uid]) == 0
 
 
 def decide_other(w, mid):
@@ -1190,6 +1203,7 @@ OWNERSHIP = {
         lambda w: w.match.id,
         lambda w: matches[w.match.id].status == "pending",
     ),
+    ("POST", "/matches/saved/{opening_id}/remove"): check_remove_saved,
     ("POST", "/matches/{match_id}/withdraw"): path_id_check(
         withdraw_other,
         lambda w: w.match.id,

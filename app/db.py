@@ -214,6 +214,17 @@ class Teen:
     decided_at: str  # UTC; the parent's last answer
 
 
+class SavedLike:
+    """An opening a student picked while their parent hasn't answered. Sent as a like, and
+    deleted, when the parent says yes; deleted at a no (data.parent_agree, parent_stop).
+    Only the student and their parent see it, never the nonprofit."""
+
+    volunteer_id: int
+    opening_id: int
+    starts_at: str  # the opening's as they saw it: changed since, it isn't sent
+    created_at: str  # UTC
+
+
 class OpeningAge:
     """The minimum age of an opening that welcomes students. No row: 18."""
 
@@ -407,6 +418,7 @@ certificates = db.create(Certificate, pk="id")
 certificates.create_index(["volunteer_id", "issued_at"], if_not_exists=True)
 teens = db.create(Teen, pk="user_id")
 opening_ages = db.create(OpeningAge, pk="opening_id")
+saved_likes = db.create(SavedLike, pk=("volunteer_id", "opening_id"))
 screenings = db.create(Screening, pk="id")
 screenings.create_index(["volunteer_id", "org_id"], if_not_exists=True)
 notifications = db.create(Notification, pk="id")

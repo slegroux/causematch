@@ -388,7 +388,7 @@ Adding a table: edit `app/db.py`; startup creates it. Everything else (a new col
 On with `CAUSEMATCH_TEENS=1`, which both deploy scripts and `scripts/demo.py` set. To stop new students in production, deploy with `CAUSEMATCH_TEENS=0`.
 
 - **Sign-up** asks for an age group, never a date of birth, and a parent's or guardian's email. Under 14 can't sign up.
-- **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree the student can look but not like. A student can correct the address only while nobody has answered.
+- **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree, the student's likes are only saved (table `saved_like`, at most 5, for at most 60 days): the nonprofit hears nothing, the parent's page names them, a yes sends those still open with the same date, and a no erases them. A student can correct the address only while nobody has answered.
 - **Openings** are 18+ unless the nonprofit sets a minimum age of 16 or 14 and confirms how students are looked after. A student never sees an older opening or a last-minute call.
 - **The nonprofit's own permission form** is up to the nonprofit: it confirms, when it opens an opening to students, that its forms, rules, insurance and staff checks cover them. The app doesn't ask again per student.
 - **The parent hears** of each shift booked or cancelled, and never gets the chat. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).

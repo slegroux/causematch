@@ -586,7 +586,10 @@ def privacy():
             "Volunteers aged 14 to 17, and their parents",
             "We ask for an age group, never a date of birth, and for a parent's or "
             "guardian's email. We email that address to ask for permission. Until the "
-            "parent agrees, the student can look at openings but can't like one.",
+            "parent agrees, no nonprofit hears of the student. If they like an opening "
+            "meanwhile, we save which one, and send the like when the parent says yes. The "
+            "parent's page names the opening and the nonprofit. We erase saved likes when "
+            "the parent answers or the student removes them, and after 60 days.",
             "We keep the parent's email, their full name as they typed it, their answer "
             "and when they gave it. Nonprofits never see the parent's email or name. A nonprofit "
             "whose opening the student likes also sees the age group and that a "

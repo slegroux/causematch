@@ -1017,8 +1017,10 @@ def _tell_parent(kind, key, uid, subject, body):
     )
 
 
-def on_parent_agreed(uid):
-    """The parent keeps the way to withdraw; the student hears they can start."""
+def on_parent_agreed(uid, missed=()):
+    """The parent keeps the way to withdraw; the student hears where their saved likes
+    went, or that they can start. missed: the titles of those that couldn't be sent (a
+    retry doesn't know them)."""
     teen = data.teen_of(uid)
     if not teen or teen.status != "agreed":
         return
@@ -1031,14 +1033,24 @@ def on_parent_agreed(uid):
         f"{_child(uid)} can now ask to join openings that welcome their age. We'll "
         "email you when a shift is booked or cancelled. Keep this email.",
     )
-    deck = f"{public_base_url()}/deck"
+    deck, asked = f"{public_base_url()}/deck", data.orgs_asked(uid)
+    if asked:
+        what = f"We sent your like to {', '.join(asked)}. We'll email you when they answer."
+        next_up = f"See it under Matches: {public_base_url()}/matches"
+    else:
+        what, next_up = "You can like openings now.", f"Find your first one: {deck}"
+    closed = "".join(
+        f"\n\n“{t}” closed or changed before they answered, so we didn't send that like."
+        for t in missed
+    )
     _tell(
         "parent",
         f"parent-ok:{uid}:{stamp}",
         uid,
-        f"Your parent or guardian said yes. Find your first opening: {deck}",
+        f"Your parent or guardian said yes. {what} {next_up}",
         "Your parent or guardian said yes",
-        f"You can like openings now: {deck}",
+        f"{what} {next_up}{closed}"
+        + (f"\n\nFind another opening: {deck}" if closed and asked else ""),
     )
 
 

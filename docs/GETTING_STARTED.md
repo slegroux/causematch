@@ -32,7 +32,7 @@ Contents: [Before you start](#before-you-start) · [Volunteer](#volunteer) · [N
 1. Open the site, type your ZIP code (Los Angeles County) and tap **See openings**. The soonest openings within 30 minutes by car are listed, no account needed. **See high school openings** (or **In high school? See yours** on the list) shows only the ones open to students. **CalFresh** or **Medi-Cal** shows only nonprofits that say their hours can be used for it; tap it again to see everything. The county decides each case.
 2. Tap **Like** on one. Type your first name, pick your age, type your email and tick **I agree to the privacy policy**. If you are 14 to 17, add your parent's or guardian's email. Tap **Like**.
 3. You see **Check your email**. Open the email and tap the link. **One last tap** names the opening. Tap the button: you are signed up and the nonprofit has your like.
-4. If the button said **Book this shift** instead of **Like**, your shift is booked, while spots last, and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student can like openings once the parent has said yes.
+4. If the button said **Book this shift** instead of **Like**, your shift is booked, while spots last, and you land in the chat with the nonprofit. Otherwise the nonprofit answers first. A student's like is saved, and goes to the nonprofit by itself when the parent says yes.
 
 You start with every cause open and 30 minutes by car: change that any time under **Me**, **Preferences**.
 
@@ -42,7 +42,7 @@ You can also sign up without liking anything first: tap **Sign in** (`/login`), 
 
 Only for someone who signed up from **Sign in**. The page asks, in this order:
 
-1. **About you:** your **First name**, and **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. Until they say yes you can look at openings but not like them.
+1. **About you:** your **First name**, and **How old are you?** An age group is enough. If you are 14 to 17, add your parent's or guardian's email: they get a link and say yes or no, with no account. You can like openings before they answer: we save up to 5 likes, listed under **Matches**, and send them when they say yes.
 2. **Where:** **Neighborhood or ZIP** (in Los Angeles County), or **Use my location** if your browser offers it. Then **Getting there** (**Car**, **Transit**, **Bike** or **Walk**) and **Up to (minutes)** (15, 30, 45, 60 or **Any**). Only you see where you are. Nonprofits you like see only the neighborhood, which onboarding fills in from this place: a listed neighborhood as you picked it, a ZIP's neighborhood, and nothing for **Use my location**. You can change or clear it later in **Your profile**.
 3. **Need proof of hours, or have a favorite cause? (optional):** closed until you tap it; skip it and every cause is open. For each cause (Food insecurity, Environment & parks, Animal shelters, Homelessness services) pick **Love**, **Open to it** or **Not for me**. Keep at least one Love or Open to it. **Not for me** hides that cause's openings. At the top, tick **I need proof of my volunteer hours** if you need them for school, court or a work program: only nonprofits that confirm hours are shown, and you can get a certificate. Ticking it needs your **Last name**, because a certificate carries your full name.
 4. Tick **I agree to the privacy policy**, then tap **Start swiping**.

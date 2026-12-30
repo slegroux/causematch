@@ -27,7 +27,7 @@ from starlette.responses import Response
 from app import data, notify, security
 from app.choices import ORIENTATION_SHORT
 from app.forms import bad_request, query, str_form
-from app.routes.deck import DeckArea, MatchSheet, MomentSlot, deck_view
+from app.routes.deck import LIKE_SAVED, DeckArea, MatchSheet, MomentSlot, deck_view
 from app.ui import (
     CALENDAR,
     CARD,
@@ -65,6 +65,7 @@ NOTICE = {
     "cancelled": "That shift is cancelled and the nonprofit knows. You're still matched.",
     "gave_up": "Your spot is given up and the nonprofit knows.",
     "confirmed": "Thanks! The nonprofit can see you're coming.",
+    "unsaved": "Removed. The opening is back in your cards.",
 }
 
 
@@ -94,6 +95,16 @@ def in_the_chat(uid, m):
     return f"/chat/{m.id}?notice=in"
 
 
+def save_for_parent(uid, opening_id):
+    """Keep a student's like until their parent answers: which notice says so (LIKE_SAVED)."""
+    try:
+        return "yes" if data.save_like(uid, opening_id) else "no"
+    except ValueError:
+        return "full"
+    except LookupError:
+        return "gone"
+
+
 def like_chosen(req, uid, wish, parent=""):
     """The like someone sent before signing in, now that they have (auth._sync_verify).
     parent: the notice a new student's deck shows (onboarding.quick_sign_up)."""
@@ -110,8 +121,9 @@ def like_chosen(req, uid, wish, parent=""):
     except data.CallPosted:  # its time changed since: its card says so first
         return Redirect(f"/deck?card={opening_id}")
     except data.NeedsParent:
+        saved = save_for_parent(uid, opening_id)
         return Redirect(
-            f"/deck?card={opening_id}" + (f"&parent={parent}" if parent else "")
+            f"/deck?saved={saved}" + (f"&parent={parent}" if parent else "")
         )
     except LookupError:
         return Redirect("/deck?like=gone")
@@ -157,7 +169,10 @@ def _sync_swipe(req, form):
             first=e.call.opening_id,
         )
     except data.NeedsParent:
-        notice = "You can like openings once your parent or guardian says yes."
+        saved = save_for_parent(uid, int(raw))
+        if not req.headers.get("HX-Request"):
+            return Redirect(f"/deck?saved={saved}" + "&today=1" * today)
+        notice = LIKE_SAVED[saved]
     except LookupError:
         # closed or gone since the card was drawn: say so, and show what's next
         notice = "That opening isn't available any more."
@@ -321,6 +336,54 @@ def NoMatches():
     )
 
 
+def SavedLikes(saved):
+    """A student's likes that wait for their parent's yes, each with a way to drop it."""
+    return Div(
+        H2("Waiting for your parent or guardian", cls=ORG_SECTION),
+        P(
+            "We send these likes when they say yes. The nonprofits don't see them yet.",
+            cls=TextPresets.muted_sm,
+        ),
+        *[
+            Div(
+                H3(
+                    s["title"],
+                    cls="font-display text-lg font-extrabold leading-snug text-ink",
+                ),
+                P(s["org"], cls="text-sm font-semibold text-ink-muted"),
+                Meta(
+                    CALENDAR,
+                    f"{when(s['starts_at'], s['duration_minutes'])} · {s['neighborhood']}",
+                )
+                if s["open"]
+                else P(
+                    "This one closed or changed, so we won't send it.",
+                    cls="text-sm font-semibold text-ink",
+                ),
+                PlainForm(
+                    Button(
+                        "Remove",
+                        type="submit",
+                        aria_label=f"Remove {s['title']}",
+                        cls=SMALL_LINK + " min-h-11 text-sm",
+                    ),
+                    action=f"/matches/saved/{s['id']}/remove",
+                    method="post",
+                ),
+                cls="w-full space-y-1.5 p-4 " + CARD,
+            )
+            for s in saved
+        ],
+        cls="mb-8 flex flex-col gap-4",
+    )
+
+
+@ar("/matches/saved/{opening_id}/remove", methods=["POST"])
+def remove_saved(req, opening_id: int):
+    data.remove_saved_like(req.scope["uid"], opening_id)
+    return Redirect("/matches?notice=unsaved")
+
+
 def MatchSections(rows, fresh=()):
     """Accepted matches, then the likes still waiting, then everything else folded away
     as "Past", open when a nonprofit's decision in it is new (fresh: their match ids).
@@ -376,7 +439,7 @@ def matches_page(req):
     data.saw_matches(
         uid
     )  # before the tab bar draws: no dot on the page that shows it all
-    rows = data.my_matches(uid)
+    rows, saved = data.my_matches(uid), data.saved_likes(uid)
     notice = query(req, "notice")
     return VolunteerShell(
         "matches",
@@ -388,7 +451,8 @@ def matches_page(req):
         Alert(NOTICE[notice], cls=AlertT.info + " mb-4") if notice in NOTICE else None,
         MomentSlot(sheet, matches_page=True),
         Script(src="/static/sheet.js", defer=True),
-        MatchSections(rows, fresh),
+        SavedLikes(saved) if saved else None,
+        MatchSections(rows, fresh) if rows or not saved else None,
         uid=uid,
     )
 
