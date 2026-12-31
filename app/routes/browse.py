@@ -417,7 +417,7 @@ def JoinPage(c, f, zip_known, error=None, students=False, age_error=None):
                     ),
                 ),
                 P(
-                    "We'll ask them to say yes first. Then you can like openings.",
+                    "We'll ask them to say yes first, then send your like.",
                     cls="text-sm text-ink-muted",
                 ),
                 cls="cm-parent space-y-2",

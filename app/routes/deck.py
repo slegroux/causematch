@@ -56,6 +56,16 @@ from app.ui import (
 
 ar = Router()
 
+# what the deck says after a student's like that waits for their parent
+# (matches.save_for_parent)
+LIKE_SAVED = {
+    "yes": "Saved! We send your like when your parent or guardian says yes.",
+    "full": "You've saved 5 likes. Remove one under Matches to save another.",
+    "gone": "That opening isn't available any more.",
+    "again": "Your parent or guardian just said yes. Tap Like again to send it.",
+    "no": "You can't like openings right now.",
+}
+
 
 def place_line(c):
     """ "7 min by car · Palms"; without a travel time, "Palms · about 3 mi away"."""
@@ -819,7 +829,9 @@ def deck(req):
     nudge = not (me.photo_key or me.photo_nudge_dismissed_at)
     # back from a like sent before signing in (matches.like_chosen)
     like, said = query(req, "like"), None
-    if like == "gone":
+    if query(req, "saved") in LIKE_SAVED:
+        said = LIKE_SAVED[query(req, "saved")]
+    elif like == "gone":
         said = "That opening isn't available any more."
     elif like and re.fullmatch(r"[0-9]{1,18}", like):
         org = data.liked_org(uid, int(like))

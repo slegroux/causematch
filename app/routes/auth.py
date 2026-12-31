@@ -140,8 +140,7 @@ def WishLines(wish, new):
         if new
         else None,
         P(
-            f"We'll ask {wish['parent_email']} to say yes. After that you can like "
-            "openings.",
+            f"We'll ask {wish['parent_email']} to say yes, then send your like.",
             cls="text-ink",
         )
         if student

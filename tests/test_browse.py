@@ -155,8 +155,9 @@ def test_a_student_needs_the_age_and_a_parents_yes_first(teens_on, monkeypatch):
     monkeypatch.setattr(notify, "send_parent_link", asked.append)
     page, r, _ = like(c, o.id, **student)
     assert "parent@example.org" in page
-    assert r.headers["location"] == f"/deck?card={o.id}"
+    assert r.headers["location"] == "/deck?saved=yes"  # it waits for the parent's yes
     (t,) = teens()
+    assert [s["id"] for s in data.saved_likes(t.user_id)] == [o.id]
     assert t.status == "waiting" and asked == [t.user_id]
     assert not matches(where="volunteer_id = ?", where_args=[t.user_id])
 

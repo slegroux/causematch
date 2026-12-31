@@ -922,18 +922,34 @@ def student(w):
         p.wait_for_url("**/deck")
         w.sees(p, "Waiting for your parent or guardian")
 
-    def cannot_like_yet():
-        w.press(p, "Like")
-        w.sees(p, "You can like openings once your parent or guardian says yes.")
+    def like_is_saved():
+        for _ in range(2):
+            w.press(p, "Like")
+            w.sees(p, "Saved! We send your like when your parent or guardian says yes.")
+            p.wait_for_timeout(700)  # the next card
+        w.go(p, "/matches")
+        w.sees(p, "Waiting for your parent or guardian")
+        st["saved"] = p.locator("form[action^='/matches/saved/']").count()
+        need(st["saved"] == 2, f"{st['saved']} saved likes, not 2")
+        p.get_by_role("button", name="Remove").first.click()
+        p.wait_for_load_state()
+        w.sees(p, "Removed. The opening is back in your cards.")
+        need(p.locator("form[action^='/matches/saved/']").count() == 1, "not removed")
 
     def parent_agrees():
         links = re.findall(r"https?://\S+(/parent/[\w-]+)", w.log.read_text())
         st["link"] = links[-1]
         w.go(a, st["link"])
+        w.sees(a, "When you agree, we ask")
         a.locator("input[name=name]").fill("Dana Walker")
         a.locator("input[name=guardian]").check()
         w.press(a, "I agree")
         w.sees(a, "You agreed that Noa can volunteer")
+
+    def saved_like_went_out():
+        w.go(p, "/matches")
+        w.sees(p, "Your likes")
+        need("Waiting for your parent" not in p.content(), "still waiting")
 
     def likes():
         w.go(p, "/deck")
@@ -1028,8 +1044,9 @@ def student(w):
 
     mine = (
         (p, signs_up),
-        (p, cannot_like_yet),
+        (p, like_is_saved),
         (a, parent_agrees),
+        (p, saved_like_went_out),
         (p, likes),
         (a, parent_withdraws),
         (again, no_way_back_as_an_adult),

@@ -23,6 +23,7 @@ from app.db import (
     openings,
     profiles,
     retained_identities,
+    saved_likes,
     shifts,
     teens,
 )
@@ -174,6 +175,7 @@ def test_the_whole_story_over_the_pages(new_user, coord):
     o = open_to(16, lat=34.06, lon=-118.24)  # by the form's ZIP
     new_user.post("/swipe", data={"opening_id": o.id, "liked": "1"})
     assert not data.my_matches(uid)
+    data.remove_saved_like(uid, o.id)  # liked by hand below
     anon = TestClient(app)
     assert anon.get(path).status_code == 200 and not data.may_like(uid)  # only asks
     assert anon.get("/parent/1-abc").status_code == 404
@@ -203,6 +205,94 @@ def test_the_whole_story_over_the_pages(new_user, coord):
     assert len(sent_to(PARENT)) == n  # once each
     anon.post(path, data={"answer": "stop"})
     assert matches[m.id].status == "withdrawn" and not data.may_like(uid)
+
+
+def test_a_like_waits_for_the_parent_and_goes_out_with_their_yes(
+    new_user, coord, monkeypatch
+):
+    """Saved, and unseen by the nonprofit; the parent's page names it; the yes sends it."""
+    me = {"first_name": "Ziggy", "age": "16-17", "parent_email": PARENT}
+    new_user.post("/onboarding", data={**FORM, **me})
+    uid, near = uid_of(new_user), {"lat": 34.06, "lon": -118.24}
+    profiles.update(id=uid, email="ziggy@example.org")
+    monkeypatch.setattr(notify, "channel", lambda uid: "email")
+    o, moved = open_to(16, "Sort books", **near), open_to(16, "Moved day", **near)
+    path = "/parent/" + data.parent_key(uid)
+    for x in (o, moved, o):  # twice is once
+        r = new_user.post("/swipe", data={"opening_id": x.id, "liked": "1"})
+        assert "Saved! We send your like" in r.text
+    assert o.id not in deck_ids(uid)
+    assert not matches(where="volunteer_id = ?", where_args=[uid])
+    to_org = coordinator_for()[1]
+    before = len(sent_to(to_org))
+    assert "Ziggy" not in coord.get("/org/inbox").text
+    page = new_user.get("/matches").text
+    assert "Sort books" in page and "The nonprofits don't see them yet" in page
+    anon = TestClient(app)
+    asked = anon.get(path).text
+    assert "Sort books" in asked and "Mar Vista" not in asked
+    assert len(saved_likes(where="volunteer_id = ?", where_args=[uid])) == 2
+    openings.update(
+        id=moved.id,
+        starts_at=(datetime.now() + timedelta(days=9)).strftime("%Y-%m-%dT10:00"),
+    )
+    yes = {"answer": "agree", "name": "Robin Parent", "guardian": "1"}
+    anon.post(path, data=yes)
+    anon.post(path, data=yes)  # a second press sends nothing more
+    (m,) = matches(where="volunteer_id = ?", where_args=[uid])
+    assert (m.opening_id, m.status) == (o.id, "pending")
+    assert len(sent_to(to_org)) == before + 1
+    assert not saved_likes(where="volunteer_id = ?", where_args=[uid])
+    (told,) = [b for s, b in sent_to("ziggy@example.org") if "said yes" in s]
+    assert "We sent your like to" in told and "“Moved day” closed or changed" in told
+    assert moved.id in deck_ids(uid)  # theirs to like again, on its new day
+
+
+def test_a_saved_like_is_only_the_students_and_goes_with_a_no(student):
+    other, o = new_student(), open_to(16)
+    adult, older = open_to(18, "Adults"), open_to(16, "Older")
+    assert data.save_like(student, o.id) and data.save_like(other, o.id)
+    for uid, x in ((student, adult), (new_student("14-15"), older)):
+        with pytest.raises(LookupError):
+            data.save_like(uid, x.id)
+    data.remove_saved_like(other, o.id)
+    assert [s["id"] for s in data.saved_likes(student)] == [o.id]
+    more = [open_to(16, f"More {i}") for i in range(data.MAX_SAVED_LIKES)]
+    for x in more[:-1]:
+        data.save_like(student, x.id)
+    with pytest.raises(ValueError):
+        data.save_like(student, more[-1].id)
+    data.save_like(other, o.id)
+    data.delete_account(other)
+    key = data.parent_key(student)
+    data.parent_stop(key)
+    assert not saved_likes(where="volunteer_id IN (?, ?)", where_args=[student, other])
+    assert not data.save_like(student, o.id)  # not after a no
+    data.parent_agree(
+        key, "Robin Parent"
+    )  # they change their mind: nothing old goes out
+    assert not matches(where="volunteer_id = ?", where_args=[student])
+
+
+def test_a_saved_like_for_another_date_or_another_answer_is_not_sent(student):
+    o, full = open_to(16), open_to(16, "Full")
+    data.save_like(student, o.id)
+    data.save_like(student, full.id)
+    openings.update(id=full.id, status="filled")
+    later = (datetime.now() + timedelta(days=9)).strftime("%Y-%m-%dT10:00")
+    openings.update(id=o.id, starts_at=later)
+    assert not any(s["open"] for s in data.saved_likes(student))
+    key = data.parent_key(student)
+    assert data.parent_view(key)["likes"] == [] and o.id in deck_ids(student)
+    data.save_like(student, o.id)  # again, for the new date
+    assert [t for t, _ in data.parent_view(key)["likes"]] == ["Students welcome"]
+    assert o.id not in deck_ids(student)
+    # an older release, which left the saved likes alone, took the parent's no
+    teens.update(user_id=student, status="refused")
+    assert data.saved_likes(student) == []
+    assert data.parent_agree(key, "Robin Parent") == {"sent": [], "missed": []}
+    assert o.id in deck_ids(student)
+    assert not saved_likes(where="volunteer_id = ?", where_args=[student])
 
 
 def test_opening_form_asks_for_the_rules_for_minors(coord):

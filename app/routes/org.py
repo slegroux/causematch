@@ -922,8 +922,8 @@ def OpeningForm(uid, f=None, error=None, editing=None):
                         checked=bool(f.get("minors_ok")),
                     ),
                     P(
-                        "A parent or guardian agrees before a student can like an "
-                        "opening. If you use your own permission form, collect it before the "
+                        "You only hear from students whose parent or guardian has agreed. "
+                        "If you use your own permission form, collect it before the "
                         "first shift.",
                         cls=TextPresets.muted_sm,
                     ),

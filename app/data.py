@@ -185,9 +185,9 @@ class CallPosted(Exception):
         self.call = call
 
 
-def _deck_openings(uid, today=False, p=None, calls=None):
+def _deck_openings(uid, today=False, p=None, calls=None, saved_too=False):
     """[(opening, active cause labels, km, (place, km, minutes) or None)] this volunteer
-    could still swipe on.
+    could still swipe on. saved_too: a student's saved likes as well (_waits).
 
     swipe() checks visibility with this same function, so whatever hides an opening
     from the deck (closed, past, inactive cause, a cause that is "not for me", past the
@@ -204,6 +204,8 @@ def _deck_openings(uid, today=False, p=None, calls=None):
     seen = {
         s.opening_id for s in _db.swipes(where="volunteer_id = ?", where_args=[uid])
     }
+    if not saved_too:
+        seen |= _waits(uid)
     p = p or _deck_prefs(_db.profiles[uid])
     only = p["dealbreakers"]
     places = p["places"]
@@ -1128,6 +1130,8 @@ def _swipe(
             where="volunteer_id = ? AND opening_id = ?", where_args=[uid, opening_id]
         ):
             return _match_for(uid, opening_id), False
+        if liked and opening_id in _waits(uid):
+            raise NeedsParent("saved until a parent or guardian agrees")
         p = _open_prefs() if chosen else _deck_prefs(_db.profiles[uid])
         drawn = _deck_openings(uid, today, _viewed(p, view))  # the deck it was shown in
         if opening_id not in {o.id for o, *_ in drawn} and (
@@ -3520,6 +3524,7 @@ def student_turned_18(admin_uid, email):
         live = [t.user_id for t in _db.teens() if key in _mailboxes_of(t.user_id)]
         for uid in live:
             _db.db.execute("DELETE FROM teen WHERE user_id = ?", [uid])
+            _drop_saved(uid)
             _db.profiles.update(id=uid, adult_attested=True)
             _unmark_student(uid)  # a sign-in they disconnected (unlink_identity)
         kept = _retained_mailbox(email)
@@ -3635,41 +3640,197 @@ def _teen_by_key(key):
 
 
 def parent_view(key):
-    """{"uid", "name", "age", "status"} for the parent's page; None for a bad link."""
+    """{"uid", "name", "age", "status", "likes"} for the parent's page; None for a bad
+    link. likes: the saved likes a yes would send now, as (title, org), without the date
+    or place: nobody has proved yet that this inbox is a parent's."""
     teen = _teen_by_key(key)
     return teen and {
         "uid": teen.user_id,
         "name": _db.profiles[teen.user_id].display_name,
         "age": next((v for k, v, _ in AGE_GROUPS if k == teen.age_group), ""),
         "status": teen.status,
+        "likes": [
+            (s["title"], s["org"]) for s in saved_likes(teen.user_id) if s["open"]
+        ],
     }
 
 
+MAX_SAVED_LIKES = 5
+SAVED_LIKE_DAYS = 60  # then a like nobody's parent answered is forgotten
+
+
+def _saved(uid):
+    """The saved likes of a student whose parent hasn't answered. Any other row is a
+    leftover (a release that didn't know the table answered meanwhile) and counts for
+    nothing."""
+    teen = teen_of(uid)
+    if teen is None or teen.status != "waiting":
+        return []
+    return _db.saved_likes(
+        where="volunteer_id = ?", where_args=[uid], order_by="created_at, opening_id"
+    )
+
+
+def _drop_saved(uid):
+    _db.db.execute("DELETE FROM saved_like WHERE volunteer_id = ?", [uid])
+
+
+def _waits(uid):
+    """The openings saved for the date they still have: off the student's deck. One that
+    moved comes back to it, to be liked again on its new date."""
+    return {
+        s.opening_id
+        for s in _saved(uid)
+        if _db.openings.count_where(
+            "id = ? AND starts_at = ?", [s.opening_id, s.starts_at]
+        )
+    }
+
+
+def _sendable(uid):
+    """Which saved openings a parent's yes would send now: on the date the student saw, and
+    by the deck's own rules."""
+    waits = _waits(uid)
+    if not waits:
+        return waits
+    drawn = _deck_openings(uid, p=_open_prefs(), saved_too=True)
+    return waits & {o.id for o, *_ in drawn}
+
+
+def save_like(uid, opening_id):
+    """Keep a student's like until their parent answers (parent_agree sends it). Saving it
+    twice changes nothing. False unless they wait for a parent; LookupError when the
+    opening isn't one they could like; ValueError past MAX_SAVED_LIKES."""
+    with _db.db.conn:
+        teen = teen_of(uid)
+        if not teens_on() or teen is None or teen.status != "waiting":
+            return False
+        if opening_id in _waits(uid):
+            return True
+        remove_saved_like(uid, opening_id)  # saved for a date it no longer has
+        # asked for by name: an earlier pass gives way, as in _swipe
+        _db.swipes.delete_where(
+            "volunteer_id = ? AND opening_id = ? AND NOT liked", [uid, opening_id]
+        )
+        if opening_id not in {o.id for o, *_ in _deck_openings(uid, p=_open_prefs())}:
+            raise LookupError("no such opening")
+        if len(_saved(uid)) >= MAX_SAVED_LIKES:
+            raise ValueError("too many saved likes")
+        _db.saved_likes.insert(
+            _db.SavedLike(
+                volunteer_id=uid,
+                opening_id=opening_id,
+                starts_at=_db.openings[opening_id].starts_at,
+                created_at=_now(),
+            )
+        )
+    return True
+
+
+def saved_likes(uid):
+    """The student's own saved likes, oldest first: [{"id" (the opening's), "title", "org",
+    "starts_at", "duration_minutes", "neighborhood", "open"}]. open: whether a yes would
+    send it now (_sendable)."""
+    out, ready = [], _sendable(uid)
+    for s in _saved(uid):
+        rows = _db.openings(where="id = ?", where_args=[s.opening_id])
+        if not rows:
+            continue
+        o = rows[0]
+        out.append(
+            {
+                "id": o.id,
+                "title": o.title,
+                "org": _db.orgs[o.org_id].name,
+                "starts_at": next_start(o.starts_at, o.recurrence),
+                "duration_minutes": o.duration_minutes,
+                "neighborhood": o.neighborhood,
+                "open": o.id in ready,
+            }
+        )
+    return out
+
+
+def remove_saved_like(uid, opening_id):
+    """The student takes a saved like back; its card returns to their deck."""
+    if not _is_id(opening_id):
+        return
+    _db.saved_likes.delete_where(
+        "volunteer_id = ? AND opening_id = ?", [uid, opening_id]
+    )
+
+
+def drop_old_saved_likes():
+    """Saved likes no parent answered in SAVED_LIKE_DAYS go (the hourly task)."""
+    cutoff = datetime.now(UTC) - timedelta(days=SAVED_LIKE_DAYS)
+    _db.saved_likes.delete_where(
+        "created_at < ?", [cutoff.isoformat(timespec="seconds")]
+    )
+
+
+def _send_saved(uid, saved, ready):
+    """Turn these saved likes into likes, now that the parent agreed, by the deck's own
+    rules. {"sent": [Match], "missed": [title]}: missed ones closed or changed since."""
+    sent, missed = [], []
+    for s in saved:
+        try:
+            if s.opening_id not in ready:
+                raise LookupError("closed or changed")
+            m, created = _swipe(uid, s.opening_id, True, chosen=True)
+        except (LookupError, CallPosted):
+            missed += [
+                o.title for o in _db.openings(where="id = ?", where_args=[s.opening_id])
+            ]
+        else:
+            sent += [m] if created else []
+    return {"sent": sent, "missed": missed}
+
+
 def parent_agree(key, name):
-    """The parent or guardian agrees, under the name they typed. False for a bad link,
-    or while students are off."""
+    """The parent or guardian agrees, under the name they typed, and the likes their child
+    saved go out (_send_saved's answer, for the notices). None for a bad link, or while
+    students are off."""
+    news = {"sent": [], "missed": []}
     with _db.db.conn:
         teen = _teen_by_key(key)
         if teen is None or not teens_on():
-            return False
+            return None
         if teen.status != "agreed":
+            # read while they still wait: after a no there is nothing to send
+            saved, ready = _saved(teen.user_id), _sendable(teen.user_id)
+            _drop_saved(teen.user_id)
             _db.teens.update(
                 user_id=teen.user_id,
                 status="agreed",
                 parent_name=name,
                 decided_at=_now(),
             )
-    return True
+            news = _send_saved(teen.user_id, saved, ready)
+    return news
+
+
+def orgs_asked(uid):
+    """The names of the nonprofits this volunteer's likes and matches are with now."""
+    return [
+        r["name"]
+        for r in _db.db.q(
+            "SELECT DISTINCT g.name FROM match m JOIN opening o ON o.id = m.opening_id "
+            "JOIN org g ON g.id = o.org_id WHERE m.volunteer_id = ? "
+            "AND m.status IN ('pending', 'accepted') ORDER BY g.name",
+            [uid],
+        )
+    ]
 
 
 def parent_stop(key):
-    """The parent says no, or takes their yes back: every pending and accepted match ends
-    and its upcoming shifts are cancelled, at once. [(match id, its status before)] for
+    """The parent says no, or takes their yes back: saved likes go unsent, every pending
+    and accepted match ends and its upcoming shifts are cancelled, at once. [(match id, its status before)] for
     the notices, or None for a bad link."""
     with _db.db.conn:
         teen = _teen_by_key(key)
         if teen is None:
             return None
+        _drop_saved(teen.user_id)
         ended = _db.matches(
             where="volunteer_id = ? AND status IN ('pending', 'accepted')",
             where_args=[teen.user_id],
@@ -6339,6 +6500,7 @@ def delete_account(uid):
         _db.db.execute("DELETE FROM identity WHERE user_id = ?", [uid])
         _db.db.execute("DELETE FROM place WHERE user_id = ?", [uid])
         _db.db.execute("DELETE FROM teen WHERE user_id = ?", [uid])  # the parent's too
+        _drop_saved(uid)
         # certificates carry the name and every shift: withdrawn, and nothing left to read
         _db.db.execute(
             "UPDATE certificate SET withdrawn_at = coalesce(withdrawn_at, ?), "
@@ -6705,6 +6867,7 @@ def _drop_demo_volunteer(uid):
         ("DELETE FROM swipe WHERE volunteer_id = ?", 1),
         ("DELETE FROM place WHERE user_id = ?", 1),
         ("DELETE FROM teen WHERE user_id = ?", 1),
+        ("DELETE FROM saved_like WHERE volunteer_id = ?", 1),
         ("DELETE FROM certificate WHERE volunteer_id = ?", 1),
         ("DELETE FROM screening WHERE volunteer_id = ?", 1),
         ("DELETE FROM photo WHERE owner_kind = 'volunteer' AND owner_id = ?", 1),

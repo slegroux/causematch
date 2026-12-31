@@ -102,6 +102,10 @@ def ParentPage(key, v, error=None):
         ),
         H2("What you're agreeing to", cls="mt-5 font-bold text-ink"),
         Ul(
+            *[
+                Li(f"When you agree, we ask {org} if {name} can join “{title}”.")
+                for title, org in ([] if said_no else v["likes"])
+            ],
             Li(f"{name} can ask to join openings that welcome their age. The nonprofit decides."),
             Li(
                 "That nonprofit then sees their first name (the last name too once it accepts "
@@ -172,9 +176,14 @@ def _sync_parent_answer(req, key, form):
         return ParentPage(key, v, "Please enter your full name.")
     if form.get("guardian") != "1":
         return ParentPage(key, v, "Please confirm you're the parent or legal guardian.")
-    if not data.parent_agree(key, name):
+    news = data.parent_agree(key, name)
+    if news is None:
         return ParentPage(key, v, "Students can't join Causematch right now.")
-    notify.after(req, notify.on_parent_agreed, v["uid"])
+    from app.routes.matches import tell_nonprofit  # here: matches imports this module
+
+    for m in news["sent"]:
+        tell_nonprofit(req, v["uid"], m)
+    notify.after(req, notify.on_parent_agreed, v["uid"], news["missed"])
     return Redirect(f"/parent/{key}")
 
 
@@ -193,14 +202,22 @@ def ParentNote(uid):
         return P(
             said, role="status", cls="mb-3 p-4 text-sm font-semibold text-ink " + CARD
         )
+    saved = len(data.saved_likes(uid))
     return Div(
         P("Waiting for your parent or guardian", cls="font-bold text-ink"),
         P(
             f"We emailed {teen.parent_email}. Ask them to open it: it takes a minute, and it "
-            "may be in spam. You can like openings once they say yes.",
+            "may be in spam. Like openings now, and we send your likes when they say yes.",
             role="status",
             cls="mt-1 text-sm text-ink",
         ),
+        A(
+            f"{saved} like{'' if saved == 1 else 's'} saved",
+            href="/matches",
+            cls=SMALL_LINK + " text-sm",
+        )
+        if saved
+        else None,
         Details(
             Summary("Send it again or fix the address", cls=SMALL_LINK + " cursor-pointer py-2 text-sm"),
             PlainForm(
