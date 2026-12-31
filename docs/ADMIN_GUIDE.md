@@ -263,6 +263,17 @@ The columns, in plain words:
 | Eligible for repeat | Shown as "of N": how many of the volunteers with a completed shift are old enough (first completed shift 14+ days ago) to count in the repeat rates. |
 | No-show rate | No-shows out of completed shifts plus no-shows. |
 
+**Visits, sign-ups and speed** covers what happens before someone has an account:
+
+| Column | What it tells you |
+|---|---|
+| Front page views | How often the front page was opened. Views, not people. |
+| ZIP searches | How often someone typed an LA County ZIP code to see openings. Many views but few searches: the front page isn't clear. |
+| Sign-ups | Volunteers who finished signing up. Many searches but few sign-ups: too little is open nearby, or the form puts people off. |
+| Pages ready in half a second, pages that took over 2 seconds | The app's own time to make a page. If the slow ones grow, tell whoever runs the app. |
+
+These are daily totals with nothing about who. They are not in the CSV.
+
 "Empty decks" counts times a volunteer's filters left nothing to swipe. **Last-minute calls** shows urgent requests posted, how many were filled, the median minutes to fill and the no-show rate on those fills against ordinary shifts.
 
 Remember: **only a volunteer's first shift is scheduled automatically.** The repeat numbers also reflect how diligently coordinators add later shifts, so a low repeat rate isn't always a volunteer problem.

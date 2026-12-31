@@ -52,7 +52,7 @@ class SameOriginClient(starlette.testclient.TestClient):
 starlette.testclient.TestClient = SameOriginClient
 TestClient = SameOriginClient
 
-from app import data, notify, security, totp
+from app import counts, data, notify, security, totp
 from app.auth import normalize_phone
 from app.choices import ANY_DISTANCE_KM
 from app.db import (
@@ -63,6 +63,7 @@ from app.db import (
     causes,
     certificates,
     claim_requests,
+    daily_counts,
     deck_empties,
     ensure_causes,
     identities,
@@ -120,6 +121,7 @@ def fresh_db():
         rate_events,
         places,
         deck_empties,
+        daily_counts,
         photos,
         urgent_calls,
         certificates,
@@ -128,6 +130,7 @@ def fresh_db():
     ):
         table.delete_where()
     security.reset_buckets()
+    counts._waiting.clear()
     chat_routes._sockets.clear()  # no socket outlives its test
     ensure_causes()
     seed_demo()

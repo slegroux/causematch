@@ -276,7 +276,7 @@ flowchart TB
 
 _Legend: light blue = components inside the Web application container (dashed boundary); mid blue = the neighbouring containers; grey rounded boxes = external systems, dashed when not live yet. The email provider (Resend or Gmail) and Twilio are separate systems drawn as one box here, to keep this diagram legible; Level 2 draws them apart._
 
-**Middleware** is code that wraps every request before any page code runs. `security.Guard` refuses cross-site form posts and oversized bodies, and adds security headers. `security.PreviewGate` asks for the preview password (only in the preview). `notify.RunAfter` sits just inside them: once a response is out, it runs the notices that handlers queued with `notify.after`. Then a signed session cookie says who is signed in.
+**Middleware** is code that wraps every request before any page code runs. `security.Guard` refuses cross-site form posts and oversized bodies, and adds security headers. `security.PreviewGate` asks for the preview password (only in the preview). `counts.CountPages` adds each page to the anonymous daily totals. `notify.RunAfter` sits just inside them: once a response is out, it runs the notices that handlers queued with `notify.after`. Then a signed session cookie says who is signed in.
 
 **Beforeware** is FastHTML's name for checks that run before a page handler. `auth.check_session` makes sure the session is still valid and that the role fits the path: `/admin/*` is for admins, `/org/*` for coordinators, and the other signed-in pages for volunteers. `security.throttle` takes a token from the user's bucket for swipes, chat, reports and uploads.
 
@@ -666,6 +666,7 @@ flowchart TD
 | `app/certificate.py`, `app/fonts/` | The certificate PDF (`build_pdf`): US Letter, from the stored snapshot, with the signature code on every page and a QR code of the check link, drawn with fpdf2 and segno. Text is set in Noto Sans (embedded as a subset; `app/fonts/` is outside `static/`, so it is never served), and any character the font lacks, or any control or format character, prints as "?" (`pdf_text`, using fontTools). Also the filename and the date and EIN labels the pages share. No database access. |
 | `app/photos.py`, `app/photo_worker.py` | Upload validation, the sandboxed decode in a child process, and re-encoding to JPEG (full and thumbnail). |
 | `app/db.py`, `app/migrations/` | Table classes (fastlite `db.create`, which only makes missing tables), indexes, the cause rows, invented demo orgs, and numbered migrations, which alone change an existing table. `migrations.check` runs after the tables are declared. |
+| `app/counts.py` | Anonymous daily totals: front page views, ZIP searches, sign-ups and page times in three groups. `CountPages` counts whole pages as they go out; a day, a name and a number are written at most once a minute, after a response, and when the server stops. Page views from programs that name themselves in their User-Agent are left out; the header is not kept. |
 | `app/metrics.py`, `app/metrics_rows.py` | Pilot metrics: plain-row queries, then pure aggregation. No names, phones or emails. |
 | `app/propublica.py`, `app/org_import.py` | ProPublica API client, and the import rules: LA County ZIPs and NTEE code mapped to a cause. |
 | `app/demo_seed.py` | Demo and preview data: invented orgs, or orgs from a seed file kept outside git, with "Sample:" openings and demo people. Beside a seed file it adds one invented demo nonprofit, the coordinator's, which confirms hours. `demo_volunteer` makes each "Try it as a volunteer" copy of Sam, who arrives with a match accepted 15 days ago and a completed shift with confirmed hours (`data.arrive_with_history`), so a certificate works in one visit. `reset_preview` is the admin's "Reset demo data": it empties the tables and seeds again (see Admin). It also seeds an unverified nonprofit with a pending claim for the demo admin to approve (an invented nonprofit and claimant, so approving never asks ProPublica). |
@@ -850,6 +851,11 @@ erDiagram
         string subject "unique per provider, the address for email"
         string email "as the provider gave it"
         int authoritative "1 holder, 2 joiner, 0 or NULL neither"
+    }
+    daily_count {
+        string day PK "LA date"
+        string name PK "front_page, zip_search, sign_up or a page time"
+        int n
     }
     deck_empty {
         int id PK

@@ -2,7 +2,7 @@ import csv
 import io
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fasthtml.common import (
     H1,
@@ -39,6 +39,7 @@ from monsterui.all import (
 )
 from starlette.concurrency import run_in_threadpool
 
+from app import counts as daily
 from app import data, notify, propublica, security
 from app.config import demo_address, is_preview
 from app.forms import EMAIL, query, str_form
@@ -158,6 +159,72 @@ def MetricsTable(title, groups, columns=METRICS):
             cls="uk-table uk-table-divider uk-table-small w-full bg-white",
         ),
         cls="overflow-x-auto",
+    )
+
+
+def VisitTable():
+    """What happens before an account, and page times: anonymous totals (app/counts.py)."""
+    daily.flush()  # up to now
+    rows = data.daily_count_rows()
+    title = H2("Visits, sign-ups and speed", cls=ORG_SECTION + " mt-6 mb-2")
+    if not rows:
+        return Div(title, P("Nothing counted yet.", cls=TextPresets.muted_sm))
+
+    def share(c, name):
+        pages = c[daily.QUICK] + c[daily.SLOW] + c[daily.VERY_SLOW]
+        if not pages:
+            return "-"
+        return f"{c[name]:,} of {pages:,}"
+
+    heads = (
+        "Front page views",
+        "ZIP searches",
+        "Sign-ups",
+        "Pages ready in half a second",
+        "Pages that took over 2 seconds",
+    )
+    since = date.fromisoformat(rows[0][0])
+    return Div(
+        title,
+        P(
+            f"Counted since {since:%B} {since.day}, {since.year}. These are views, not "
+            "people: nothing is kept about who, so one person opening the page twice counts "
+            "twice. Known robots are left out. Speed is the app's own time, without the "
+            "visitor's connection or the wait when the app wakes up.",
+            cls=TextPresets.muted_sm + " mb-3",
+        ),
+        Div(
+            Table(
+                Thead(
+                    Tr(
+                        Th("", cls="px-3 py-2 text-left"),
+                        *[Th(h, cls="px-3 py-2 text-left") for h in heads],
+                    )
+                ),
+                Tbody(
+                    *[
+                        Tr(
+                            Th(label, cls="px-3 py-2 text-left"),
+                            *[
+                                Td(value, cls="px-3 py-2 font-semibold")
+                                for value in (
+                                    f"{c[daily.FRONT_PAGE]:,}",
+                                    f"{c[daily.ZIP_SEARCH]:,}",
+                                    f"{c[daily.SIGN_UP]:,}",
+                                    share(c, daily.QUICK),
+                                    share(c, daily.VERY_SLOW),
+                                )
+                            ],
+                        )
+                        for label, c in daily.summary(
+                            rows, _now().astimezone(LA).date()
+                        )
+                    ]
+                ),
+                cls="uk-table uk-table-divider uk-table-small w-full bg-white",
+            ),
+            cls="overflow-x-auto",
+        ),
     )
 
 
@@ -347,6 +414,7 @@ def admin_metrics():
                 "to swipe).",
                 cls="mt-4 font-semibold text-ink",
             ),
+            VisitTable(),
             *[
                 MetricsTable(
                     title,

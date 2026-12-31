@@ -464,7 +464,7 @@ def delete_save(req, sess):
 # --- privacy ---------------------------------------------------------------------------------
 
 EFFECTIVE = "November 7, 2026"
-UPDATED = "December 29, 2026"  # the date of the latest change to this page's text
+UPDATED = "December 30, 2026"  # the date of the latest change to this page's text
 
 
 def Section(title, *paras):
@@ -557,6 +557,11 @@ def privacy():
             "keeps the choice until you clear it, sign out or the cookie runs out after "
             "30 days; we don't write it anywhere else, and nonprofits never see it. We "
             "use no advertising or analytics cookies.",
+            "We count how often our front page is opened, how many ZIP code searches and "
+            "sign-ups there are, and how long our app takes to make each page. In these counts "
+            "we keep only a total for each day: not who, not the ZIP code, and nothing about "
+            "your device. We count these ourselves and don't send them to an analytics "
+            "company.",
         ),
         Section(
             "Who sees what",
