@@ -18,7 +18,9 @@ from fasthtml.common import (
     P,
     Redirect,
     Span,
+    Title,
 )
+from fasthtml.common import Meta as HeadMeta
 from monsterui.all import Alert, AlertT, TextPresets
 from starlette.concurrency import run_in_threadpool
 
@@ -380,12 +382,33 @@ FOR_NONPROFITS = (
 )
 
 
+# What search results and shared links show; the only page meant for them.
+FRONT_PAGE_TITLE = "Causematch: volunteer near you in Los Angeles County"
+FRONT_PAGE_TEXT = (
+    "Find volunteer openings close to home in Los Angeles County. Nonprofits choose who "
+    "comes and confirm their hours. Look by ZIP code, no account needed."
+)
+FRONT_PAGE_HEAD = (
+    Title(FRONT_PAGE_TITLE),
+    HeadMeta(name="description", content=FRONT_PAGE_TEXT),
+    HeadMeta(property="og:type", content="website"),
+    HeadMeta(property="og:site_name", content="Causematch"),
+    HeadMeta(property="og:title", content=FRONT_PAGE_TITLE),
+    HeadMeta(property="og:description", content=FRONT_PAGE_TEXT),
+    HeadMeta(
+        property="og:image",
+        content="https://slegroux.github.io/causematch/assets/hero.png",
+    ),
+    HeadMeta(name="twitter:card", content="summary_large_image"),
+)
+
+
 @ar("/welcome", methods=["GET"])
 def welcome():
     """The front page, where "/" sends a signed-out visitor: what Causematch is, the
     volunteer's ZIP code or the nonprofit's sign-in, and a picture of both sides of a match (made
     up, and only a picture: nothing in it can be tapped or is read out)."""
-    return Div(
+    return *FRONT_PAGE_HEAD, Div(
         Div(Wordmark(), cls="py-5"),
         Div(
             Div(

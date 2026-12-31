@@ -18,7 +18,7 @@ from fasthtml.common import (
 from monsterui.all import AT, Alert, AlertT, LabelCheckboxX
 from starlette.concurrency import run_in_threadpool
 
-from app import data, prefs, security
+from app import counts, data, prefs, security
 from app.choices import ADULT, AGES, MAX_MINUTES, ORIENTATION_SHORT, PROGRAMS
 from app.config import teens_on
 from app.forms import (
@@ -325,6 +325,7 @@ async def openings_search(req, sess):
         if error := zip_error(typed):
             return ListPage(None, None, students, error, typed)
         sess[NEAR] = typed
+        counts.add(counts.ZIP_SEARCH)  # that there was one, never the ZIP code
     return Redirect("/openings?students=1" if students else "/openings")
 
 

@@ -1433,7 +1433,7 @@ def test_a_volunteer_sees_none_of_another_volunteers_matches(world):
 TABLES = {
     "db", "_db", "causes", "login_tokens", "matches", "openings", "org_members",
     "messages", "orgs", "profiles", "swipes", "shifts", "notifications",
-    "blocks", "reports", "identities", "retained_identities",
+    "blocks", "reports", "identities", "retained_identities", "daily_counts",
 }  # fmt: skip
 
 

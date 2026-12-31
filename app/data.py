@@ -357,6 +357,23 @@ def record_empty_deck(uid, today=False):
         _db.deck_empties.insert(_db.DeckEmpty(volunteer_id=uid, today=today, at=_now()))
 
 
+def add_daily_counts(counts):
+    """Add {(day, name): n} to the anonymous daily totals (app/counts.py)."""
+    with _db.db.conn:
+        for (day, name), n in counts.items():
+            _db.db.execute(
+                "INSERT INTO daily_count (day, name, n) VALUES (?, ?, ?) "
+                "ON CONFLICT (day, name) DO UPDATE SET n = n + excluded.n",
+                [day, name, n],
+            )
+
+
+def daily_count_rows():
+    """Every (day, name, n), oldest first."""
+    rows = _db.db.q("SELECT day, name, n FROM daily_count ORDER BY day, name")
+    return [(r["day"], r["name"], r["n"]) for r in rows]
+
+
 TIERS = [m for m, _ in MAX_MINUTES if m]  # 15, 30, 45, 60; then any distance
 
 
@@ -3898,13 +3915,15 @@ def save_onboarding(
     """teen: (age group, parent's email) of a 14 to 17 year old, who then waits for the
     parent's yes; None attests an adult. cause_prefs: {slug: love|open|no} (default: causes, all loved). place: the Home
     place (label, lat, lon, area, mode, max_minutes), saved as the volunteer's first place;
-    without one, the profile's lat, lon and radius_km read as Home."""
+    without one, the profile's lat, lon and radius_km read as Home.
+    True when this signed them up, False when they already were (sent twice)."""
     rated = (
         cause_prefs if cause_prefs is not None else dict.fromkeys(causes, _prefs.LOVE)
     )
     with _db.db.conn:
         if teen_of(uid):  # sent twice: the first one stands
-            return
+            return False
+        first = not _db.profiles[uid].onboarded_at
         if refusal := _student_refusal(uid, as_adult=teen is None):
             raise ValueError(refusal)
         if teen:
@@ -3936,6 +3955,7 @@ def save_onboarding(
             heard_from=heard_from or _db.profiles[uid].heard_from or "",
             onboarded_at=_now(),
         )
+    return first
 
 
 def preferences(uid):
