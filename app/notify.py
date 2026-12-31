@@ -194,7 +194,7 @@ STAGING_MARK = (
 # and mail to a student's parent: the request for permission carries nothing a visitor wrote
 # but a checked first name (_child), and the rest goes only to the parent who agreed from
 # that very link, which proves the inbox
-OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim", "parent")
+OPEN_KINDS = ("staff", "sign-in", "sign-up", "claim", "parent", "parent-ask")
 STAGING_MAX_PER_DAY = 50  # a preview's SMTP ceiling, whatever SMTP_MAX_PER_DAY says
 
 
@@ -278,9 +278,10 @@ DAY = 24 * 3600
 # always have room too.
 PUBLIC_SHARE, NOTICE_SHARE, SIGNUP_SHARE, URGENT_SHARE = 0.9, 0.5, 0.25, 0.25
 PARENT_SHARE = 0.25  # mail to students' parents, apart from the notices
+REMIND_SHARE = 0.1  # its reminders' part, so a new student's first request has room
 # what an emailer's send(kind=) takes: "staff" is send_login_link's, "staff-notice"
 # send_sign_in_notice's (the same share), "claim" a claim's decision (a notice's shares)
-# "parent" everything a student's parent gets
+# "parent" everything a student's parent gets but the reminder to answer, "parent-ask"
 KINDS = (
     "staff",
     "staff-notice",
@@ -290,6 +291,7 @@ KINDS = (
     "claim",
     "urgent",
     "parent",
+    "parent-ask",
 )
 SMTP_BREAK = 60  # seconds without connecting after a deadline or a failed connect
 SMTP_AUTH_BREAK = (
@@ -405,6 +407,12 @@ class SMTPEmailer:
             "claim": (whole, public, notices),
             "urgent": (whole, public, notices, share("urgent", URGENT_SHARE)),
             "parent": (whole, public, share("parents", PARENT_SHARE)),
+            "parent-ask": (
+                whole,
+                public,
+                share("parents", PARENT_SHARE),
+                share("parent-asks", REMIND_SHARE),
+            ),
         }
 
     @contextmanager
@@ -979,22 +987,35 @@ def _parent_footer(key):
     )
 
 
+def _ask_parent(child, link):
+    """The parts both emails to a parent who hasn't answered share: who asks, and the way
+    to answer."""
+    who = (
+        f"{child} signed up for Causematch, which matches volunteers with nonprofits "
+        "in Los Angeles, and gave your address as their parent or guardian."
+    )
+    how = f"Read what it means and say yes or no: {public_base_url()}/parent/{link}"
+    return who, how
+
+
 def send_parent_link(uid):
     """Ask a student's parent for their yes. Before it, only this and one reminder go out."""
-    teen = data.teen_of(uid)
-    if not teen or teen.status != "waiting":
+    ask = data.parent_to_ask(uid)
+    if not ask:
         return
-    child = _child(uid)
+    to, link = ask
+    who, how = _ask_parent(_child(uid), link)
+    once = (
+        ""
+        if data.parent_reminded(uid)
+        else "If you don't answer, we remind you once and then stop. "
+    )
     try:
         get_emailer().send(
-            teen.parent_email,
+            to,
             "Your child wants to volunteer: your permission is needed",
-            f"{child} signed up for Causematch, which matches volunteers with nonprofits "
-            "in Los Angeles, and gave your address as their parent or guardian.\n\n"
-            "They can't join anything until you agree. Read what it means and say yes or "
-            f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
-            "If you don't know them, open the link and choose No. If you don't answer, we "
-            "remind you once and then stop. "
+            f"{who}\n\nThey can't join anything until you agree. {how}\n\n"
+            f"If you don't know them, open the link and choose No. {once}"
             f"Questions? Write to {contact_email()}.",
             kind="parent",
         )
@@ -1003,12 +1024,14 @@ def send_parent_link(uid):
 
 
 def remind_parent(uid):
-    """The one reminder to a parent who hasn't answered (data.parents_to_remind), within
-    the limits an address has. One that fails is due again at the next sweep."""
-    teen = data.teen_of(uid)
-    if not teen or teen.status != "waiting":
+    """The one reminder to a parent who hasn't answered (data.parents_to_remind). One that
+    fails is due again at the next sweep."""
+    ask = data.parent_to_ask(uid)
+    if not ask:
         return False
+    to, link = ask
     child = _child(uid)
+    who, how = _ask_parent(child, link)
     picked = (
         f"{child} has already picked an opening. We ask the nonprofit as soon as you "
         "agree.\n\n"
@@ -1020,24 +1043,28 @@ def remind_parent(uid):
         f"parent-ask:{uid}",
         uid,
         lambda: get_emailer().send(
-            teen.parent_email,
+            to,
             "Reminder: your child is waiting for your permission to volunteer",
-            f"{child} signed up for Causematch, which matches volunteers with nonprofits "
-            "in Los Angeles, and gave your address as their parent or guardian. They "
-            f"can't join anything until you agree.\n\n{picked}"
-            "It takes a minute and needs no account. Read what it means and say yes or "
-            f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
+            f"{who} They can't join anything until you agree.\n\n{picked}"
+            f"It takes a minute and needs no account. {how}\n\n"
             "This is our only reminder. If you don't know them, choose No or ignore this "
             f"email. Questions? Write to {contact_email()}.",
-            kind="parent",
+            kind="parent-ask",
         ),
-        gate=lambda: security.allow(*security.parent_limits(uid, teen.parent_email)),
     )
 
 
 def _remind_parents():
-    due = data.parents_to_remind()[:MAX_REMINDERS_PER_SWEEP]
-    return sum(remind_parent(uid) for uid in due)
+    """How many went. One student's trouble never stops the others, or the hourly task."""
+    sent = 0
+    for uid in data.parents_to_remind():
+        if sent >= MAX_REMINDERS_PER_SWEEP:
+            break
+        try:
+            sent += remind_parent(uid)
+        except Exception as e:  # noqa: BLE001
+            log.warning("parent not reminded: %s", type(e).__name__)
+    return sent
 
 
 def _tell_parent(kind, key, uid, subject, body):

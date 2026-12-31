@@ -89,6 +89,7 @@ KIND_LABELS = {
     "claim": "Claim decision",
     "urgent": "Last-minute call",
     "parent": "To a parent",
+    "parent-ask": "To a parent",
 }
 log = logging.getLogger("causematch")
 NO_STORE = {"Cache-Control": "no-store"}

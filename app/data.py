@@ -3616,6 +3616,10 @@ def correct_parent(uid, email):
             nonce=secrets.token_urlsafe(16),
             asked_at=_now(),
         )
+        # a reminder the old address refused was never sent: the new one may get it
+        _db.notifications.delete_where(
+            "key = ? AND status IN ('failed', 'deferred')", [f"parent-ask:{uid}"]
+        )
 
 
 def parent_asked(uid):
@@ -3660,8 +3664,24 @@ def _parent_mac(teen):
 
 def parent_key(uid):
     """The signed key of the parent's link, "<uid>-<HMAC>". Only ever emailed to them."""
+    return _key_of(teen_of(uid))
+
+
+def _key_of(teen):
+    return f"{teen.user_id}-{_parent_mac(teen)}"
+
+
+def parent_to_ask(uid):
+    """(email, key of the link) of a parent who hasn't answered, else None. From one read:
+    an address the student just corrected never gets the new address's link."""
     teen = teen_of(uid)
-    return f"{uid}-{_parent_mac(teen)}"
+    if not teens_on() or not teen or teen.status != "waiting" or not get_profile(uid):
+        return None
+    return teen.parent_email, _key_of(teen)
+
+
+def parent_reminded(uid):
+    return was_told(f"parent-ask:{uid}")
 
 
 def _teen_by_key(key):

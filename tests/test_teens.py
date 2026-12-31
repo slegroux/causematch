@@ -14,9 +14,10 @@ from conftest import (
     sign_in,
     uid_of,
 )
+from fasthtml.common import to_xml
 from test_openings import form
 
-from app import data, notify
+from app import data, notify, security
 from app.db import (
     Profile,
     matches,
@@ -28,6 +29,7 @@ from app.db import (
     teens,
 )
 from app.oauth import Claims
+from app.routes.teens import ParentNote
 from main import app
 
 
@@ -393,7 +395,16 @@ def test_a_parent_who_has_not_answered_is_reminded_once(monkeypatch):
     data.save_like(due, open_to(16).id)
 
     assert sweep() == []  # the mail is down: due again at the next sweep
+    # and an outage costs the student none of their own tries at sending the link
+    limits = security.parent_limits(due, "b@example.org")
+    assert security.allow(*limits, record=False)
+    assert "remind them once" in to_xml(ParentNote(due))
     mail.fails = False
+    # one student's trouble stops neither the others nor the hourly task
+    told = notify._child
+    broken = new_student(parent="g@example.org")
+    asked(broken, days=4)
+    monkeypatch.setattr(notify, "_child", lambda u: told(u) if u != broken else 1 / 0)
     monkeypatch.setenv("CAUSEMATCH_TEENS", "0")
     assert sweep() == []
     monkeypatch.setenv("CAUSEMATCH_TEENS", "1")
@@ -401,8 +412,11 @@ def test_a_parent_who_has_not_answered_is_reminded_once(monkeypatch):
     body = next(b for _, s, b in sent if s.startswith("Reminder: your"))
     assert f"/parent/{data.parent_key(due)}" in body and "already picked" in body
     assert "Students welcome" not in body  # the opening is named on the page only
-    # never a second one, also after the address is corrected
+    # never a second one, also after the address is corrected, and none is promised
     data.correct_parent(due, "other@example.org")
+    assert "remind them once" not in to_xml(ParentNote(due))
+    notify.send_parent_link(due)
+    assert sent[-1][0] == "other@example.org" and "remind you" not in sent[-1][2]
     asked(due, days=4)
     assert sweep() == []
     # sending the link again starts the three days again
