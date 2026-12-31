@@ -41,6 +41,7 @@ def ask_parent(req, uid):
     teen = data.teen_of(uid)
     if not teen or not security.allow(*security.parent_limits(uid, teen.parent_email)):
         return False
+    data.parent_asked(uid)
     notify.after(req, notify.send_parent_link, uid)
     return True
 
@@ -207,7 +208,9 @@ def ParentNote(uid):
         P("Waiting for your parent or guardian", cls="font-bold text-ink"),
         P(
             f"We emailed {teen.parent_email}. Ask them to open it: it takes a minute, and it "
-            "may be in spam. Like openings now, and we send your likes when they say yes.",
+            "may be in spam. "
+            + ("" if data.parent_reminded(uid) else "We remind them once if they don't answer. ")
+            + "Like openings now, and we send your likes when they say yes.",
             role="status",
             cls="mt-1 text-sm text-ink",
         ),

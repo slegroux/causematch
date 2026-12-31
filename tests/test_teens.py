@@ -1,7 +1,7 @@
 """Students, 14 to 17: a parent's yes, and an opening's minimum age."""
 
 import itertools
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import (
@@ -14,9 +14,10 @@ from conftest import (
     sign_in,
     uid_of,
 )
+from fasthtml.common import to_xml
 from test_openings import form
 
-from app import data, notify
+from app import data, notify, security
 from app.db import (
     Profile,
     matches,
@@ -28,6 +29,7 @@ from app.db import (
     teens,
 )
 from app.oauth import Claims
+from app.routes.teens import ParentNote
 from main import app
 
 
@@ -353,6 +355,74 @@ def test_staging_really_asks_the_parent_and_a_name_is_only_a_name(monkeypatch):
     ((to, _, body, *_),) = sent
     assert to == "real.parent@gmail.com" and "Your child signed up" in body
     assert "3105550199" not in body
+
+
+def test_a_parent_who_has_not_answered_is_reminded_once(monkeypatch):
+    sent = []
+
+    class Mail:
+        fails = True
+
+        def send(self, to, subject, body, **k):
+            if self.fails:
+                raise RuntimeError("mail is down")
+            sent.append((to, subject, body))
+
+    mail = Mail()
+    monkeypatch.setattr(notify, "_emailer", mail)
+    monkeypatch.setenv("TASKS_TOKEN", "t")
+
+    def sweep():
+        sent.clear()
+        head = {"Authorization": "Bearer t"}
+        assert TestClient(app).post("/tasks/reminders", headers=head).is_success
+        return [to for to, subject, _ in sent if subject.startswith("Reminder: your")]
+
+    def asked(uid, **ago):
+        at = datetime.now(UTC) - timedelta(**ago)
+        teens.update(user_id=uid, asked_at=at.isoformat(timespec="seconds"))
+
+    fresh, due, yes, no, old, gone = (
+        new_student(parent=f"{n}@example.org") for n in "abcdef"
+    )
+    data.parent_agree(data.parent_key(yes), "Robin Parent")
+    data.parent_stop(data.parent_key(no))
+    profiles.update(id=gone, suspended_at="2026-01-01T00:00:00+00:00")
+    asked(fresh, days=2, hours=23)
+    asked(old, days=15)
+    for uid in (due, yes, no, gone):
+        asked(uid, days=3, minutes=1)
+    data.save_like(due, open_to(16).id)
+
+    assert sweep() == []  # the mail is down: due again at the next sweep
+    # and an outage costs the student none of their own tries at sending the link
+    limits = security.parent_limits(due, "b@example.org")
+    assert security.allow(*limits, record=False)
+    assert "remind them once" in to_xml(ParentNote(due))
+    mail.fails = False
+    # one student's trouble stops neither the others nor the hourly task
+    told = notify._child
+    broken = new_student(parent="g@example.org")
+    asked(broken, days=4)
+    monkeypatch.setattr(notify, "_child", lambda u: told(u) if u != broken else 1 / 0)
+    monkeypatch.setenv("CAUSEMATCH_TEENS", "0")
+    assert sweep() == []
+    monkeypatch.setenv("CAUSEMATCH_TEENS", "1")
+    assert sweep() == ["b@example.org"]
+    body = next(b for _, s, b in sent if s.startswith("Reminder: your"))
+    assert f"/parent/{data.parent_key(due)}" in body and "already picked" in body
+    assert "Students welcome" not in body  # the opening is named on the page only
+    # never a second one, also after the address is corrected, and none is promised
+    data.correct_parent(due, "other@example.org")
+    assert "remind them once" not in to_xml(ParentNote(due))
+    notify.send_parent_link(due)
+    assert sent[-1][0] == "other@example.org" and "remind you" not in sent[-1][2]
+    asked(due, days=4)
+    assert sweep() == []
+    # sending the link again starts the three days again
+    asked(fresh, days=5)
+    data.parent_asked(fresh)
+    assert sweep() == []
 
 
 def signed_up(email, age):

@@ -142,7 +142,7 @@ The host scales to zero, so nothing runs in the background: Cloud Scheduler call
 
 | Job | Schedule | Does |
 |---|---|---|
-| `POST /tasks/reminders` | hourly (`0 * * * *`) | shift reminders 23 to 25 hours ahead, retries of failed or deferred "you're matched" and message texts, and blanking decided claim requests |
+| `POST /tasks/reminders` | hourly (`0 * * * *`) | shift reminders 23 to 25 hours ahead, retries of failed or deferred "you're matched" and message texts, the one reminder to a student's parent who hasn't answered, and blanking decided claim requests |
 | `POST /tasks/urgent` | every 10 minutes (`*/10 * * * *`) | urgent calls' notification waves: wave 1 at the first run after a call is posted, wave 2 thirty minutes later if it hasn't filled |
 
 ```sh
@@ -388,7 +388,7 @@ Adding a table: edit `app/db.py`; startup creates it. Everything else (a new col
 On with `CAUSEMATCH_TEENS=1`, which both deploy scripts and `scripts/demo.py` set. To stop new students in production, deploy with `CAUSEMATCH_TEENS=0`.
 
 - **Sign-up** asks for an age group, never a date of birth, and a parent's or guardian's email. Under 14 can't sign up.
-- **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree, the student's likes are only saved (table `saved_like`, at most 5, for at most 60 days): the nonprofit hears nothing, the parent's page names them, a yes sends those still open with the same date, and a no erases them. A student can correct the address only while nobody has answered.
+- **The parent** gets a signed link (`/parent/{key}`), agrees or refuses there, and can withdraw from any later email. Until they agree, the student's likes are only saved (table `saved_like`, at most 5, for at most 60 days): the nonprofit hears nothing, the parent's page names them, a yes sends those still open with the same date, and a no erases them. A parent who hasn't answered gets one reminder, three days after the last request (`data.parents_to_remind`, sent by the hourly sweep), once per student, also when the address is corrected afterwards. A student can correct the address only while nobody has answered.
 - **Openings** are 18+ unless the nonprofit sets a minimum age of 16 or 14 and confirms how students are looked after. A student never sees an older opening or a last-minute call.
 - **The nonprofit's own permission form** is up to the nonprofit: it confirms, when it opens an opening to students, that its forms, rules, insurance and staff checks cover them. The app doesn't ask again per student.
 - **The parent hears** of each shift booked or cancelled, and never gets the chat. A shift no page reported goes out with the hourly sweep (`/tasks/reminders`).
@@ -397,7 +397,7 @@ On with `CAUSEMATCH_TEENS=1`, which both deploy scripts and `scripts/demo.py` se
 - **Deletion** erases the parent's email, name and answer, and sends the parent one last note. After a parent's no or withdrawal, a keyed hash of the student's sign-in is kept (reason `parent`), so the same sign-in can't open a new account, as a student or an adult. After any other student's deletion too (reason `student`): that sign-in may open a student account again, never an adult's. The hourly task drops both after four years.
 - **One mailbox, one student account.** While a student account is live, no second account opens with its mailbox (a `+tag` or Gmail's dots are the same one).
 - **Turning 18.** The student writes to the contact address; an admin then uses **Blocks**, "A student who turned 18" (docs/ADMIN_GUIDE.md). There is no automatic change: the app holds no date of birth.
-- **Mail to parents** has its own share of the day's ceiling (`PARENT_SHARE`, a quarter).
+- **Mail to parents** has its own share of the day's ceiling (`PARENT_SHARE`, a quarter), and the reminders a smaller part of it (`REMIND_SHARE`, a tenth of the day).
 - **Don't roll back** to a release from before students once any have signed up: it would treat them as adults.
 
 ## Admin

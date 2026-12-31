@@ -3616,6 +3616,45 @@ def correct_parent(uid, email):
             nonce=secrets.token_urlsafe(16),
             asked_at=_now(),
         )
+        # a reminder the old address refused was never sent: the new one may get it
+        _db.notifications.delete_where(
+            "key = ? AND status IN ('failed', 'deferred')", [f"parent-ask:{uid}"]
+        )
+
+
+def parent_asked(uid):
+    """The student sent the link again: the reminder counts its days from now."""
+    with _db.db.conn:
+        _db.db.execute(
+            "UPDATE teen SET asked_at = ? WHERE user_id = ? AND status = 'waiting'",
+            [_now(), uid],
+        )
+
+
+REMIND_PARENT_AFTER = timedelta(days=3)
+REMIND_PARENT_UNTIL = timedelta(days=14)  # past it, a late reminder would be a surprise
+
+
+def parents_to_remind():
+    """The students whose parent was asked REMIND_PARENT_AFTER ago or more, hasn't
+    answered and got no reminder yet (notify.remind_parent, once per student)."""
+    if not teens_on():
+        return []
+    now = datetime.now(UTC)
+    return [
+        r["user_id"]
+        for r in _db.db.q(
+            "SELECT t.user_id FROM teen t WHERE t.status = 'waiting' "
+            "AND t.asked_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM notification n "
+            "WHERE n.key = 'parent-ask:' || t.user_id AND n.status IN ('sent', 'unknown')) "
+            "ORDER BY t.asked_at",
+            [
+                (now - after).isoformat(timespec="seconds")
+                for after in (REMIND_PARENT_UNTIL, REMIND_PARENT_AFTER)
+            ],
+        )
+        if get_profile(r["user_id"])
+    ]
 
 
 def _parent_mac(teen):
@@ -3625,8 +3664,24 @@ def _parent_mac(teen):
 
 def parent_key(uid):
     """The signed key of the parent's link, "<uid>-<HMAC>". Only ever emailed to them."""
+    return _key_of(teen_of(uid))
+
+
+def _key_of(teen):
+    return f"{teen.user_id}-{_parent_mac(teen)}"
+
+
+def parent_to_ask(uid):
+    """(email, key of the link) of a parent who hasn't answered, else None. From one read:
+    an address the student just corrected never gets the new address's link."""
     teen = teen_of(uid)
-    return f"{uid}-{_parent_mac(teen)}"
+    if not teens_on() or not teen or teen.status != "waiting" or not get_profile(uid):
+        return None
+    return teen.parent_email, _key_of(teen)
+
+
+def parent_reminded(uid):
+    return was_told(f"parent-ask:{uid}")
 
 
 def _teen_by_key(key):

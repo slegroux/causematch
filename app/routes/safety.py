@@ -590,8 +590,9 @@ def privacy():
         Section(
             "Volunteers aged 14 to 17, and their parents",
             "We ask for an age group, never a date of birth, and for a parent's or "
-            "guardian's email. We email that address to ask for permission. Until the "
-            "parent agrees, no nonprofit hears of the student. If they like an opening "
+            "guardian's email. We email that address to ask for permission, and remind them "
+            "once if they don't answer. Until the parent agrees, no nonprofit hears of the "
+            "student. If they like an opening "
             "meanwhile, we save which one, and send the like when the parent says yes. The "
             "parent's page names the opening and the nonprofit. We erase saved likes when "
             "the parent answers or the student removes them, and after 60 days.",
