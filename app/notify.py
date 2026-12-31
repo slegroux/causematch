@@ -980,7 +980,7 @@ def _parent_footer(key):
 
 
 def send_parent_link(uid):
-    """Ask a student's parent for their yes: the one email that goes out before it."""
+    """Ask a student's parent for their yes. Before it, only this and one reminder go out."""
     teen = data.teen_of(uid)
     if not teen or teen.status != "waiting":
         return
@@ -993,12 +993,51 @@ def send_parent_link(uid):
             "in Los Angeles, and gave your address as their parent or guardian.\n\n"
             "They can't join anything until you agree. Read what it means and say yes or "
             f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
-            "If you don't know them, open the link and choose No, or ignore this email. "
+            "If you don't know them, open the link and choose No. If you don't answer, we "
+            "remind you once and then stop. "
             f"Questions? Write to {contact_email()}.",
             kind="parent",
         )
     except Exception as e:  # noqa: BLE001  the student can send it again
         log.warning("parent link not sent: %s", type(e).__name__)
+
+
+def remind_parent(uid):
+    """The one reminder to a parent who hasn't answered (data.parents_to_remind), within
+    the limits an address has. One that fails is due again at the next sweep."""
+    teen = data.teen_of(uid)
+    if not teen or teen.status != "waiting":
+        return False
+    child = _child(uid)
+    picked = (
+        f"{child} has already picked an opening. We ask the nonprofit as soon as you "
+        "agree.\n\n"
+        if any(s["open"] for s in data.saved_likes(uid))
+        else ""
+    )
+    return _deliver(
+        "parent",
+        f"parent-ask:{uid}",
+        uid,
+        lambda: get_emailer().send(
+            teen.parent_email,
+            "Reminder: your child is waiting for your permission to volunteer",
+            f"{child} signed up for Causematch, which matches volunteers with nonprofits "
+            "in Los Angeles, and gave your address as their parent or guardian. They "
+            f"can't join anything until you agree.\n\n{picked}"
+            "It takes a minute and needs no account. Read what it means and say yes or "
+            f"no: {public_base_url()}/parent/{data.parent_key(uid)}\n\n"
+            "This is our only reminder. If you don't know them, choose No or ignore this "
+            f"email. Questions? Write to {contact_email()}.",
+            kind="parent",
+        ),
+        gate=lambda: security.allow(*security.parent_limits(uid, teen.parent_email)),
+    )
+
+
+def _remind_parents():
+    due = data.parents_to_remind()[:MAX_REMINDERS_PER_SWEEP]
+    return sum(remind_parent(uid) for uid in due)
 
 
 def _tell_parent(kind, key, uid, subject, body):
@@ -1506,7 +1545,8 @@ def _retry_likes(org_id):
 
 # How the sweep tries a notice again, by the first part of its key: from what is true now,
 # so one that no longer holds isn't sent, and no text is ever stored. Not here: "urgent"
-# (the call may be over by then) and "parent-shift" (on_student_shifts_all).
+# (the call may be over by then) "parent-shift" (on_student_shifts_all) and
+# "parent-ask" (_remind_parents).
 RETRY = {
     "accepted": lambda i: on_accepted(int(i)),
     "msg": lambda i: _retry_message(int(i), _message_text),
@@ -1576,7 +1616,7 @@ def _send_due_reminders():
             continue
         if _remind(shift_id):
             reminded.add(volunteer_id)
-    return sent + len(reminded) + on_student_shifts_all()
+    return sent + len(reminded) + on_student_shifts_all() + _remind_parents()
 
 
 def _remind(shift_id):

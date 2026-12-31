@@ -3618,6 +3618,41 @@ def correct_parent(uid, email):
         )
 
 
+def parent_asked(uid):
+    """The student sent the link again: the reminder counts its days from now."""
+    with _db.db.conn:
+        _db.db.execute(
+            "UPDATE teen SET asked_at = ? WHERE user_id = ? AND status = 'waiting'",
+            [_now(), uid],
+        )
+
+
+REMIND_PARENT_AFTER = timedelta(days=3)
+REMIND_PARENT_UNTIL = timedelta(days=14)  # past it, a late reminder would be a surprise
+
+
+def parents_to_remind():
+    """The students whose parent was asked REMIND_PARENT_AFTER ago or more, hasn't
+    answered and got no reminder yet (notify.remind_parent, once per student)."""
+    if not teens_on():
+        return []
+    now = datetime.now(UTC)
+    return [
+        r["user_id"]
+        for r in _db.db.q(
+            "SELECT t.user_id FROM teen t WHERE t.status = 'waiting' "
+            "AND t.asked_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM notification n "
+            "WHERE n.key = 'parent-ask:' || t.user_id AND n.status IN ('sent', 'unknown')) "
+            "ORDER BY t.asked_at",
+            [
+                (now - after).isoformat(timespec="seconds")
+                for after in (REMIND_PARENT_UNTIL, REMIND_PARENT_AFTER)
+            ],
+        )
+        if get_profile(r["user_id"])
+    ]
+
+
 def _parent_mac(teen):
     msg = f"parent:{teen.user_id}:{teen.nonce}".encode()
     return hmac.new(phone_hash_key().encode(), msg, hashlib.sha256).hexdigest()
