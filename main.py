@@ -7,7 +7,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app import data, demo_seed, notify, oauth, security, ui
+from app import counts, data, demo_seed, notify, oauth, security, ui
 from app.auth import SESSION_MAX_AGE, beforeware, session_cookie, session_secret
 from app.config import (
     admin_emails,
@@ -94,6 +94,7 @@ app, rt = fast_app(
     middleware=(
         Middleware(security.Guard),
         Middleware(security.PreviewGate),
+        Middleware(counts.CountPages),  # anonymous daily totals (app/counts.py)
         Middleware(notify.RunAfter),  # notify.after's notices, once the response is out
     ),
     secret_key=session_secret(os.environ),
@@ -102,6 +103,7 @@ app, rt = fast_app(
     sess_path="/",
     same_site="lax",
     max_age=SESSION_MAX_AGE,
+    on_shutdown=[counts.flush],  # what the last minute counted
     debug=False,  # no traceback pages; security.Guard serves a plain 500 in production
     title="Causematch",
     body_wrap=ui.body_wrap,  # the demo banner; each APIRouter passes it too

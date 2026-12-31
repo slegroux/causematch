@@ -470,6 +470,17 @@ class DeckEmpty:
 deck_empties = db.create(DeckEmpty, pk="id")
 
 
+class DailyCount:
+    """How many times one thing happened on one day (app/counts.py): nothing about who."""
+
+    day: str  # LA date, ISO
+    name: str  # app/counts.py NAMES
+    n: int
+
+
+daily_counts = db.create(DailyCount, pk=["day", "name"])
+
+
 class Place:
     """Where a volunteer helps from (up to 2), private: never shown to anyone else. A ZIP or
     neighborhood centroid, or a device location rounded to 2 decimals; never an address."""

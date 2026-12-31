@@ -18,7 +18,7 @@ from fasthtml.common import (
 from monsterui.all import AT, Alert, AlertT, Container, LabelCheckboxX
 from starlette.concurrency import run_in_threadpool
 
-from app import data, match, oauth, photos, prefs
+from app import counts, data, match, oauth, photos, prefs
 from app.choices import AGES, ANY_DISTANCE_KM
 from app.config import teens_on
 from app.forms import (
@@ -286,7 +286,7 @@ def _sync_onboarding_save(req, form, sess):
     else:  # a listed neighborhood as listed; a device location names none
         area = "" if where == prefs.MY_LOCATION else place["area"]
     try:
-        data.save_onboarding(
+        first = data.save_onboarding(
             req.scope["uid"],
             display_name=f["first_name"],
             email=me.email or "",  # a Google sign-in's verified address
@@ -305,6 +305,8 @@ def _sync_onboarding_save(req, form, sess):
         )
     except ValueError as e:  # the student's own address as the parent's
         return fail(str(e))
+    if first:
+        counts.add(counts.SIGN_UP)
     asked = not teen or ask_parent(req, req.scope["uid"])
     if picture and f["google_photo"] == "1":
         _import_google_photo(req.scope["uid"], picture)
@@ -325,7 +327,7 @@ def quick_sign_up(req, uid, wish):
     causes = {c.slug: prefs.OPEN for c in data.active_causes()}
     teen = None if wish["age"] == "adult" else (wish["age"], wish["parent_email"])
     try:
-        data.save_onboarding(
+        first = data.save_onboarding(
             uid,
             display_name=wish["first_name"],
             email=data.get_profile(uid).email or "",
@@ -341,4 +343,6 @@ def quick_sign_up(req, uid, wish):
         )
     except ValueError:  # students are off now, or this parent already said no
         return None
+    if first:
+        counts.add(counts.SIGN_UP)
     return "" if not teen or ask_parent(req, uid) else "wait"
