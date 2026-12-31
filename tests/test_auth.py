@@ -41,6 +41,14 @@ def test_login_page_is_public(anon):
     assert anon.get("/login").status_code == 200
 
 
+def test_the_front_page_says_what_it_is_to_search_engines(anon):
+    html = anon.get("/welcome").text
+    assert '<html lang="en"' in html
+    assert html.count("<title>") == 1 and "Los Angeles County</title>" in html
+    head = html[: html.index("</head>")]
+    assert 'name="description"' in head and 'property="og:image"' in head
+
+
 def send_link(client, email, **kw):
     return client.post("/login/send", data={"email": email}, **kw)
 

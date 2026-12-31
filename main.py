@@ -104,6 +104,7 @@ app, rt = fast_app(
     max_age=SESSION_MAX_AGE,
     debug=False,  # no traceback pages; security.Guard serves a plain 500 in production
     title="Causematch",
+    htmlkw={"lang": "en"},
     body_wrap=ui.body_wrap,  # the demo banner; each APIRouter passes it too
     exception_handlers={404: not_found},  # the shared look instead of a bare "404"
     # Self-hosted, pinned htmx. Not loaded: fasthtml's surreal@main, css-scope-inline@main,
